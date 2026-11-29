@@ -95,6 +95,22 @@ function channelHeyGenAvatars(channel){
     target.scrollIntoView({block:'nearest',inline:'nearest'});
   }
 
+  // which other channels already have this avatar or this look (user, 29 November 2026: «якщо вже до когось прив'язаний
+  // цей аватар, то хай це буде видно… таблетка… який канал»), read from the channels' own saved choice
+  function usedBy(kind,id){
+    if(!id)return [];
+    return (state.channels||[]).filter(other=>other.id!==channel.id&&!other.disabled)
+      .filter(other=>{const chosen=other.settings?.heygen_avatar;return kind==='look'?chosen?.look?.id===id:chosen?.id===id;})
+      .map(other=>other.name||'Канал');
+  }
+  function usedPill(names){
+    const pill=document.createElement('span');
+    pill.className='heygen-avatar-used';
+    pill.textContent=names.join(', ');
+    pill.title=`Уже в каналі: ${names.join(', ')}`;
+    return pill;
+  }
+
   function avatarIdentity(avatar){
     return {id:avatar.id,name:avatar.name?.trim().slice(0,200)||'Без назви'};
   }
@@ -171,6 +187,7 @@ function channelHeyGenAvatars(channel){
       group.className='heygen-avatar-details';
       group.name='heygen-avatar-groups';
       portrait(title,avatar);group.append(title);
+      {const names=usedBy('avatar',avatar.id);if(names.length)title.querySelector('strong')?.after(usedPill(names));}
       // an open avatar's name is an outlined pill: a click closes it and shows every avatar (user, 26 November 2026)
       group.addEventListener('toggle',()=>{title.title=group.open?'Вибрати інший аватар':'';});
       if(avatar.id===selected?.id&&avatar.preview_image_url&&!preview){
@@ -195,6 +212,7 @@ function channelHeyGenAvatars(channel){
           zoom.hidden=!look.preview_image_url;
           zoom.addEventListener('click',()=>showLarge(look));
           card.append(button,zoom);
+          {const names=usedBy('look',look.id);if(names.length)card.append(usedPill(names));}
           button.setAttribute('aria-pressed',String(selected?.id===avatar.id&&selected.look?.id===look.id));
           button.addEventListener('click',()=>{
             groups.querySelector('.heygen-avatar-look[aria-pressed=true]')?.setAttribute('aria-pressed','false');

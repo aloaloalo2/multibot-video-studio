@@ -3670,3 +3670,7 @@ button:is(.primary,.secondary,.outline):disabled:hover,button.ui-action:is(.prim
 .auto-switch>span.auto-interval-field{flex:none}
 .auto-step-items:has(>.auto-interval){grid-template-columns:repeat(2,minmax(0,1fr))}
 @media(max-width:600px){.auto-step-items:has(>.auto-interval){grid-template-columns:minmax(0,1fr)}}
+/* the channels that already have an avatar or a look, as a small outlined pill (29 November 2026) */
+.heygen-avatar-used{display:inline-flex;align-items:center;max-width:100%;padding:2px 9px;border:1px solid #6bf2ae55;border-radius:999px;background:#6bf2ae12;color:#9df5c6;font-size:11px;font-weight:600;line-height:1.5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.heygen-avatar-details>summary .heygen-avatar-used{flex:none;max-width:45%}
+.heygen-avatar-look-card .heygen-avatar-used{margin-top:6px;align-self:flex-start}
