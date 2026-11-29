@@ -1583,7 +1583,6 @@ function openChannelSettings(channel) {
   $('modal-backdrop').classList.add('settings-modal-open');
   const settingsLayout=organizeChannelSettings(channel);
   bindChannelTransfer(channel);
-  bindChannelCompetitors(channel);
   bindChannelSound(original.sound);
   const showPlanMode=()=>{
     const direct=$('settings-plan-mode').value==='direct';

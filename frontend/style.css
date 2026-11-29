@@ -3651,3 +3651,12 @@ button:is(.primary,.secondary,.outline):disabled:hover,button.ui-action:is(.prim
 .project-export-go.project-export-stopped>span:last-child{overflow:hidden;text-overflow:ellipsis}
 .project-export-go.project-export-stopped:hover,.project-export-go.project-export-stopped:focus-visible{background:#361919;border-color:#8a3a3a}
 
+/* the competitors window of «Зараз у тренді» (29 November 2026: «тільки верстку норм»): one column without the settings
+   card's own frame, the channel, the link field and a list that scrolls inside the window */
+.competitors-window{display:flex;flex-direction:column;gap:12px;min-height:0}
+.competitors-window .competitors-channel{margin:0}.competitors-window .competitors-channel select{width:100%}
+.competitors-window .channel-competitors{padding:0;border:0;background:transparent;border-radius:0}
+.competitors-window .channel-competitors>p:first-child{display:none}
+.competitors-window .competitor-add{margin:0}
+.competitors-window .competitor-feedback{margin:8px 0 0}
+.competitors-window .competitor-list{margin-top:10px;max-height:min(56vh,520px);overflow-y:auto;overscroll-behavior:contain;padding-right:2px}

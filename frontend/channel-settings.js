@@ -82,8 +82,9 @@ function organizeChannelSettings(channel){
     ['advanced','Розширене','Формат відео й правила','Розширене'],
     // what the channel's paid services cost, today and this month, deleted projects included (user, 25 November 2026:
     // «додай… ці витрати також в налаштування каналу, там, де розширене, під ним… навіть якщо я видаляю проект»)
-    ['spending','Витрати','Сьогодні й цей місяць'],
-    ['competitors','Конкуренти','Канали для майбутніх ідей']
+    ['spending','Витрати','Сьогодні й цей місяць']
+    // «Конкуренти» moved to their own round button in «Зараз у тренді» (user, 29 November 2026: «з каналів настройок
+    // прибери кнопку конкуренти»), frontend/channel-competitors.js openCompetitorsWindow
   ];
   const panels={},tabs={},summaries=new Map();
   const preferenceKey=`channel-settings-panel:${channel.id}`;
