@@ -93,12 +93,12 @@ async function openNewEpisodeWizard({projectId=null,draft=null}={}){
   async function ownIdeaTitles(idea){
     if(!idea||!connected())return;
     ownIdea=idea;const version=++ownVersion,exclude=ownShown.slice();create.disabled=ownRefresh.disabled=true;ownTitles.hidden=false;
-    ownTitles.innerHTML=`<p class="muted episode-own-loading">${exportSpinner}<span>DeepSeek придумує заголовки…</span></p>`;
+    ownTitles.innerHTML=`<p class="muted episode-own-loading">${exportSpinner}<span>GPT-6 Luna і Claude Haiku придумують заголовки…</span></p>`;
     try{
       const data=await api(`/api/channels/${encodeURIComponent(cid)}/idea-titles`,'POST',{idea,exclude});
       if(!connected()||version!==ownVersion)return;
       const choices=[...(idea.length<=100?[{title:idea,uk:'',own:true}]:[]),...data.titles];
-      ownTitles.innerHTML=`<div class="episode-options episode-topic-options">${choices.map((row,i)=>`<button type="button" data-own-title="${i}" aria-pressed="false">${episodeIcon(row.own?'title':'episode')}<span><strong>${esc(row.title)}</strong>${!row.own&&row.uk?`<small>${esc(row.uk)}</small>`:''}</span></button>`).join('')}</div>`;
+      ownTitles.innerHTML=`<div class="episode-options episode-topic-options">${choices.map((row,i)=>`<button type="button" data-own-title="${i}" aria-pressed="false">${episodeIcon(row.own?'title':'episode')}<span><strong>${esc(row.title)}</strong>${!row.own&&row.uk?`<small>${esc(row.uk)}</small>`:''}</span>${row.own?'':ideaAuthorMark(row.model)}</button>`).join('')}</div>`;
       ownTitles.querySelectorAll('[data-own-title]').forEach(button=>button.onclick=()=>{
         ownTitles.querySelectorAll('[data-own-title]').forEach(b=>b.setAttribute('aria-pressed',String(b===button)));
         input.value=choices[Number(button.dataset.ownTitle)].title;ownMode('picked');input.focus();
