@@ -281,12 +281,14 @@ function organizeChannelSettings(channel){
   // «єдину цифру в основне засунь… По дефолту завжди один день»)
   const days=Math.min(10,Math.max(1,Number(channel.settings?.publish_interval_days)||1));
   const dayWord=n=>n===1?'день':n<5?'дні':'днів';
-  const publishGroup=document.createElement('details');publishGroup.className='channel-settings-group settings-publish';
-  publishGroup.innerHTML=`<summary>${channelSettingsIcon('publish')}<span><strong>Публікація</strong><small class="settings-choice-summary"></small></span><svg class="channel-settings-chevron" viewBox="0 0 20 20" aria-hidden="true"><path d="m7 4 6 6-6 6"/></svg></summary><div class="channel-settings-group-body"><section class="settings-section"><label class="settings-publish-interval">Інтервал між роликами <input id="settings-publish-interval" type="number" min="1" max="10" step="1" value="${days}"><span class="settings-publish-unit"></span></label></section></div>`;
+  // a card like the other automatic steps (user, 29 November 2026: «перенеси блок публікація в автоматика… теж адаптуй
+  // дизайн»): the calendar, «Інтервал публікації», its summary and the number of days on the right, under «Готовий ролик»
+  const publishGroup=document.createElement('label');publishGroup.className='auto-switch auto-interval settings-publish';
+  publishGroup.innerHTML=`<span class="auto-switch-icon">${channelSettingsIcon('publish')}</span><span><strong>Інтервал публікації</strong><small></small></span><span class="auto-interval-field"><input id="settings-publish-interval" type="number" min="1" max="10" step="1" value="${days}" aria-label="Інтервал між роликами, днів"><span class="settings-publish-unit"></span></span>`;
   const intervalInput=publishGroup.querySelector('#settings-publish-interval');
-  const paintInterval=()=>{const n=Math.min(10,Math.max(1,Math.round(Number(intervalInput.value)||1)));publishGroup.querySelector('.settings-publish-unit').textContent=dayWord(n);publishGroup.querySelector('summary small').textContent=n===1?'Щодня':`Раз на ${n} ${dayWord(n)}`;};
+  const paintInterval=()=>{const n=Math.min(10,Math.max(1,Math.round(Number(intervalInput.value)||1)));publishGroup.querySelector('.settings-publish-unit').textContent=dayWord(n);publishGroup.querySelector('small').textContent=n===1?'Щодня, по ролику на день':`Раз на ${n} ${dayWord(n)}`;};
   intervalInput.addEventListener('input',paintInterval);paintInterval();
-  panels.projects.append(publishGroup);
+  {const ready=panels.automation.querySelector('#settings-auto-publish')?.closest('.auto-step-items');if(ready)ready.append(publishGroup);else panels.automation.append(publishGroup);}
 
   // Keep deletion away from ordinary Save/Cancel actions.
   const danger=$('modal-actions').querySelector('.danger');
