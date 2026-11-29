@@ -54,6 +54,14 @@ class FrameSlotsTest(unittest.TestCase):
         self.assertEqual(result['music'],old['music'])
         self.assertEqual(old['style'],'neon')
 
+    def test_the_channels_second_and_third_fonts_reach_razgon(self):
+        # 29 November 2026: «чому Разгон не підтримує? Хай підтримує… вторинний шрифт»
+        typography={'font_family':'Inter','second_font_family':'Onest','extra_font_family':'Source Sans 3'}
+        fonts=razgon_bridge.channel_style({}, {'title_font':'Inter'}, typography=typography)['fonts']
+        self.assertEqual(fonts,{'title':'Inter','ui':'Onest','serif':'Source Sans 3'})
+        only_main=razgon_bridge.channel_style({}, {}, typography={'font_family':'Inter'})['fonts']
+        self.assertEqual(set(only_main.values()),{'Inter'})
+
     def test_custom_style_keeps_its_definition_and_missing_style_does_not_silently_fallback(self):
         style={'id':'custom-mint','def':{'ink':'#123456'}}
         result=razgon_bridge.channel_style({'style':'neon'},{'style':'custom-mint'},styles=[style])

@@ -249,7 +249,8 @@ def all_clips(project: dict):
 
 
 # ---------------------------------------------------------------- prepare
-def channel_style(config: dict, animation: dict, override: str | None = None, styles: list | None = None) -> dict:
+def channel_style(config: dict, animation: dict, override: str | None = None, styles: list | None = None,
+                  typography: dict | None = None) -> dict:
     """Apply saved channel choices on preparation, also when reusing an older Razgon project."""
     result = {**config}
     selected = override or animation.get('style')
@@ -264,6 +265,14 @@ def channel_style(config: dict, animation: dict, override: str | None = None, st
             result['styleDef'] = own['def']
     if animation.get('title_font'):
         result['fonts'] = {**result.get('fonts', {}), **dict.fromkeys(('title', 'ui', 'serif'), animation['title_font'])}
+    # the channel's second and third fonts reach Razgon too (user, 29 November 2026: «чому Разгон не підтримує? Хай
+    # підтримує… вторинний шрифт»): FONTS.title the main font (titles, the main lines), FONTS.ui the second (labels,
+    # explanations, numbers), FONTS.serif the third (quotes, a special accent); a font the channel leaves empty is the main one
+    typography = typography or {}
+    main = animation.get('title_font') or typography.get('font_family')
+    if main:
+        result['fonts'] = {**result.get('fonts', {}), 'title': main, 'ui': typography.get('second_font_family') or main,
+                           'serif': typography.get('extra_font_family') or main}
     if animation.get('accent'):
         result['ui'] = {**result.get('ui', {}), 'accent': animation['accent']}
     result['assets'] = animation.get('assets', True) is not False
@@ -336,7 +345,7 @@ def prepare(args) -> None:
     config = sound_settings.apply_config(config, (channel.get("settings") or {}).get("sound"), animated=project.get("project_kind", (channel.get("settings") or {}).get("channel_kind")) == "animated")
     selected = args.style or animation.get('style')
     styles = studio.call('GET', f"/api/channels/{channel['id']}/custom-styles").get('styles', []) if channel and str(selected).startswith(('custom-', 'studio-')) else []
-    config = channel_style(config, animation, args.style, styles)
+    config = channel_style(config, animation, args.style, styles, (channel.get("settings") or {}).get("typography"))
     if ((channel.get("settings") or {}).get("typography") or {}).get("unified") is True:
         config["studioFonts"] = True
     config.update({"aspect": "9:16" if height > width else "16:9", "resolution": RESOLUTIONS.get(min(width, height), "1080p"),
