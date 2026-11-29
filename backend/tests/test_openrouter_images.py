@@ -82,11 +82,13 @@ class OpenRouterSheetsTest(unittest.TestCase):
             images.draw('p' * 24, 'a 2 x 2 sheet', aspect_ratio='16:9', transparent=False, lettering=False, sheet=True)
             avatar = self.root / 'host.png'; Image.new('RGB', (4, 4)).save(avatar)
             images.draw('p' * 24, 'the host on a hill', aspect_ratio='16:9', transparent=False, lettering=False, refs=[avatar])
+            images.draw('p' * 24, 'a 2 x 2 sheet of the host', aspect_ratio='16:9', transparent=False, lettering=False, refs=[avatar], sheet=True)
             with self.assertRaises(store.StudioError):
                 images.set_big_model('minimax/minimax-h3-image')   # BYOK-only on OpenRouter
         self.assertEqual([(b['model'], b.get('resolution')) for b in sent],
                          [('tencent/hy-image-v3.5-preview', '4K'), ('bytedance-seed/seedream-5-0-flash', '2K'),
-                          (images.FACE_MODEL, None), ('bytedance-seed/seedream-5-0-lite', '4K'), (images.FACE_MODEL, None)])
+                          (images.FACE_MODEL, None), ('bytedance-seed/seedream-5-0-lite', '4K'),
+                          ('bytedance-seed/seedream-5-0-flash', '2K'), (images.FACE_MODEL, None)])
         self.assertNotIn('background', sent[0])
         self.assertEqual((sent[1]['output_format'], sent[3]['output_format']), ('png', 'png'))
 
