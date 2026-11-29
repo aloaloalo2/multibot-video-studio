@@ -3674,3 +3674,6 @@ button:is(.primary,.secondary,.outline):disabled:hover,button.ui-action:is(.prim
 .heygen-avatar-used{display:inline-flex;align-items:center;max-width:100%;padding:2px 9px;border:1px solid #6bf2ae55;border-radius:999px;background:#6bf2ae12;color:#9df5c6;font-size:11px;font-weight:600;line-height:1.5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .heygen-avatar-details>summary .heygen-avatar-used{flex:none;max-width:45%}
 .heygen-avatar-look-card .heygen-avatar-used{margin-top:6px;align-self:flex-start}
+
+/* the model that thought of an idea, on the right of its row (29 November 2026) */
+.episode-topic-options button{position:relative}.episode-topic-options button>span{flex:1 1 auto;min-width:0}.idea-author{flex:0 0 auto;align-self:center;display:inline-flex;width:18px;height:18px;margin-left:10px;color:var(--muted,#8a8f98);opacity:.75;font-style:normal}.idea-author svg{width:18px;height:18px;fill:currentColor}.idea-author svg g{fill:none}

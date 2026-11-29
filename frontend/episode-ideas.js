@@ -205,9 +205,21 @@ async function openNewEpisodeWizard({projectId=null,draft=null}={}){
       else prepareIdeas();
       return;
     }
-    root.innerHTML=error+`<div class="episode-options episode-topic-options">${data.ideas.map((row,i)=>(data.used_idea_indexes||[]).includes(i)?'':`<button data-idea="${i}">${episodeIcon('episode')}<span><strong>${esc(row.title)}</strong>${row.uk?`<small>${esc(row.uk)}</small>`:''}</span></button>`).join('')}</div>${(data.used_idea_indexes||[]).length>=data.ideas.length?'<p class="muted">Усі ці теми вже використані. Натисніть ↻, щоб отримати нові.</p>':''}`;
+    root.innerHTML=error+`<div class="episode-options episode-topic-options">${data.ideas.map((row,i)=>(data.used_idea_indexes||[]).includes(i)?'':`<button data-idea="${i}">${episodeIcon('episode')}<span><strong>${esc(row.title)}</strong>${row.uk?`<small>${esc(row.uk)}</small>`:''}</span>${ideaAuthorMark(row.model)}</button>`).join('')}</div>${(data.used_idea_indexes||[]).length>=data.ideas.length?'<p class="muted">Усі ці теми вже використані. Натисніть ↻, щоб отримати нові.</p>':''}`;
     root.querySelectorAll('[data-idea]').forEach(b=>b.onclick=()=>chooseTopic(data,Number(b.dataset.idea)));
   }
   selectEntry('title');
   if(draft)draw(draft);else await poll();
+}
+
+
+// who thought of an idea, a small mark on its right (user, 29 November 2026: «значок іконку біля кожної справа, щоб видно
+// було, хто це придумав»); older ideas without a model show none
+const IDEA_AUTHORS={
+  'openai/gpt-6-luna':{name:'GPT-6 Luna',svg:'<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.6"><ellipse cx="12" cy="12" rx="4.2" ry="8.6"/><ellipse cx="12" cy="12" rx="4.2" ry="8.6" transform="rotate(60 12 12)"/><ellipse cx="12" cy="12" rx="4.2" ry="8.6" transform="rotate(120 12 12)"/></g></svg>'},
+  'anthropic/claude-haiku-5.5':{name:'Claude Haiku 5.5',svg:typeof projectCostIcons==='object'&&projectCostIcons.claude_code?projectCostIcons.claude_code:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4" stroke="currentColor" stroke-width="1.8"/></svg>'}};
+function ideaAuthorMark(model){
+  const author=IDEA_AUTHORS[model];
+  if(!author)return '';
+  return `<i class="idea-author" title="Придумала ${esc(author.name)}" aria-label="Придумала ${esc(author.name)}">${author.svg}</i>`;
 }

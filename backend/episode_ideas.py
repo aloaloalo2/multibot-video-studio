@@ -590,7 +590,8 @@ def ideas_from_models(prompt, root, identity, ctx):
         if wrong_language([r.get('title', '') for r in rows or [] if isinstance(r, dict)], ctx.get('channel_language')):
             result = deepseek(prompt + '\nYour previous answer used the wrong language. ' + language_tail(ctx.get('channel_language')),
                               root, identity + '-language-' + re.sub(r'\W+', '-', model), model=model, cost_category='ideas')
-        return validate_titles(result, ctx)
+        # each idea carries its author, shown as an icon on the right (user, 29 November 2026: «щоб видно було хто це придумав»)
+        return [{**row, 'model': model} for row in validate_titles(result, ctx)]
 
     with concurrent.futures.ThreadPoolExecutor(len(IDEA_MODELS)) as pool:
         futures = [pool.submit(one, model) for model in IDEA_MODELS]
