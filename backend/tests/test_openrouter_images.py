@@ -63,6 +63,31 @@ class OpenRouterSheetsTest(unittest.TestCase):
             self.assertEqual(image.format, 'PNG')
 
 
+    def test_big_pictures_without_lettering_go_to_the_cheap_4k_model(self):
+        # 29 November 2026: «всі картинки які робляться без тексту великі… і 4к», MiniMax waits as the other choice
+        images.set_provider('p' * 24, 'openrouter', everything=True)
+        buffer = io.BytesIO(); Image.new('RGB', (8, 4), (10, 10, 10)).save(buffer, 'PNG')
+        answer = json.dumps({'usage': {'cost': 0.032}, 'data': [{'b64_json': base64.b64encode(buffer.getvalue()).decode()}]}).encode()
+        class Response(io.BytesIO):
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+        sent = []
+        with patch.object(store, 'DATA_ROOT', self.root), patch.object(images.credentials, 'vault') as vault, \
+             patch.object(images.urllib.request, 'urlopen', side_effect=lambda request, **k: sent.append(json.loads(request.data)) or Response(answer)):
+            vault.return_value.read.return_value = 'key'
+            images.draw('p' * 24, 'a 2 x 2 sheet of photos', aspect_ratio='16:9', transparent=False, lettering=False, sheet=True)
+            images.draw('p' * 24, 'a dark nebula background', aspect_ratio='16:9', transparent=False, lettering=False)
+            images.draw('p' * 24, 'an infographic with labels', transparent=False)            # lettering stays on the strong model
+            images.set_big_model('minimax/minimax-h3-image')
+            images.draw('p' * 24, 'a photo', aspect_ratio='16:9', transparent=False, lettering=False)
+            with self.assertRaises(store.StudioError):
+                images.set_big_model('someone/else')
+        self.assertEqual([(b['model'], b.get('resolution')) for b in sent],
+                         [('tencent/hy-image-v3.5-preview', '4K'), ('tencent/hy-image-v3.5-preview', '2K'),
+                          (images.FACE_MODEL, None), ('minimax/minimax-h3-image', '2K')])
+        self.assertNotIn('background', sent[0])
+        self.assertEqual(sent[3]['output_format'], 'png')
+
     def test_a_picture_from_the_hosts_avatar_goes_to_the_stronger_model(self):
         images.set_provider('p' * 24, 'openrouter')
         avatar = self.root / 'avatar.png'; Image.new('RGB', (4, 4)).save(avatar)

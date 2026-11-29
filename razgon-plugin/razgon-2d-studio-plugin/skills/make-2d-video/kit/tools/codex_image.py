@@ -76,6 +76,7 @@ ap.add_argument("--out", help="PNG to write")
 ap.add_argument("--ref", action="append", default=[], help="reference picture to attach (repeatable)")
 ap.add_argument("--background", action="store_true", help="start drawing and return at once; collect it with --wait")
 ap.add_argument("--detail", action="store_true", help="a detailed picture: OpenRouter draws it with its stronger model")
+ap.add_argument("--text", action="store_true", help="the picture holds lettering (words, numbers, labels): OpenRouter keeps it on the model that writes well")
 ap.add_argument("--wait", nargs="+", metavar="OUT", help="wait for pictures started with --background")
 ap.add_argument("--watch", type=int, help=argparse.SUPPRESS)
 
@@ -145,6 +146,10 @@ def wait_for(outs) -> None:
 # a picture asked on a transparent background (a PNG prop), not a picture that merely shows something see-through: «the
 # rib cage drawn semi-transparent» in a photo sheet sent it to the cheap prop model on a transparent ground (22 November
 # 2026: washed edges, garbled lettering, waxy faces on Antropov's sheets)
+# lettering the picture must show: quoted words, or a chart, a diagram, a sign or a caption; «no text» does not count
+# (29 November 2026: big pictures without lettering go to a cheaper 4K model, those with lettering stay on the strong one)
+LETTERING = re.compile(r"[«\"“][^»\"”\n]{1,80}[»\"”]|\b(?:infographic|diagram|chart|graph|caption|headline|title card|lettering|label(?:ed|led|s)?\b(?! *:? *none)|"
+                       r"inscription|signboard|sign (?:that )?reads|reads:|written|text reading|numbers? on|digits?|scale bar|timeline)\b", re.I)
 TRANSPARENT = re.compile(r"transparent\s+(?:background|backdrop|png)|(?:background|backdrop)\s+(?:is\s+|fully\s+)*transparent"
                          r"|alpha[\s-]*channel|прозор\w*\s+фон|фон\w*\s+прозор|без\s+фону|без\s+фона", re.I)
 
@@ -174,6 +179,8 @@ def studio_provider() -> dict:
 
 def draw_openrouter(a, prompt: Path, out: Path, finish, strong: bool = False) -> None:
     import base64
+    if studio_backend() and str(studio_backend()) not in sys.path:
+        sys.path.insert(0, str(studio_backend()))
     import openrouter_images
     try:
         # the reference pictures (the host's avatar and the like) go along, as with Codex
@@ -188,7 +195,9 @@ def draw_openrouter(a, prompt: Path, out: Path, finish, strong: bool = False) ->
             try:
                 result = openrouter_images.draw(os.environ["VIDEOKEY_PROJECT_ID"], text, aspect_ratio="16:9" if wide else "3:2",
                                                 refs=[str(Path(ref).resolve()) for ref in a.ref],
-                                                transparent=bool(TRANSPARENT.search(text)), detail=strong or bool(getattr(a, "detail", False)))
+                                                transparent=bool(TRANSPARENT.search(text)), detail=strong or bool(getattr(a, "detail", False)),
+                                                lettering=bool(getattr(a, "text", False)) or bool(LETTERING.search(text)),
+                                                sheet=bool(re.search(r"2\s*[×x]\s*2", text)))
                 break
             except Exception as refused:
                 if attempt == 4 or not re.search(r"402", str(refused)):

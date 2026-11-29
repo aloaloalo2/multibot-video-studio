@@ -33,8 +33,32 @@ DEFAULT_MODEL = "openai/gpt-image-1-mini"
 # GPT Image 2.6 Sunburst is OpenAI's detail tier, keeps details consistent between edits and still draws transparent
 # backgrounds; its tokens cost about 3.75 times the mini's (OpenRouter /images/models, the same day).
 FACE_MODEL = "openai/gpt-image-2.6-sunburst"
+# Big pictures without lettering (photos, sheets of photos, backgrounds of scenes and text frames) go to a cheap model
+# that draws them up to 4K (user, 29 November 2026: «давай їй віддамо всі картинки які робляться без тексту великі
+# картинки… і 4к можна юзати», «фони можна перекидати»). A test the same day: Tencent Hy Image 3.5 Preview drew a 2 × 2
+# photo sheet at 4096 × 2304 (four frames of 2048 × 1152) for $0.032, 20 000 image tokens at $1.6 a million, the price
+# Sunburst asked for a smaller sheet. MiniMax H3 Image ($3.8 a million) waits as the other choice («на запас…
+# змінимо на неї щоб глянути якість»). Neither draws a transparent background or holds lettering as well as Sunburst.
+BIG_MODELS = {"tencent/hy-image-v3.5-preview": "Tencent Hy Image 3.5", "minimax/minimax-h3-image": "MiniMax H3 Image"}
+BIG_DEFAULT = "tencent/hy-image-v3.5-preview"
+
+
+def big_model() -> str:
+    """The model for big pictures without lettering: backend/data/image-models.json {"big": id}, Tencent by default."""
+    chosen = (store.read_json(store.DATA_ROOT / "image-models.json", {}) or {}).get("big")
+    return chosen if chosen in BIG_MODELS else BIG_DEFAULT
+
+
+def set_big_model(model: str) -> dict:
+    if model not in BIG_MODELS:
+        raise store.StudioError("Невідома модель великих картинок")
+    data = store.read_json(store.DATA_ROOT / "image-models.json", {}) or {}
+    store.atomic_json(store.DATA_ROOT / "image-models.json", {**data, "big": model})
+    return {"big": model}
+
+
 BASE = "https://openrouter.ai/api/v1"
-MAX_BYTES = 20 * 1024 * 1024
+MAX_BYTES = 40 * 1024 * 1024   # a 4K sheet came at 10.7 MB (29 November 2026)
 
 
 def refusal(code: int, detail: str) -> str:
@@ -196,7 +220,7 @@ def draw_thumbnail(pid: str, prompt: str, refs=None) -> dict:
 
 
 def draw(pid: str, prompt: str, aspect_ratio: str = "3:2", quality: str = "medium", refs=None, transparent: bool = True,
-         detail: bool = False) -> dict:
+         detail: bool = False, lettering: bool = True, sheet: bool = False) -> dict:
     """One sheet: {'png': base64, 'cost': usd}, transparent unless the prompt asks for a background of its own. Never
     retried: a failed paid call is reported, not repeated."""
     chosen = setting(pid)
@@ -216,10 +240,18 @@ def draw(pid: str, prompt: str, aspect_ratio: str = "3:2", quality: str = "mediu
     # the cheap model only for transparent props: a photo, an infographic or anything with lettering on its own ground goes
     # to the stronger one (22 November 2026: photo sheets from the mini model came with garbled lettering and waxy faces)
     model = FACE_MODEL if refs or detail or not transparent else chosen.get("model") or DEFAULT_MODEL
+    if not transparent and not lettering:
+        model = big_model()   # a big picture without lettering, with or without the host's reference
     if model == DEFAULT_MODEL and aspect_ratio in {"16:9", "9:16"}:
         aspect_ratio = "3:2" if aspect_ratio == "16:9" else "2:3"   # the mini model draws only 1:1, 3:2 and 2:3
-    body = {"model": model, "prompt": prompt.strip(), "background": "transparent" if transparent else "opaque", "aspect_ratio": aspect_ratio,
-            "quality": quality, "n": 1}
+    if model in BIG_MODELS:
+        # a 2 × 2 sheet at 4K cuts into four frames of 2048 × 1152; a single picture at 2K is already that size
+        body = {"model": model, "prompt": prompt.strip(), "aspect_ratio": aspect_ratio, "resolution": "4K" if sheet else "2K", "n": 1}
+        if model == "minimax/minimax-h3-image":
+            body["output_format"] = "png"
+    else:
+        body = {"model": model, "prompt": prompt.strip(), "background": "transparent" if transparent else "opaque", "aspect_ratio": aspect_ratio,
+                "quality": quality, "n": 1}
     if refs:
         body["input_references"] = references(refs)
     request = urllib.request.Request(BASE + "/images", data=json.dumps(body, ensure_ascii=False).encode("utf-8"),
