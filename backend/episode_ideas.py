@@ -567,6 +567,9 @@ def unpack(text):
 # about $0.003 and $0.004 a request: «8 разом по 4 кожен»)
 IDEA_MODELS = ('openai/gpt-6-luna', 'anthropic/claude-haiku-5.5')
 IDEAS_PER_MODEL = 4
+# both models think first (medium effort by default) and their thinking counts in max_tokens: with 3500 Haiku's answer
+# was cut inside its fourth idea and only Luna's four showed (29 November 2026); at most about $0.006 a model
+IDEA_MAX_TOKENS = 12000
 MODEL_NAMES = {'openai/gpt-6-luna': 'GPT-6 Luna', 'anthropic/claude-haiku-5.5': 'Claude Haiku 5.5'}
 COUNT_WORDS = {3: 'three', 4: 'four', 5: 'five', 6: 'six'}
 
@@ -585,11 +588,13 @@ def ideas_from_models(prompt, root, identity, ctx):
     import concurrent.futures
 
     def one(model):
-        result = deepseek(prompt, root, identity + '-' + re.sub(r'\W+', '-', model), model=model, cost_category='ideas')
+        result = deepseek(prompt, root, identity + '-' + re.sub(r'\W+', '-', model), model=model, cost_category='ideas',
+                          max_tokens=IDEA_MAX_TOKENS)
         rows = result.get('ideas') if isinstance(result, dict) else None
         if wrong_language([r.get('title', '') for r in rows or [] if isinstance(r, dict)], ctx.get('channel_language')):
             result = deepseek(prompt + '\nYour previous answer used the wrong language. ' + language_tail(ctx.get('channel_language')),
-                              root, identity + '-language-' + re.sub(r'\W+', '-', model), model=model, cost_category='ideas')
+                              root, identity + '-language-' + re.sub(r'\W+', '-', model), model=model, cost_category='ideas',
+                              max_tokens=IDEA_MAX_TOKENS)
         # each idea carries its author, shown as an icon on the right (user, 29 November 2026: «щоб видно було хто це придумав»)
         return [{**row, 'model': model} for row in validate_titles(result, ctx)]
 
@@ -1661,7 +1666,7 @@ def idea_titles(cid: str, idea: str, exclude=None) -> dict:
         .replace('with exactly five entries', f'with exactly {COUNT_WORDS[IDEAS_PER_MODEL]} entries')
     run = 'idea-' + uuid.uuid4().hex[:8]
     with concurrent.futures.ThreadPoolExecutor(len(IDEA_MODELS)) as pool:
-        futures = [(model, pool.submit(deepseek, prompt, root, run + '-' + re.sub(r'\W+', '-', model), max_tokens=1500,
+        futures = [(model, pool.submit(deepseek, prompt, root, run + '-' + re.sub(r'\W+', '-', model), max_tokens=IDEA_MAX_TOKENS,
                                        cost_category='ideas', model=model)) for model in IDEA_MODELS]
     titles, seen, errors = [], {re.sub(r'\W', '', t).casefold() for t in [idea, *data['already_offered']]}, []
     for model, future in futures:
