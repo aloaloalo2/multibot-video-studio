@@ -744,6 +744,30 @@ def _retry_once(pid: str) -> None:
         print(f"[director] retry of {pid}: {error}", flush=True)
 
 
+def rescue_plan(pid: str) -> dict | None:
+    try:
+        import director_plan
+        return director_plan.rescue(pid)
+    except (OSError, ValueError, KeyError, TypeError, store.StudioError) as error:
+        print(f"[director] rescue of {pid}: {error}", flush=True)
+        return None
+
+
+def short_failure(pid: str, answer: dict) -> str:
+    """Why the plan was not saved, in one line: the studio's own first objection to the frames the director left."""
+    try:
+        import director_plan
+        data = store.read_json(store.project_dir(pid) / "director-frames.json", None)
+        frames = data.get("frames") if isinstance(data, dict) else data
+        if isinstance(frames, list) and frames:
+            problems = director_plan.apply(pid, frames, dry_run=True, lenient=True).get("problems") or []
+            if problems:
+                return "Режисер не зберіг план кадрів: " + problems[0][:240]
+    except (OSError, ValueError, KeyError, TypeError, store.StudioError):
+        pass
+    return "Режисер не зберіг план кадрів у студію"
+
+
 def _run(pid: str, cli: Path) -> None:
     data = {"started_at": time.time()}
     try:
@@ -759,8 +783,15 @@ def _run(pid: str, cli: Path) -> None:
                     and plan_file is not None and plan_file.stat().st_mtime >= data["started_at"])
         if limit_stop(answer):
             data.update(status="failed", limit=True, error=limit_stop(answer))
+        elif not directed and not code and not answer.get("is_error") and (rescued := rescue_plan(pid)):
+            # the director stopped on the host's rules: the studio fixed those frames and saved its plan, so «Створити
+            # відео» goes on instead of showing the director's prose as an error (user, 29 November 2026)
+            plan = store.load_project_plan(pid) or {}
+            data.update(status="done", summary=f"План збережено, студія сама поправила кадри ведучого: {rescued.get('repaired', 0)}",
+                        frames=len(plan.get("frames") or []))
         elif code or answer.get("is_error") or not directed:
-            data.update(status="failed", error=(answer.get("result") or "Режисура не записала план кадрів у студію")[-600:])
+            # a short reason, not the director's whole answer (it showed a table of shares as the error)
+            data.update(status="failed", error=short_failure(pid, answer))
         else:
             data.update(status="done", summary=(answer.get("result") or "").strip()[-2000:], frames=len(plan.get("frames") or []))
         data.update(cost_usd=answer.get("total_cost_usd"), session_id=answer.get("session_id"), turns=answer.get("num_turns"), **spent(answer, data["started_at"]))

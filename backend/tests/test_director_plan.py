@@ -82,6 +82,28 @@ class DirectorPlanTest(unittest.TestCase):
         for text in ("двох кадрах поспіль", "Останній кадр ролику", "ведучого показуй до", "рівномірно", "за початком ролика", "за кінцем ролика"):
             self.assertFalse([p for p in problems if text in p], (text, problems))
 
+    def test_the_studio_saves_a_plan_the_director_left_stuck_on_host_rules(self):
+        # «Створити відео» must not stop on the host's rules (user, 29 November 2026)
+        import json, tempfile
+        settings = {**CHANNEL["settings"], "weights": {"host": 40, "stock_photo": 60}}
+        stuck = frames(([1], "host"), ([2], "host"), ([3, 4], "stock_photo"), ([5, 6], "host"), ([7, 8], "stock_photo"))
+        with tempfile.TemporaryDirectory() as tmp, patch.object(store, "list_channels", return_value=[{**CHANNEL, "settings": settings}]), \
+                patch.object(director_plan, "avatar_iv_first", return_value=False):
+            path = Path(tmp) / "director-frames.json"
+            path.write_text(json.dumps({"frames": stuck}))
+            self.assertFalse(director_plan.apply(PROJECT["id"], stuck, dry_run=True)["ok"])
+            result = director_plan.rescue(PROJECT["id"], path)
+            self.assertTrue(result and result["ok"])
+            self.assertGreaterEqual(result["repaired"], 1)
+            kinds = [frame["format"] for frame in self.saved[-1]["frames"]]
+            self.assertFalse(any(a == b == "host" for a, b in zip(kinds, kinds[1:])))
+            self.assertEqual(len(json.loads(path.read_text())["frames"]), 5)
+        bad = frames(([1, 2], "stock_photo"), ([4], "stock_photo"))   # a gap in the sentences stays the director's
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "director-frames.json"
+            path.write_text(json.dumps({"frames": bad}))
+            self.assertIsNone(director_plan.rescue(PROJECT["id"], path))
+
     def test_a_host_frame_is_short(self):
         # user, 26 November 2026: about ten words, at most 23 on the script's times; up to 3 s on the voice's times
         channel = {**CHANNEL, "settings": {**CHANNEL["settings"], "weights": {"host": 60, "stock_photo": 40}, "weights_auto": ["stock_photo"]}}

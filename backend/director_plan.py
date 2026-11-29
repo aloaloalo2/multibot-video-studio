@@ -110,7 +110,7 @@ def _video(settings: dict, chosen: str) -> str:
     return max(("stock_video", "generated_video"), key=lambda key: (float(weights.get(key, 0)), key == "stock_video"))
 
 
-def opening(settings: dict) -> list:
+def opening(settings: dict, force_host: bool = True) -> list:
     """The format each of the film's first frames must have, in order; None leaves that frame to the director.
     «Початок ролика» names up to three frames (user, 25 November 2026: «перший кадр, там анімація, другий кадр, там
     такий-то»); a channel that names none keeps its older single format and count. A host channel opens with the host
@@ -123,7 +123,7 @@ def opening(settings: dict) -> list:
         result = [] if chosen == "auto" else [chosen] * int(settings.get("first_clip_count", 1))
     # the channel's own «Початок ролика» with the host in it already places him (PARALAXE: frame 2): forcing him into frame 1
     # as well put him in two frames in a row, which the same rules forbid (29 November 2026)
-    if settings.get("host_even_distribution") and not (result and result[0]) and "host" not in result:
+    if force_host and settings.get("host_even_distribution") and not (result and result[0]) and "host" not in result:
         result = ["host"] + result[1:]
     while result and result[-1] is None:
         result.pop()
@@ -175,7 +175,7 @@ def sentences(pid: str) -> dict:
                            "even_distribution": True} if settings.get("host_even_distribution") else None}
 
 
-def apply(pid: str, frames, dry_run: bool = False) -> dict:
+def apply(pid: str, frames, dry_run: bool = False, lenient: bool = False) -> dict:
     """Check the director's frames and, unless dry_run, save them as the plan. Returns {"ok", "problems", "shares", ...}."""
     project = store.load_project(pid)
     plan, settings = synced_plan(pid), channel_settings(project)
@@ -212,7 +212,7 @@ def apply(pid: str, frames, dry_run: bool = False) -> dict:
         if kinds[index] == kinds[index - 1] and CONTINUES.match(ideas[index] or ""):
             problems.append(f"Кадр {index + 1} продовжує сцену кадру {index} («{ideas[index][:60]}…»): безперервна сцена має бути одним "
                             f"кадром, об'єднай їхні речення в один кадр")
-    for number, (wanted, kind) in enumerate(zip(opening(settings), kinds), 1):
+    for number, (wanted, kind) in enumerate(zip(opening(settings, force_host=not lenient), kinds), 1):
         if wanted and kind != wanted:
             problems.append(f"Кадр {number} за початком ролика в налаштуваннях каналу має бути «{labels.get(wanted, wanted)}»")
     ending = closing(settings)
@@ -283,7 +283,7 @@ def apply(pid: str, frames, dry_run: bool = False) -> dict:
             problems.append("Ведучий не може бути у двох кадрах поспіль")
         # the channel's own «Кінець ролика» names the last frame's format and wins over this general rule (user, 26 November
         # 2026: Астрофізика UA closes on Razgon; the director stopped between the two rules)
-        if kinds and kinds[-1] != "host" and not (closing(settings) or [None])[-1] and "host" not in closing(settings):
+        if not lenient and kinds and kinds[-1] != "host" and not (closing(settings) or [None])[-1] and "host" not in closing(settings):
             problems.append("Останній кадр ролику має бути з ведучим")
         if hosts:
             starts = [times[i][0] for i in hosts]
@@ -293,7 +293,7 @@ def apply(pid: str, frames, dry_run: bool = False) -> dict:
             fits = [timing["start"] for timing in timings
                     if HOST_MIN_SECONDS <= timing["end"] - timing["start"] <= HOST_MAX_SECONDS + HOST_SECONDS_SLACK]
             spans = list(zip(starts, starts[1:] + [duration]))
-            if any(b - a > ideal * 2 and any(a < t < b for t in fits) for a, b in spans):
+            if not lenient and any(b - a > ideal * 2 and any(a < t < b for t in fits) for a, b in spans):
                 problems.append("Розподіліть ведучого рівномірно по всьому ролику: завелика перерва між появами")
     covered = sum(seconds.values()) or 1
     actual = {key: round(100 * value / covered, 1) for key, value in seconds.items()}
@@ -302,7 +302,8 @@ def apply(pid: str, frames, dry_run: bool = False) -> dict:
         # right (user, 26 November 2026: «якщо не буде там тих 15%, ну нічого страшного»)
         if key == "host" and actual[key] < target:
             continue
-        if key not in settings.get('weights_auto', []) and abs(actual[key] - target) > SHARE_TOLERANCE:
+        # the studio's own rescue of a stuck plan moves a few host frames to other formats and lets the shares drift
+        if not lenient and key not in settings.get('weights_auto', []) and abs(actual[key] - target) > SHARE_TOLERANCE:
             problems.append(f"«{labels[key]}»: {actual[key]:.1f}% тривалості замість {target:.1f}% (допуск ±{SHARE_TOLERANCE:g})")
     result = {"ok": not problems, "problems": problems, "frames": len(groups), "shares": actual, "targets": targets,
               "auto_formats": settings.get('weights_auto', [])}
@@ -330,3 +331,68 @@ def apply(pid: str, frames, dry_run: bool = False) -> dict:
         raise store.StudioError(str(error)) from None
     store.attach_plan(pid, new_plan)
     return result
+
+
+HOST_PROBLEM = re.compile(r"^Кадр (\d+) \(ведучий\): ")
+
+
+def rescue(pid: str, path=None) -> dict | None:
+    """«Створити відео» must end in a film, not in the director's prose (user, 29 November 2026: «я нажав кнопку створити,
+    все, створюється ролик… а зараз він мені відповідає там прямо в студії… для чого це мені треба?»). When the director
+    stops without a saved plan, the studio takes the frames it left in director-frames.json and, if only the host's rules
+    are in the way, gives the offending host frames a neighbouring-free format of the channel and saves the plan itself:
+    a host frame too long, or the later of two in a row; the last-frame and evenness rules are dropped. Anything else
+    (sentences, formats, shares) stays the director's. Returns the saved result, or None."""
+    source = path or store.project_dir(pid) / "director-frames.json"
+    data = store.read_json(source, None)
+    frames = data.get("frames") if isinstance(data, dict) else data
+    if not isinstance(frames, list) or not frames:
+        return None
+    frames = [dict(frame) for frame in frames if isinstance(frame, dict)]
+    settings = channel_settings(store.load_project(pid))
+    targets = shares(settings)
+    spare = [key for key, _ in sorted(targets.items(), key=lambda item: -item[1]) if key not in ("host", "text")]
+    if not spare:
+        return None
+    start_rules = (settings.get("opening_sequence") or [])[:OPENING_FRAMES] if isinstance(settings.get("opening_sequence"), list) else []
+    end_rules = (settings.get("closing_sequence") or [])[-OPENING_FRAMES:] if isinstance(settings.get("closing_sequence"), list) else []
+    placed = {i for i, wanted in enumerate(start_rules) if wanted == "host"} | {
+        len(frames) - len(end_rules) + j for j, wanted in enumerate(end_rules) if wanted == "host"}
+
+    def swap(i):
+        around = {frames[j].get("format") for j in (i - 1, i + 1) if 0 <= j < len(frames)}
+        frames[i]["format"] = next((key for key in spare if key not in around), spare[0])
+        frames[i]["idea"] = (frames[i].get("idea") or "").strip() or "кадр замість ведучого"
+
+    changed = 0
+    for _ in range(6):
+        result = apply(pid, frames, dry_run=True, lenient=True)
+        if result.get("ok"):
+            saved = apply(pid, frames, lenient=True)
+            if saved.get("ok"):
+                store.atomic_json(source, {"frames": frames})
+                return {**saved, "repaired": changed}
+            return None
+        problems = result.get("problems") or []
+        fixable = [p for p in problems if HOST_PROBLEM.match(p) or "двох кадрах поспіль" in p]
+        if len(fixable) != len(problems):
+            return None   # something else than the host: the director's to fix, not the studio's
+        for problem in fixable:
+            match = HOST_PROBLEM.match(problem)
+            if match and "щонайменше" not in problem:
+                i = int(match.group(1)) - 1
+                if i not in placed:
+                    swap(i); changed += 1
+            elif "двох кадрах поспіль" in problem:
+                hosts = [i for i, frame in enumerate(frames) if frame.get("format") == "host"]
+                for a, b in zip(hosts, hosts[1:]):
+                    if b == a + 1:
+                        target = b if b not in placed else a if a not in placed else None
+                        if target is not None:
+                            swap(target); changed += 1
+                        break
+            elif match:   # too short a host phrase
+                i = int(match.group(1)) - 1
+                if i not in placed:
+                    swap(i); changed += 1
+    return None
