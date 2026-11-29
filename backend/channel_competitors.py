@@ -12,6 +12,9 @@ import store
 from idea_reference import NoRedirect
 
 CHANNEL_ID = re.compile(r'UC[A-Za-z0-9_-]{22}')
+# saved competitors per channel: 50 until 29 November 2026, when Космос PRO reached it (user: «до 200»); the Data API
+# quota spends a few units a competitor a refresh
+LIMIT = 200
 
 
 def channel_url(value):
@@ -97,7 +100,7 @@ def add(cid, url):
     with store.LOCK:
         rows = read(cid)
         if not any(row['id'] == item['id'] for row in rows):
-            if len(rows) >= 50: raise store.StudioError('Можна зберегти до 50 конкурентів')
+            if len(rows) >= LIMIT: raise store.StudioError(f'Можна зберегти до {LIMIT} конкурентів')
             rows.append(item)
             store.atomic_json(path(cid), {'competitors': rows})
     return {'competitors': rows}

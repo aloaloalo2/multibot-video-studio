@@ -43,6 +43,15 @@ class CompetitorTests(unittest.TestCase):
         self.assertEqual(competitors.read('b'*16),[])
         self.assertEqual(competitors.remove('a'*16,IDENTITY),{'competitors':[]})
         self.assertEqual(competitors.read('a'*16),[])
+    def test_up_to_two_hundred_competitors_a_channel(self):
+        # 50 until 29 November 2026, when Космос PRO reached it (user: «до 200»)
+        rows=[{'id':'UC'+f'{n:022d}','url':f'https://www.youtube.com/channel/UC{n:022d}'} for n in range(199)]
+        store.atomic_json(competitors.path('a'*16),{'competitors':rows})
+        fresh=lambda n:{'id':'UC'+'z'*21+n,'name':n,'url':'https://www.youtube.com/channel/UC'+'z'*21+n,'source_url':'','icon_url':''}
+        with patch.object(competitors,'inspect',return_value=fresh('a')):
+            self.assertEqual(len(competitors.add('a'*16,'youtube.com/@New')['competitors']),200)
+        with patch.object(competitors,'inspect',return_value=fresh('b')),self.assertRaisesRegex(store.StudioError,'до 200'):
+            competitors.add('a'*16,'youtube.com/@Other')
     def test_failure_preserves_list_and_never_fetches_untrusted_avatar(self):
         metadata={'metadata':{'channelMetadataRenderer':{'title':'Channel','externalId':IDENTITY,'avatar':{'thumbnails':[{'url':'http://127.0.0.1/private'}]}}}}
         with patch.object(competitors,'download',return_value=('var ytInitialData = '+json.dumps(metadata)).encode()) as fetch,self.assertRaises(store.StudioError):
