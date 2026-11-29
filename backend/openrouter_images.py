@@ -252,8 +252,10 @@ def draw(pid: str, prompt: str, aspect_ratio: str = "3:2", quality: str = "mediu
     # the cheap model only for transparent props: a photo, an infographic or anything with lettering on its own ground goes
     # to the stronger one (22 November 2026: photo sheets from the mini model came with garbled lettering and waxy faces)
     model = FACE_MODEL if refs or detail or not transparent else chosen.get("model") or DEFAULT_MODEL
-    if not transparent and not lettering:
-        model = big_model(sheet)   # a big picture without lettering, with or without the host's reference
+    # a picture drawn from a reference (the host's face above all) stays on Sunburst, which holds a face: the cheaper
+    # big-picture models were never compared on likeness (user, 29 November 2026: «ведучого… лице… будуть погано справлятися?»)
+    if not transparent and not lettering and not refs:
+        model = big_model(sheet)
     if model == DEFAULT_MODEL and aspect_ratio in {"16:9", "9:16"}:
         aspect_ratio = "3:2" if aspect_ratio == "16:9" else "2:3"   # the mini model draws only 1:1, 3:2 and 2:3
     if model in BIG_MODELS:
