@@ -89,5 +89,21 @@ class ChannelLanguageTest(unittest.TestCase):
         self.assertEqual(len(rows), 4)
 
 
+    def test_the_ideas_brief_carries_only_the_title_rules(self):
+        rules = ('## Заголовки без двокрапок і тире, усі канали\nЛише ? і !.\n'
+                 '## Числа словами в сценаріях\nСценарій пише числа словами.\n'
+                 '## Три равноправных тайтла для A/B-теста\nТри тайтла.\n'
+                 '## Короткие описания и три тега\nОписание.\n')
+        memory = '[titles-informative-caps]\nКлючове слово капсом.\n\n[russian-scripts-yo]\nПиши ё.\n'
+        brief = e.ideas_brief({'channel': 'Наука', 'channel_language': 'ru', 'youtube_script_rules': rules,
+                               'claude_memory_notes': memory, 'author_writing_rules': 'Довгі правила письма',
+                               'topic_exclusions': [{'title': 'Старая тема'}]})
+        self.assertIn('Лише ? і !', brief)
+        self.assertIn('Ключове слово капсом', brief)
+        self.assertIn('Старая тема', brief)
+        for absent in ('Сценарій пише числа словами', 'Три тайтла', 'Описание', 'Пиши ё', 'Довгі правила письма'):
+            self.assertNotIn(absent, brief)
+
+
 if __name__ == '__main__':
     unittest.main()
