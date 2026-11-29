@@ -10,8 +10,8 @@ function competitorAddress(item){
     return {label:path&&!path.startsWith('channel/')?path:'YouTube',title};
   }catch{return {label:'YouTube',title};}
 }
-function bindChannelCompetitors(channel){
-  const panel=document.querySelector('[data-settings-panel="competitors"]');if(!panel)return;
+function bindChannelCompetitors(channel,panel=document.querySelector('[data-settings-panel="competitors"]')){
+  if(!panel)return;
   const root=document.createElement('section');root.className='settings-section channel-competitors';
   root.innerHTML='<p>Збережіть канали конкурентів для майбутнього пошуку ідей.</p><form class="competitor-add"><label><span class="sr-only">Посилання на канал конкурента</span><input type="text" inputmode="url" autocomplete="off" placeholder="https://www.youtube.com/@channel" aria-label="Посилання на канал конкурента" required></label><button type="submit" class="secondary">Додати</button></form><p class="competitor-feedback muted" role="status" aria-live="polite">Завантажуємо список…</p><div class="competitor-list"></div>';
   panel.append(root);
@@ -44,4 +44,16 @@ function bindChannelCompetitors(channel){
   // the list loads when its panel is first shown: its 77 pictures are not needed on every opening of the settings
   const load=()=>api(endpoint).then(result=>{if(!root.isConnected)return;items=result.competitors||[];feedback.textContent=items.length?'':'Додайте перший канал конкурента';render();}).catch(error=>{if(root.isConnected)feedback.textContent=error.message;}).finally(()=>{if(root.isConnected){add.disabled=false;input.disabled=false;}});
   if(!panel.hidden)load();else panel.addEventListener('settings-panel-shown',load,{once:true});
+}
+
+// «Зараз у тренді» has its own round button with the competitors (user, 29 November 2026: «додай кнопку круглу конкуренти
+// без текста»): the same list as the channel's settings, for the channel picked in the window
+function openCompetitorsWindow(preferred=''){
+  const channels=(state.channels||[]).filter(channel=>!channel.disabled);
+  if(!channels.length)return;
+  const first=channels.find(channel=>channel.id===preferred)||channels[0];
+  modal('Конкуренти',`<div class="competitors-window"><label class="competitors-channel"><span class="sr-only">Канал</span><select aria-label="Канал">${channels.map(channel=>`<option value="${esc(channel.id)}" ${channel.id===first.id?'selected':''}>${esc(channel.name)}</option>`).join('')}</select></label><div class="competitors-window-list"></div></div>`,[]);
+  const body=$('modal-body'),select=body.querySelector('select'),holder=body.querySelector('.competitors-window-list');
+  const show=()=>{holder.replaceChildren();bindChannelCompetitors(channels.find(channel=>channel.id===select.value)||first,holder);};
+  select.onchange=show;show();
 }
