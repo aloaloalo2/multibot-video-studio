@@ -25,7 +25,8 @@ function openTrendingVideos({updateUrl=true}={}){
   const navigation=state.navigation;
   const live=()=>root.isConnected&&state.navigation===navigation&&state.view==='trending'&&!root.hidden;
   const select=root.querySelector('select'),button=root.querySelector('.trend-refresh'),feedback=root.querySelector('.trend-feedback'),grid=root.querySelector('.trend-grid');
-  root.querySelector('.trend-competitors').onclick=()=>openCompetitorsWindow(select.value||state.trendingPreviousChannel||'');
+  const competitorsButton=root.querySelector('.trend-competitors');
+  if(competitorsButton)competitorsButton.onclick=()=>openCompetitorsWindow(select.value||state.trendingPreviousChannel||'');
   const sortBox=root.querySelector('.trend-sort');   // taken before the heading moves to the toolbar above
   $('trending-toolbar').replaceChildren(root.querySelector('.trend-top'));
   let data=null,timer=null,readVersion=0,readFailures=0,refreshing=false,cardMarkup='';const used=new Set();
