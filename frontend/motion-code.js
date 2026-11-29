@@ -34,12 +34,32 @@
     return fontsReady;
   }
 
+  // No rounding where it makes motion jump (user, 29 November 2026, frame 81 of the monopole film: «1 km de rocha… пригають…
+  // щоб ніде нічого не пригало»). A size or a place that follows the picture's zoom, rounded to a whole pixel, grows and
+  // moves in steps: `ctx.font = \`800 ${Math.round(84 * s)}px Inter\`` changed its size by a pixel every second and a half.
+  // Inside a font size, translate(…) and drawImage(…) Math.round/floor/ceil are dropped before the code runs; the smooth
+  // text above draws a fractional size exactly. Rounding of shown numbers (a counter's text) is left alone.
+  function unrounded(code){
+    const ROUND=/Math\.(?:round|floor|ceil)\(/g;
+    const balanced=(text,open)=>{let depth=0;for(let i=open;i<text.length;i++){const c=text[i];if(c==='(')depth++;else if(c===')'&&--depth===0)return i;}return text.length-1;};
+    // the text of fillText/strokeText (its first argument) keeps its rounding: only the place after it loses it
+    const afterFirst=(text)=>{let depth=0;for(let k=1;k<text.length;k++){const c=text[k];if('([{'.includes(c))depth++;else if(')]}'.includes(c))depth--;else if(c===','&&depth===0)return k;}return text.length;};
+    let out='',i=0;const call=/(\.font\s*=)|\b(translate|drawImage|fillText|strokeText)\s*\(/g;let m;
+    while((m=call.exec(code))){
+      let start,end;
+      if(m[1]){start=m.index+m[0].length;const stop=code.slice(start).search(/[;\n]/);end=stop<0?code.length:start+stop;}
+      else{start=m.index+m[0].length-1;end=balanced(code,start)+1;if(m[2]==='fillText'||m[2]==='strokeText')start+=afterFirst(code.slice(start,end));}
+      out+=code.slice(i,start)+code.slice(start,end).replace(ROUND,'(');i=end;call.lastIndex=end;
+    }
+    return out+code.slice(i);
+  }
+
   // the clip's code once compiled: its draw function, or the error it threw
   function compile(code){
     if(compiled.has(code))return compiled.get(code);
     let result;
     try{
-      const make=new Function('"use strict";'+code+'\n;if(typeof draw!=="function")throw new Error("Код має оголосити function draw(ctx, t, info)");return draw;');
+      const make=new Function('"use strict";'+unrounded(code)+'\n;if(typeof draw!=="function")throw new Error("Код має оголосити function draw(ctx, t, info)");return draw;');
       result={draw:make()};
     }catch(error){result={error:String(error&&error.message||error)};}
     compiled.set(code,result);
@@ -205,5 +225,5 @@
     return null;
   }
 
-  global.MotionCode={loadFonts,loadImages,compile,paint};
+  global.MotionCode={loadFonts,loadImages,compile,paint,unrounded};
 })(window);
