@@ -141,12 +141,36 @@ function state3D(shot, def, info) {
   for (const [k, v] of cache3D) if (cache3D.size >= 2) { v.dispose?.(); v.stage?.dispose?.(); cache3D.delete(k); }
   const st = def.init(three, info); cache3D.set(shot.id, st); return st;
 }
+// The studio's camera (user, 29 November 2026: «кадр, якщо він без руху… мають приближатися… такий буде ефект камери»;
+// 18 shots of the PARALAXE monopole film said «Камера нерухома»). A 2D shot that moves no camera of its own gets a slow
+// push-in around the frame's centre, up to 8% (0.6% a second), eased in and out; a push never shows an edge. Left alone:
+// 3D, shots under 2.5 s, a shot whose code drives its own camera (camPath, camGlobal, drift, travel), one that opts out
+// ({ camera: false } in registerShot or "cam": "still" in shots.json), and a shot that continues the same set or a match
+// cut, where a push restarting at the seam would jump.
+const OWN_CAMERA = /\bcamPath\(|\bcamGlobal\(|\bdrift\(|\btravel\(|\bcamera\s*[:=]/;
+const _ownCamera = new WeakMap();
+function studioPush(shot, def, lt) {
+  if (def.kind === '3d' || def.camera === false || def.camera === 'own' || shot.cam === 'still' || shot.params?.still) return 1;
+  const dur = shot.end - shot.start;
+  if (!(dur >= 2.5)) return 1;
+  if (!_ownCamera.has(def)) _ownCamera.set(def, OWN_CAMERA.test(String(def.draw)));
+  if (_ownCamera.get(def)) return 1;
+  const i = E.shots.indexOf(shot), prev = E.shots[i - 1], next = E.shots[i + 1];
+  if (shot.in?.type === 'match' || next?.in?.type === 'match') return 1;
+  if (shot.set && ((prev && prev.set === shot.set) || (next && next.set === shot.set))) return 1;
+  return 1 + Math.min(0.08, 0.006 * dur) * ease.inOut(clamp(lt / dur));
+}
+function withPush(g, shot, def, lt, fn) {
+  const z = studioPush(shot, def, Math.max(0, lt));
+  if (z !== 1) { g.translate(E.W / 2, E.H / 2); g.scale(z, z); g.translate(-E.W / 2, -E.H / 2); }
+  fn();
+}
 function drawShotAt(g, buf, shot, def, lt, info) {   // throws, for a time before the shot's start
   if (def.kind === '3d') {
     const st = state3D(shot, def, info); def.draw(st, lt, info, three); (st.stage || st).render();
     g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(glCanvas, 0, 0, buf.width, buf.height); g.restore();
     if (def.overlay) { g.save(); def.overlay(g, lt, info, st); g.restore(); }
-  } else { g.save(); def.draw(g, lt, info); g.restore(); }
+  } else { g.save(); withPush(g, shot, def, lt, () => def.draw(g, lt, info)); g.restore(); }
 }
 function drawShot(buf, shot, lt) {
   const g = buf.getContext('2d');
