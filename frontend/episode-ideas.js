@@ -125,7 +125,7 @@ async function openNewEpisodeWizard({projectId=null,draft=null}={}){
   async function request(body){
     if(sending||translating||!connected())return;body={...body,request_id:body.request_id||crypto.randomUUID()};sending=true;readVersion++;clearTimeout(timer);entryButtons.forEach(button=>button.disabled=true);titleTranslator.refresh();
     root.querySelectorAll('button').forEach(b=>b.disabled=true);create.disabled=true;
-    if(body.action==='ideas'){dailyRequested=true;showLoading('GPT-6 Luna і Claude Haiku пропонують нові теми');}
+    if(body.action==='ideas'){dailyRequested=true;showLoading('GPT-6 Luna і Claude Haiku пропонують нові теми',0);}
     try{
       const data=await api(channelEndpoint,'POST',body);sending=false;
       if(!connected())return;
@@ -195,7 +195,7 @@ async function openNewEpisodeWizard({projectId=null,draft=null}={}){
     if(data.stale&&!passive){prepareIdeas();return;}
     if(data.status==='running'){
       const label={ideas:'GPT-6 Luna і Claude Haiku пропонують нові теми',openings:'Opus готує зачини',script:'Opus пише сценарій',metadata:'Opus готує метадані'}[data.stage];
-      showLoading(label,data.target_words);
+      showLoading(label,data.stage==='ideas'?0:data.target_words);   // ideas have no script length (29 November 2026)
       timer=setTimeout(poll,2000);return;
     }
     const error=data.status==='failed'?errorBox(data.error||'Запит не завершено'):'';
