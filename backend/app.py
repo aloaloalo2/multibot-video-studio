@@ -2775,6 +2775,10 @@ class Handler(BaseHTTPRequestHandler):
             if result.get("moved"):
                 languages.language_mix.rebase_saved_after_move(match.group(1),store.read_json(Path(result["journal"])/"paths.json",{}))
             return self.json_response(result)
+        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/clone", path)
+        if match and method == "POST":   # «Клонувати» on a card: the whole episode as a new one (backend/project_clone.py)
+            import project_clone
+            return self.json_response({"project": project_clone.clone(match.group(1))}, 201)
         match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/assets/pick", path)
         if match and method == "POST":
             project = store.load_project(match.group(1))

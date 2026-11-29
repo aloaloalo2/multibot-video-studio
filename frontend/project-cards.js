@@ -78,6 +78,7 @@ function updateProjectCard(card,project){
   const actionsKey=JSON.stringify([!!project.episode_path,!!project.freeable]);
   if(card._actionsKey!==actionsKey){
     const actions=projectActions(project,()=>card._project),old=card.querySelector('.project-actions');
+    addCloneAction(actions,()=>card._project);
     if(old)old.replaceWith(actions);else card.append(actions);
     card._actionsKey=actionsKey;delete card._activityKey;
   }
@@ -123,4 +124,23 @@ function updateProjectCardCover(card,project){
   },{once:true});
   if(!previous){card.classList.remove('no-cover');card.classList.add('has-cover');card.append(cover);}
   cover.src=source;
+}
+
+
+// «Клонувати» copies the whole episode into a new one (user, 29 November 2026: «кнопку на картки клонувати, вона буде
+// клонувати проект цілий»; backend/project_clone.py), and the new card appears beside the original
+const cloneIcon='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>';
+function addCloneAction(actions,current){
+  const button=document.createElement('button');button.type='button';button.className='project-action clone';button.innerHTML=cloneIcon;button.title='Клонувати випуск';
+  button.addEventListener('click',async event=>{
+    event.stopPropagation();const project=current();if(!project||button.disabled)return;button.disabled=true;
+    try{
+      if(typeof status==='function')status(`Клонуємо «${project.name}»…`);
+      const result=await api(`/api/projects/${encodeURIComponent(project.id)}/clone`,'POST',{});
+      if(typeof refreshProjects==='function')await refreshProjects().catch(()=>{});
+      if(typeof status==='function')status(`Створено «${result.project?.name||'копію'}».`);
+    }catch(error){if(typeof status==='function')status(error.message,true);}
+    finally{button.disabled=false;}
+  });
+  const remove=actions.querySelector('.project-action.delete');actions.insertBefore(button,remove||null);
 }
