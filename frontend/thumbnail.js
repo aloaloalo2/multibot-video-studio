@@ -319,7 +319,7 @@ function renderThumbView(){
 async function buildThumbView(section,project){
   const id=project.id;section.dataset.project=id;
   section.innerHTML=`<div class="thumb-view thumb-studio">
-    <header class="thumb-studio-head"><h1>Галерея прев’ю</h1><button type="button" class="outline thumb-view-create" title="Створити нове прев’ю" aria-label="Створити нове прев’ю">${thumbnailIcon}<span>Нове прев’ю</span></button></header>
+    <header class="thumb-studio-head"><h1>Галерея прев’ю</h1><button type="button" class="outline create-action thumb-view-create" title="Створити нове прев’ю" aria-label="Створити нове прев’ю">${thumbnailIcon}<span>Нове прев’ю</span></button></header>
     <div class="thumb-workspace" hidden><div class="thumb-hero"><div class="thumb-view-frame" data-project-id="${esc(id)}"></div>
       <div class="thumb-preview-meta"><span class="thumb-preview-language"></span><button type="button" class="secondary thumb-set-cover" hidden>Зробити обкладинкою</button></div></div>
     <form class="thumb-compose"><header><h2>Змінити це прев’ю</h2><button type="button" class="icon-button thumb-edit-close" aria-label="Закрити перегляд">×</button></header><div class="thumb-compose-target"><img alt=""><small></small></div>

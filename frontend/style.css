@@ -3677,3 +3677,10 @@ button:is(.primary,.secondary,.outline):disabled:hover,button.ui-action:is(.prim
 
 /* the model that thought of an idea, on the right of its row (29 November 2026) */
 .episode-topic-options button{position:relative}.episode-topic-options button>span{flex:1 1 auto;min-width:0}.idea-author{flex:0 0 auto;align-self:center;display:inline-flex;width:18px;height:18px;margin-left:10px;color:var(--muted,#8a8f98);opacity:.75;font-style:normal}.idea-author svg{width:18px;height:18px;fill:currentColor}.idea-author svg g{fill:none}
+
+/* One style for the buttons that create something new, «Новий випуск» and «Нове прев’ю» (user, 29 November 2026: «таку
+   саму кнопку новий випуск… єдиний стиль»). The overview pages read at 90% (--frame-zoom), the gallery at full size, so
+   the button on a zoomed page takes the zoom back and both are the same size to the pixel. */
+button.create-action{min-height:38px;padding:9px 16px;gap:7px;font-size:14px;font-weight:550}
+button.create-action svg{width:17px;height:17px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#channel-overview button.create-action{zoom:calc(1 / var(--frame-zoom))}
