@@ -21,12 +21,12 @@ function openTrendingVideos({updateUrl=true}={}){
   state.channel=null;state.project=null;state.projects=[];state.assets=[];state.pixabay=[];state.selected=null;state.selectedTransition=null;state.selectedTrack=null;state.view='trending';
   closeModal();renderChannels();renderProject();status('');if(updateUrl)syncRoute();
   const root=$('trending-page');
-  root.innerHTML='<div class="overview-top trend-top"><div class="overview-heading trend-heading"><h1 id="trending-title">Зараз у тренді</h1><button type="button" class="history-button outline channel-settings-button trend-refresh" title="Оновити" aria-label="Оновити"><svg class="project-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 4v6h6M4 9a8 8 0 1 1-1 7"/></svg></button><button type="button" class="history-button outline channel-settings-button trend-competitors" title="Конкуренти" aria-label="Конкуренти"><svg class="project-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M2 21v-2a6 6 0 0 1 12 0v2m2-7a5 5 0 0 1 6 5v2"/></svg></button></div><div class="overview-actions"><div class="trend-sort" role="group" aria-label="Сортування"><button type="button" data-trend-sort="x" title="Найвищий X: перегляди на день відносно звичайних відео цього каналу">X</button><button type="button" data-trend-sort="hourly" title="Найбільше переглядів за годину: перегляди поділені на години від публікації">За годину</button></div><select class="trend-filter" aria-label="Ідеї для каналу"><option value="">Усі наші канали</option></select></div></div><section class="trending-view"><p class="trend-feedback" role="status">Завантажуємо…</p><div class="overview-projects trend-grid"></div></section>';
+  root.innerHTML='<div class="overview-top trend-top"><div class="overview-heading trend-heading"><h1 id="trending-title">Зараз у тренді</h1><button type="button" class="history-button outline channel-settings-button trend-refresh" title="Оновити" aria-label="Оновити"><svg class="project-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 4v6h6M4 9a8 8 0 1 1-1 7"/></svg></button><button type="button" class="history-button outline channel-settings-button trend-competitors" title="Конкуренти" aria-label="Конкуренти"><svg class="project-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M2 21v-2a6 6 0 0 1 12 0v2m2-7a5 5 0 0 1 6 5v2"/></svg></button></div><div class="overview-actions"><div class="trend-sort" role="group" aria-label="Сортування"><button type="button" data-trend-sort="x" title="Найвищий X: перегляди на день відносно звичайних відео цього каналу">X</button><button type="button" data-trend-sort="hourly" title="Найбільше переглядів за годину: перегляди поділені на години від публікації">За годину</button></div></div></div><section class="trending-view"><p class="trend-feedback" role="status">Завантажуємо…</p><div class="overview-projects trend-grid"></div></section>';
   const navigation=state.navigation;
   const live=()=>root.isConnected&&state.navigation===navigation&&state.view==='trending'&&!root.hidden;
-  const select=root.querySelector('select'),button=root.querySelector('.trend-refresh'),feedback=root.querySelector('.trend-feedback'),grid=root.querySelector('.trend-grid');
+  const button=root.querySelector('.trend-refresh'),feedback=root.querySelector('.trend-feedback'),grid=root.querySelector('.trend-grid');
   const competitorsButton=root.querySelector('.trend-competitors');
-  if(competitorsButton)competitorsButton.onclick=()=>openCompetitorsWindow(select.value||state.trendingPreviousChannel||'');
+  if(competitorsButton)competitorsButton.onclick=()=>openCompetitorsWindow();
   const sortBox=root.querySelector('.trend-sort');   // taken before the heading moves to the toolbar above
   $('trending-toolbar').replaceChildren(root.querySelector('.trend-top'));
   let data=null,timer=null,readVersion=0,readFailures=0,refreshing=false,cardMarkup='';const used=new Set();
@@ -51,7 +51,8 @@ function openTrendingVideos({updateUrl=true}={}){
   }
   function render(){
     if(!live()||!data)return;
-    const filtered=data.videos.filter(v=>!used.has(v.id)&&(!select.value||v.for_channels.some(c=>c.id===select.value)));
+    // one list of competitors for the whole studio, so no filter by our channel (user, 29 November 2026)
+    const filtered=data.videos.filter(v=>!used.has(v.id));
     const markup=ordered(filtered).map(video=>trendingCard(video,data.competitor_icons,sort)).join('');
     if(markup!==cardMarkup){cardMarkup=markup;grid.innerHTML=markup;}
     const running=refreshing||data.running;
@@ -64,12 +65,9 @@ function openTrendingVideos({updateUrl=true}={}){
     clearTimeout(timer);const version=++readVersion;
     try{
       const result=await api('/api/trending-videos');if(!live()||version!==readVersion)return;data=result;readFailures=0;readAt();
-      const value=select.value;
-      select.innerHTML='<option value="">Усі наші канали</option>'+data.channels.map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');select.value=value;
       render();if(data.running)schedule();
     }catch(error){if(live()&&version===readVersion){feedback.hidden=false;feedback.textContent=error.httpStatus===404?'Розділ підготовлено. Він стане доступним після безпечного перезапуску студії, коли поточні роботи завершаться.':error.message;if(error.httpStatus===404)button.disabled=true;else schedule(Math.min(15000,2000*2**readFailures++));}}
   }
-  select.onchange=render;
   grid.onclick=event=>{
     const trash=event.target.closest('[data-dismiss-video]');
     if(trash&&live()){
@@ -81,7 +79,7 @@ function openTrendingVideos({updateUrl=true}={}){
     }
     const button=event.target.closest('[data-use-idea]');if(!button||!live())return;
     const video=data?.videos.find(video=>video.id===button.dataset.useIdea);
-    if(video)openTrendingIdea(video,select.value,()=>{used.add(video.id);render();});
+    if(video)openTrendingIdea(video,state.trendingPreviousChannel||'',()=>{used.add(video.id);render();});
   };
   button.onclick=async()=>{
     if(refreshing||data?.running)return;

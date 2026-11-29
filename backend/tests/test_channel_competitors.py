@@ -52,6 +52,21 @@ class CompetitorTests(unittest.TestCase):
             self.assertEqual(len(competitors.add('a'*16,'youtube.com/@New')['competitors']),200)
         with patch.object(competitors,'inspect',return_value=fresh('b')),self.assertRaisesRegex(store.StudioError,'до 200'):
             competitors.add('a'*16,'youtube.com/@Other')
+    def test_one_shared_list_merges_the_channels_once(self):
+        # 29 November 2026: «конкуренти має бути загальним полем», one list for the whole studio
+        a,b='UC'+'a'*22,'UC'+'b'*22
+        for cid,rows in (('c1',[{'id':a,'name':'A'},{'id':b,'name':'B'}]),('c2',[{'id':b,'name':'B'}])):
+            (self.root/'channels'/cid).mkdir(parents=True,exist_ok=True)
+            store.atomic_json(self.root/'channels'/cid/'competitors.json',{'competitors':rows})
+        self.assertEqual([r['id'] for r in competitors.read_shared()],[a,b])
+        self.assertEqual(competitors.remove_shared(a),{'competitors':[{'id':b,'name':'B'}]})
+        self.assertEqual([r['id'] for r in competitors.read_shared()],[b])   # merged once: the channel file never brings A back
+        self.assertEqual(len(store.read_json(self.root/'channels'/'c1'/'competitors.json',{})['competitors']),2)   # kept as it was
+        fresh={'id':'UC'+'c'*22,'name':'C','url':'https://www.youtube.com/channel/UC'+'c'*22,'source_url':'','icon_url':'data:image/png;base64,AA=='}
+        with patch.object(competitors,'inspect',return_value=fresh):
+            shared=competitors.public_shared(competitors.add_shared('youtube.com/@C')['competitors'])['competitors']
+        self.assertTrue(shared[-1]['icon_url'].startswith('/api/competitors/UC'+'c'*22+'/icon?v='))
+        self.assertEqual(competitors.icon_shared('UC'+'c'*22),b'\x00')
     def test_failure_preserves_list_and_never_fetches_untrusted_avatar(self):
         metadata={'metadata':{'channelMetadataRenderer':{'title':'Channel','externalId':IDENTITY,'avatar':{'thumbnails':[{'url':'http://127.0.0.1/private'}]}}}}
         with patch.object(competitors,'download',return_value=('var ytInitialData = '+json.dumps(metadata)).encode()) as fetch,self.assertRaises(store.StudioError):

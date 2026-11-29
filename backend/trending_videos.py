@@ -19,16 +19,10 @@ WINDOW_DAYS = 21
 
 
 def sources():
-    result = {}
-    for folder in store.channel_folders():
-        cid = store.channel_id(folder)
-        name = store.read_channel_settings(folder, {}).get('display_name') or folder.name
-        for row in channel_competitors.read(cid):
-            if not channel_competitors.CHANNEL_ID.fullmatch(row.get('id', '')):
-                continue
-            item = result.setdefault(row['id'], {**row, 'for_channels': []})
-            item['for_channels'].append({'id': cid, 'name': name})
-    return result
+    """The studio's one list of competitors (channel_competitors.read_shared, 29 November 2026); `for_channels` stays
+    empty for the cards that still read it."""
+    return {row['id']: {**row, 'for_channels': []} for row in channel_competitors.read_shared()
+            if channel_competitors.CHANNEL_ID.fullmatch(str(row.get('id', '')))}
 
 
 def rank(videos, now):

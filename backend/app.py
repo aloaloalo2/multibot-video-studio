@@ -1901,6 +1901,23 @@ class Handler(BaseHTTPRequestHandler):
             return self.json_response({**openrouter_images.setting(provider.group(1)), 'spent': openrouter_images.spent(provider.group(1))})
         if path == '/api/title-translation':
             return self.json_response(title_translation.options())
+        if path == "/api/competitors":
+            import channel_competitors
+            return self.json_response(channel_competitors.public_shared(channel_competitors.read_shared()))
+        shared_icon = re.fullmatch(r"/api/competitors/(UC[A-Za-z0-9_-]{22})/icon", path)
+        if shared_icon:
+            import channel_competitors
+            raw = channel_competitors.icon_shared(shared_icon.group(1))
+            if raw is None:
+                raise store.StudioError("Немає логотипа конкурента", 404)
+            self.send_response(200)
+            self.send_header("Content-Type", "image/png")
+            self.send_header("Content-Length", str(len(raw)))
+            self.send_header("Cache-Control", "private, max-age=31536000, immutable")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            self.wfile.write(raw)
+            return
         picture = re.fullmatch(r"/api/trending-videos/icon/([A-Za-z0-9_-]{6,64})", path)
         if picture:
             found = trending_videos.icon(picture.group(1))
@@ -2374,6 +2391,15 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json_response(episode_ideas.idea_titles(match.group(1), (body or {}).get("idea"), (body or {}).get("exclude") if isinstance((body or {}).get("exclude"), list) else None))
             except (ValueError, RuntimeError) as error:
                 raise store.StudioError(str(error), 400 if isinstance(error, ValueError) else 502) from None
+        shared = re.fullmatch(r"/api/competitors(?:/(UC[A-Za-z0-9_-]{22}))?", path)
+        if shared:
+            import channel_competitors
+            identity = shared.group(1)
+            if method == "POST" and not identity:
+                return self.json_response(channel_competitors.public_shared(channel_competitors.add_shared((body or {}).get("url"))["competitors"]))
+            if method == "DELETE" and identity:
+                return self.json_response(channel_competitors.public_shared(channel_competitors.remove_shared(identity)["competitors"]))
+            raise store.StudioError("Невідомий запит", 404)
         if path == "/api/channels" or path.startswith("/api/channels/"):
             return channel_api.mutate(self, method, path, body, ensure_idle=channel_transfer_idle, choose_folder=choose_local_folder)
         if path == '/api/space' and method == 'POST':

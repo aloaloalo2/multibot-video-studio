@@ -15,6 +15,7 @@ CHANNEL_ID = re.compile(r'UC[A-Za-z0-9_-]{22}')
 # saved competitors per channel: 50 until 29 November 2026, when Космос PRO reached it (user: «до 200»); the Data API
 # quota spends a few units a competitor a refresh
 LIMIT = 200
+SHARED_LIMIT = 500   # the studio's one list holds what the channels held together (113 on 29 November 2026)
 
 
 def channel_url(value):
@@ -135,4 +136,69 @@ def icon(cid, identity):
                 return base64.b64decode(value.split(',', 1)[1], validate=True)
             except ValueError:
                 return None
+    return None
+
+
+# One list for the whole studio (user, 29 November 2026: «конкуренти має бути загальним полем», «один список на всю
+# студію»). The first read merges every channel's own list once, without duplicates, and keeps those files untouched as
+# they were; from then on the studio reads and changes only this list.
+def shared_path():
+    return store.DATA_ROOT / 'competitors.json'
+
+
+def read_shared():
+    target = shared_path()
+    with store.LOCK:
+        if target.is_file():
+            rows = store.read_json(target, {}).get('competitors', [])
+            if not isinstance(rows, list): raise store.StudioError('Пошкоджений список конкурентів')
+            return rows
+        merged, seen = [], set()
+        root = store.DATA_ROOT / 'channels'
+        for source in sorted(root.glob('*/competitors.json')) if root.is_dir() else []:
+            for row in (store.read_json(source, {}) or {}).get('competitors', []) or []:
+                if isinstance(row, dict) and CHANNEL_ID.fullmatch(str(row.get('id'))) and row['id'] not in seen:
+                    seen.add(row['id']); merged.append(row)
+        store.atomic_json(target, {'competitors': merged, 'merged_from_channels': True})
+        return merged
+
+
+def add_shared(url):
+    canonical = channel_url(url)
+    for row in read_shared():
+        if canonical in (row.get('url'), row.get('source_url')): return {'competitors': read_shared()}
+    item = inspect(canonical)
+    with store.LOCK:
+        rows = read_shared()
+        if not any(row['id'] == item['id'] for row in rows):
+            if len(rows) >= SHARED_LIMIT: raise store.StudioError(f'Можна зберегти до {SHARED_LIMIT} конкурентів')
+            rows.append(item)
+            store.atomic_json(shared_path(), {'competitors': rows})
+    return {'competitors': rows}
+
+
+def remove_shared(identity):
+    if not CHANNEL_ID.fullmatch(identity): raise store.StudioError('Конкурента не знайдено', 404)
+    with store.LOCK:
+        rows = [row for row in read_shared() if row['id'] != identity]
+        store.atomic_json(shared_path(), {'competitors': rows})
+    return {'competitors': rows}
+
+
+def public_shared(rows):
+    out = []
+    for row in rows:
+        icon = row.get('icon_url')
+        if isinstance(icon, str) and icon.startswith('data:image/png;base64,') and CHANNEL_ID.fullmatch(str(row.get('id'))):
+            row = {**row, 'icon_url': f"/api/competitors/{row['id']}/icon?v={hashlib.sha256(icon.encode()).hexdigest()[:12]}"}
+        out.append(row)
+    return {'competitors': out}
+
+
+def icon_shared(identity):
+    for row in read_shared():
+        value = row.get('icon_url')
+        if row.get('id') == identity and isinstance(value, str) and value.startswith('data:image/png;base64,'):
+            try: return base64.b64decode(value.split(',', 1)[1])
+            except ValueError: return None
     return None
