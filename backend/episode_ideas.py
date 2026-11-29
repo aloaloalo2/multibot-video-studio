@@ -562,16 +562,69 @@ def unpack(text):
     return found[-1]
 
 
+# Ideas come from two cheap OpenRouter models, four each, side by side (user, 29 November 2026: DeepSeek Flash wrote
+# «дуже дивні заголовки»; of a test on the «Наука» request both these wrote plain correct Russian with true facts,
+# about $0.003 and $0.004 a request: «8 разом по 4 кожен»)
+IDEA_MODELS = ('openai/gpt-6-luna', 'anthropic/claude-haiku-5.5')
+IDEAS_PER_MODEL = 4
+MODEL_NAMES = {'openai/gpt-6-luna': 'GPT-6 Luna', 'anthropic/claude-haiku-5.5': 'Claude Haiku 5.5'}
+COUNT_WORDS = {3: 'three', 4: 'four', 5: 'five', 6: 'six'}
+
+
+def topic_prompt(count=IDEAS_PER_MODEL):
+    """TOPIC_PROMPT asking for `count` ideas instead of five."""
+    text = TOPIC_PROMPT.replace('four of five ideas came back', 'four of five ideas once came back')
+    return (text.replace('exactly 5', f'exactly {count}').replace('five', COUNT_WORDS.get(count, str(count)))
+            .replace('four of four ideas once came back', 'four of five ideas once came back'))
+
+
+def ideas_from_models(prompt, root, identity, ctx):
+    """Both idea models at once, each checked on its own; a subject both proposed is kept once. One model failing
+    leaves the other's ideas; both failing raises the first error. Titles in another language than the channel's are
+    asked once more of that model."""
+    import concurrent.futures
+
+    def one(model):
+        result = deepseek(prompt, root, identity + '-' + re.sub(r'\W+', '-', model), model=model, cost_category='ideas')
+        rows = result.get('ideas') if isinstance(result, dict) else None
+        if wrong_language([r.get('title', '') for r in rows or [] if isinstance(r, dict)], ctx.get('channel_language')):
+            result = deepseek(prompt + '\nYour previous answer used the wrong language. ' + language_tail(ctx.get('channel_language')),
+                              root, identity + '-language-' + re.sub(r'\W+', '-', model), model=model, cost_category='ideas')
+        return validate_titles(result, ctx)
+
+    with concurrent.futures.ThreadPoolExecutor(len(IDEA_MODELS)) as pool:
+        futures = [pool.submit(one, model) for model in IDEA_MODELS]
+    ideas, errors, seen = [], [], set()
+    for future in futures:
+        try:
+            batch = future.result()
+        except (RuntimeError, ValueError) as error:
+            errors.append(error)
+            continue
+        for row in batch:
+            keys = {re.sub(r'\W', '', row['title']).casefold(), re.sub(r'\W', '', row.get('subject', '')).casefold()} - {''}
+            if keys & seen:
+                continue
+            seen |= keys
+            ideas.append(row)
+    if not ideas:
+        raise errors[0]
+    return ideas
+
+
 @job_timing.measure('service')
-def deepseek(prompt, root, identity, *, max_tokens=3500, cost_category='script'):
+def deepseek(prompt, root, identity, *, max_tokens=3500, cost_category='script', model=None):
+    """One OpenRouter request; DeepSeek by default, another model by `model` (the ideas, 29 November 2026)."""
     import agent_openrouter
+    label = MODEL_NAMES.get(model, model) if model else 'DeepSeek'
+    answer = 'topic-response.json' if not model else 'topic-response-' + re.sub(r'\W+', '-', model) + '.json'
     try: key = credentials.vault().read(credentials.service_name('openrouter'))
     except RuntimeError: raise RuntimeError('Додайте ключ OpenRouter у налаштуваннях студії') from None
-    payload = {'model': agent_openrouter.MODEL, 'messages': [{'role': 'user', 'content': prompt}],
-               'max_tokens': max_tokens, 'reasoning': {'effort': 'none'},
+    payload = {'model': model or agent_openrouter.MODEL, 'messages': [{'role': 'user', 'content': prompt}],
+               'max_tokens': max_tokens, **({} if model else {'reasoning': {'effort': 'none'}}),
                # the cheapest provider first, and another one when it is busy (18 November 2026: Wafer answered 429 and
                # the automatic choice of an opening stopped; with fallbacks off nothing else was tried)
-               'provider': {'require_parameters': True, 'allow_fallbacks': True,
+               'provider': {'require_parameters': not model, 'allow_fallbacks': True,
                             'ignore': ['relace'], 'sort': 'price'},
                'response_format': {'type': 'json_object'}, 'usage': {'include': True}}
     req = urllib.request.Request(agent_openrouter.BASE + '/chat/completions', data=json.dumps(payload).encode(),
@@ -581,7 +634,7 @@ def deepseek(prompt, root, identity, *, max_tokens=3500, cost_category='script')
         with openrouter_http.urlopen(req, timeout=120) as response: result = json.load(response)
     except urllib.error.HTTPError as error:
         # Keep bounded routing facts, never raw provider text, request headers or prompts.
-        detail = {'status': error.code, 'model': agent_openrouter.MODEL}
+        detail = {'status': error.code, 'model': model or agent_openrouter.MODEL}
         try:
             body = json.loads(error.read(16384))
             failure = body.get('error') if isinstance(body, dict) else None
@@ -596,32 +649,32 @@ def deepseek(prompt, root, identity, *, max_tokens=3500, cost_category='script')
         retry = (error.headers.get('Retry-After') or '').strip() if error.headers else ''
         if retry.isdigit() and len(retry) <= 5 and 0 < int(retry) <= 86400:
             detail['retry_after_seconds'] = int(retry)
-        store.atomic_json(root / 'topic-response.json', {'error': detail})
+        store.atomic_json(root / answer, {'error': detail})
         if error.code == 429:
             wait = f"Спробуйте через {detail['retry_after_seconds']} с." if 'retry_after_seconds' in detail else 'Спробуйте пізніше.'
             provider = detail.get('provider_name')
             source = f'Провайдер {provider} через OpenRouter' if provider else 'OpenRouter'
-            message = f'{source} тимчасово обмежив запити до DeepSeek (429). {wait}'
+            message = f'{source} тимчасово обмежив запити до {label} (429). {wait}'
         elif error.code == 402:
             message = 'OpenRouter відхилив запит через обмеження бюджету або доступних коштів (402).'
         elif error.code in (401, 403):
-            message = f'OpenRouter відхилив доступ до DeepSeek ({error.code}). Перевірте ключ і його обмеження.'
+            message = f'OpenRouter відхилив доступ до {label} ({error.code}). Перевірте ключ і його обмеження.'
         else:
-            message = f'OpenRouter не завершив запит до DeepSeek ({error.code}). Спробуйте пізніше.'
+            message = f'OpenRouter не завершив запит до {label} ({error.code}). Спробуйте пізніше.'
         raise RuntimeError(message + (' Студія вже повторила запит кілька разів.' if error.code == 429 else '') + ' Попередні теми збережено.') from None
     except OSError:
-        store.atomic_json(root / 'topic-response.json', {'error': {'type': 'connection', 'model': agent_openrouter.MODEL}})
+        store.atomic_json(root / answer, {'error': {'type': 'connection', 'model': model or agent_openrouter.MODEL}})
         raise RuntimeError('З’єднання з OpenRouter перервалося. Попередні теми збережено. Повторіть запит вручну пізніше.') from None
     project_costs.record_at(root, 'openrouter', (result.get('usage') or {}).get('cost'), identity=result.get('id') or identity, category=cost_category)
     choices = result.get('choices') or []
     choice = choices[0] if choices and isinstance(choices[0], dict) else {}
     message = choice.get('message') or {}
     # the answer itself is kept too: a reading fixed later can take it again without another paid request
-    store.atomic_json(root / 'topic-response.json', {'request_id': result.get('id'),
+    store.atomic_json(root / answer, {'request_id': result.get('id'),
                       'finish_reason': choice.get('finish_reason'), 'usage': result.get('usage'),
                       'content': message.get('content') if isinstance(message, dict) else None})
     if choice.get('finish_reason') == 'length':
-        raise ValueError('DeepSeek вичерпав ліміт відповіді без повного списку тем. Попередні теми збережено. Повторити запит можна вручну.')
+        raise ValueError(f'{label} вичерпав ліміт відповіді без повного списку тем. Попередні теми збережено. Повторити запит можна вручну.')
     return unpack(message.get('content') if isinstance(message, dict) else None)
 
 
@@ -1069,7 +1122,7 @@ def clean_title(text):
 
 def validate_titles(result, ctx):
     titles = result.get('ideas')
-    if not isinstance(titles, list) or len(titles) != 5: raise ValueError('DeepSeek не повернув список нових тем')
+    if not isinstance(titles, list) or not titles: raise ValueError('Модель не повернула список нових тем')
     existing = {re.sub(r'\W', '', clean_title(t)).casefold() for t in ctx['previous_titles'] + ctx.get('previous_suggestions', []) if isinstance(t, str)}
     subjects = {re.sub(r'\W', '', row['subject']).casefold() for row in ctx.get('previous_topic_history', []) if isinstance(row, dict) and isinstance(row.get('subject'), str)}
     compared = [t for t in ctx['previous_titles'] + ctx.get('previous_suggestions', []) if isinstance(t, str)]
@@ -1094,7 +1147,7 @@ def validate_titles(result, ctx):
         compared.append(title)
         if isinstance(premise, str) and premise.strip(): premises.append(premise)
         accepted.append({'title': title.strip(), 'uk': uk[:180], **({'subject': subject.strip()[:300]} if subject_key else {}), **({'premise': premise.strip()[:300]} if isinstance(premise, str) and premise.strip() else {})})
-    if len(accepted) != 5: raise ValueError('Не отримано 5 достатньо нових ідей. Потрібні різні задуми, а не заміна слів у заголовку. Попередні варіанти збережені.')
+    if len(accepted) != len(titles): raise ValueError('Не всі ідеї достатньо нові. Потрібні різні задуми, а не заміна слів у заголовку. Попередні варіанти збережені.')
     return accepted
 
 
@@ -1325,14 +1378,8 @@ def _work(cid, data):
         brief = writer_brief(compact_context)
         tail = language_tail(ctx.get('channel_language'))
         if stage == 'ideas':
-            result = deepseek(brief + TOPIC_PROMPT + tail, root, identity)
+            data['ideas'] = ideas_from_models(brief + topic_prompt() + tail, root, identity, ctx)
             writing_jobs.check()
-            rows = result.get('ideas') if isinstance(result, dict) else None
-            if wrong_language([r.get('title', '') for r in rows or [] if isinstance(r, dict)], ctx.get('channel_language')):
-                # one more ask (about $0.001) when the titles came in another language
-                result = deepseek(brief + TOPIC_PROMPT + '\nYour previous answer used the wrong language. ' + tail, root, identity + '-language')
-                writing_jobs.check()
-            data['ideas'] = validate_titles(result, ctx)
         else:
             brief += '\nSELECTED TITLE AND FULL SCRIPT TARGET: ' + json.dumps({'title': data['selected']['title'], 'target_words': data['target_words']}, ensure_ascii=False)
             if stage != 'openings':

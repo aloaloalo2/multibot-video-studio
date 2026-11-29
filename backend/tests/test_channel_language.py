@@ -60,5 +60,34 @@ class ChannelLanguageTest(unittest.TestCase):
         self.assertFalse(e.wrong_language(ukrainian, None))
 
 
+    def test_eight_ideas_four_from_each_model_a_shared_subject_once(self):
+        from pathlib import Path
+        import tempfile
+        answers = {
+            'openai/gpt-6-luna': [{'title': f'ПЛАНЕТА номер {i} без звезды?', 'subject': f'rogue planet {i}'} for i in range(4)],
+            'anthropic/claude-haiku-5.5': [{'title': 'КОРОНА Солнца горячее поверхности?', 'subject': 'rogue planet 0'},
+                                           *({'title': f'КОЛЬЦА номер {i} моложе динозавров?', 'subject': f'rings {i}'} for i in range(3))]}
+        calls = []
+        def model(prompt, root, identity, *, model=None, **kw):
+            calls.append(model)
+            return {'ideas': answers[model]}
+        with patch.object(e, 'deepseek', side_effect=model):
+            rows = e.ideas_from_models('prompt', Path(tempfile.mkdtemp()), 'run', {'previous_titles': [], 'channel_language': 'ru'})
+        self.assertEqual(sorted(calls), sorted(e.IDEA_MODELS))
+        self.assertEqual(len(rows), 7)   # Haiku's rogue planet repeats Luna's subject
+        self.assertIn('exactly 4', e.topic_prompt())
+
+    def test_one_model_failing_leaves_the_others_ideas(self):
+        from pathlib import Path
+        import tempfile
+        def model(prompt, root, identity, *, model=None, **kw):
+            if model == 'anthropic/claude-haiku-5.5':
+                raise RuntimeError('busy')
+            return {'ideas': [{'title': f'ПЛАНЕТА номер {i} без звезды?'} for i in range(4)]}
+        with patch.object(e, 'deepseek', side_effect=model):
+            rows = e.ideas_from_models('prompt', Path(tempfile.mkdtemp()), 'run', {'previous_titles': []})
+        self.assertEqual(len(rows), 4)
+
+
 if __name__ == '__main__':
     unittest.main()

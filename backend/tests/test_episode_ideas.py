@@ -126,7 +126,9 @@ class EpisodeIdeasTest(unittest.TestCase):
                 "This tiny dashboard light can save an expensive repair"]
         with patch.object(ideas,'deepseek',return_value={'ideas':[{'title':t,'uk':''} for t in titles]}) as model:
             result=self.finish(data)
-        model.assert_called_once()
+        # one request to each idea model (29 November 2026), the same prompt
+        self.assertEqual(model.call_count, len(ideas.IDEA_MODELS))
+        self.assertEqual({c.kwargs['model'] for c in model.call_args_list}, set(ideas.IDEA_MODELS))
         prompt=model.call_args.args[0]
         self.assertIn('Manual history added after reservation', prompt)
         self.assertNotIn('matching the title structure',prompt)
@@ -183,7 +185,7 @@ class EpisodeIdeasTest(unittest.TestCase):
         history = ideas.suggestion_history(self.cid)
         self.assertEqual(len(history), 45)
         self.assertEqual(history[0], older[0])
-        model.assert_called_once()
+        self.assertEqual(model.call_count, len(ideas.IDEA_MODELS))
 
     def test_http_stage_is_reserved_once_and_hides_private_context(self):
         with patch.object(ideas,'Thread') as thread:
@@ -319,9 +321,9 @@ class EpisodeIdeasTest(unittest.TestCase):
         with patch.object(ideas,'deepseek',side_effect=RuntimeError('Service unavailable')) as model:
             failed=self.finish(data)
             self.assertEqual(failed['status'],'failed')
-            self.assertEqual(model.call_count,1)
+            self.assertEqual(model.call_count,len(ideas.IDEA_MODELS))   # each idea model once, no automatic retry
             ideas.read(self.cid)
-            self.assertEqual(model.call_count,1)
+            self.assertEqual(model.call_count,len(ideas.IDEA_MODELS))
     def test_double_submit_and_retry_reuse_project(self):
         self.topics()
         data=self.begin({'action':'openings','index':0})
