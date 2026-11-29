@@ -43,5 +43,22 @@ class ChannelLanguageTest(unittest.TestCase):
         self.assertIn('channel_language is ru', e.writer_brief({'channel_language': 'ru'}))
 
 
+    def test_the_request_ends_in_the_channels_language(self):
+        tail = e.language_tail('ru')
+        self.assertIn('OUTPUT LANGUAGE: Russian', tail)
+        self.assertIn('только на русском языке, не на украинском', tail)
+        self.assertEqual(e.language_tail(None), '')
+
+    def test_ukrainian_ideas_for_a_russian_channel_are_asked_again(self):
+        ukrainian = ['ПЛУТОН виявився не тим, що ми думали. Що показав проліт зонда?',
+                     'Чому САМОТНЯ зоря вибухнула двічі? Загадка, яку досі не розгадали',
+                     'СУПУТНИК Сатурна випускає гейзери в космос. Що там під льодом?']
+        russian = ['ПЛУТОН оказался не тем, чем мы думали. Что показал пролёт зонда?',
+                   'Почему ОДИНОКАЯ звезда взорвалась дважды?', 'СПУТНИК Сатурна выбрасывает гейзеры в космос']
+        self.assertTrue(e.wrong_language(ukrainian, 'ru'))
+        self.assertFalse(e.wrong_language(russian, 'ru'))
+        self.assertFalse(e.wrong_language(ukrainian, None))
+
+
 if __name__ == '__main__':
     unittest.main()
