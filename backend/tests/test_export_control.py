@@ -75,7 +75,7 @@ class ExportControlTest(unittest.TestCase):
         project=store.create_project(store.channel_id(self.channel),'Prepare first')
         ready={'stage':'audio_synced','plan_ready':True,'export_ready':True,'reason':''}
         rendering,release,started=threading.Event(),threading.Event(),[]
-        def slow_render(_project):rendering.set();release.wait(5)
+        def slow_render(_project,*_progress):rendering.set();release.wait(5)
         def queued(job,*args):started.append(job['id'])
         state={'pending':[{'id':'c'}]}
         with patch.object(store,'plan_readiness',return_value=ready), \
@@ -152,7 +152,7 @@ class ExportControlTest(unittest.TestCase):
             self.assertTrue(job.get('gpu_fallback'))
             self.assertEqual(job.get('gpu_fallback_reason'),'test')
             self.assertEqual(job['render_mode'],'standard')
-            self.assertEqual(job['progress'],64)
+            self.assertEqual(job['progress'],81)   # 80% of the render's 0.8 laid on 50–98 (preparation is the first half)
             self.assertIsNone(job['remaining_seconds'])
             self.assertEqual(self.request('/api/projects/'+project['id']+'/actions','POST',{'type':'undo'})[0],423)
             app.cancel_export(job['id'])
@@ -206,9 +206,9 @@ class ExportControlTest(unittest.TestCase):
             self.assertEqual(job['status'],'complete',job)
         values=[p for p,status in snapshots]
         self.assertEqual(values,sorted(values),snapshots)
-        self.assertIn(20,values)
-        self.assertIn(40,values)
-        self.assertTrue(any(40<p<98 for p in values),snapshots)
+        self.assertIn(60,values)   # Razgon blocks half done: 50 + 20 × 0.5
+        self.assertIn(70,values)
+        self.assertTrue(any(70<p<98 for p in values),snapshots)
         self.assertTrue(all(p<100 for p,status in snapshots if status!='complete'),snapshots)
         self.assertEqual(values[-1],100)
 
@@ -224,7 +224,7 @@ class ExportControlTest(unittest.TestCase):
                 job=app.load_job(job['id'])
                 if job['progress']>0:break
                 time.sleep(.02)
-            self.assertEqual(job['progress'],12)
+            self.assertEqual(job['progress'],56)   # 12% of the render laid on 50–98
             self.assertGreaterEqual(job['remaining_seconds'],1)
             self.assertEqual(job['stage'],'rendering')
             app.cancel_export(job['id'])

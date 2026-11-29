@@ -166,7 +166,7 @@ def pending(project: dict) -> list[dict]:
     return todo
 
 
-def render_all(project: dict) -> None:
+def render_all(project: dict, progress=None) -> None:
     """Every motion-code clip of the project not rendered yet, RENDER_AT_ONCE at a time: the export rendered them one
     after another, 48 changed clips some 20 minutes (26 November 2026, «швидкий… експорт»). A clip that fails here is
     left to the export's own call, which reports it."""
@@ -175,11 +175,18 @@ def render_all(project: dict) -> None:
     if len(todo) < 2:
         return
 
+    done = [0]
+    lock = threading.Lock()
+
     def one(clip):
         try:
             render(project, clip)
         except (store.StudioError, OSError, subprocess.SubprocessError):
             pass
+        if progress:   # the export's preparation shows on the card as it goes (user, 29 November 2026)
+            with lock:
+                done[0] += 1
+                progress(done[0], len(todo))
     with ThreadPoolExecutor(RENDER_AT_ONCE) as pool:
         list(pool.map(one, todo))
 

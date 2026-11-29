@@ -526,7 +526,7 @@ def _render_razgon_blocks(job: dict, entry: dict, mixed: dict, render_manifest: 
                     if entry['cancel']:
                         break
                     share = max(0.0, min(1.0, float(event.get('progress', 0))))
-                    job.update(stage='razgon_frames', progress=max(job['progress'], round(40 * share)), razgon_completed=int(event.get('completed', 0)), razgon_total=int(event.get('total', 0)))
+                    job.update(stage='razgon_frames', progress=max(job['progress'], EXPORT_PREP + round((EXPORT_RAZGON_END - EXPORT_PREP) * share)), razgon_completed=int(event.get('completed', 0)), razgon_total=int(event.get('total', 0)))
                     elapsed = time.monotonic() - started_at
                     job['remaining_seconds'] = round(elapsed * (1 - share) / share) if share >= .02 else None
                     save_job(job)
@@ -541,8 +541,8 @@ def _render_razgon_blocks(job: dict, entry: dict, mixed: dict, render_manifest: 
     razgon_export.point_blocks_at_clips(manifest, mixed, clips, heads)
     store.atomic_json(render_manifest, manifest)
     with JOBS_LOCK:
-        # Code frames are the first 40% of this export; the engine continues from here.
-        job.update(stage='preparing', progress=max(job['progress'],40), remaining_seconds=None)
+        # Code frames end at EXPORT_RAZGON_END; the engine continues from here.
+        job.update(stage='preparing', progress=max(job['progress'],EXPORT_RAZGON_END), remaining_seconds=None)
         save_job(job)
 
 
@@ -615,6 +615,7 @@ def _render_worker(job: dict, render_manifest: Path, staging: Path, destination:
         started_at = time.monotonic()
         if command is None and not ENGINE_SCRIPT.is_file():
             raise RuntimeError("Рушій експорту ще не встановлено")
+        own_command = command is not None
         command = command or [sys.executable, str(ENGINE_SCRIPT), "--project", str(render_manifest), "--output", str(staging)]
         render_data = store.read_json(render_manifest)
         scene_total = len(render_data.get("scenes", [])) or sum(len(layer.get("clips", [])) for layer in render_data.get("timeline_layers", []))
@@ -635,12 +636,13 @@ def _render_worker(job: dict, render_manifest: Path, staging: Path, destination:
         render_error = None
         verification_started_at = None
         current_scene = None
-        render_floor = 40 if mixed else 0
+        # a film the engine draws starts its render at EXPORT_PREP; an all-Razgon film reports its own progress from 0
+        render_floor = EXPORT_RAZGON_END if mixed else (0 if own_command else EXPORT_PREP)
         # the last lines the render printed that are not progress: a crash's traceback ends there (an export failed with
         # only «код 1» on 23 November 2026, its cause thrown away with the other lines)
         plain_tail = collections.deque(maxlen=12)
         try:
-            progress_from = render_floor if mixed else None
+            progress_from = render_floor if mixed or not own_command else None
             for line in process.stdout:
                 try:
                     event = json.loads(line)
@@ -655,11 +657,13 @@ def _render_worker(job: dict, render_manifest: Path, staging: Path, destination:
                 elif event.get('stage') == 'error':
                     render_error = str(event.get('message') or 'Помилка обробки відео')
                 total = max(1, int(event.get("total", scene_total)))
+                prep = None   # a share of the preparation band, laid on the card as it is
                 if event.get('stage') == 'preparing_cloud':
                     progress=0
                     stage='preparing_cloud'
                     job['cloud_total']=total
                     job['cloud_completed']=max(0,min(total,int(event.get('completed',0))))
+                    prep = EXPORT_PREP_MOTION + round((EXPORT_PREP - 1 - EXPORT_PREP_MOTION) * job['cloud_completed'] / total)
                     if job['cloud_completed']==total:
                         started_at=time.monotonic()
                 elif event.get('stage') == 'validated':
@@ -702,7 +706,9 @@ def _render_worker(job: dict, render_manifest: Path, staging: Path, destination:
                     stage = 'verifying'
                 else:
                     continue
-                if event.get('stage') != 'verify':
+                if prep is not None and not mixed and not own_command:
+                    progress = prep
+                elif event.get('stage') != 'verify':
                     progress = round(render_floor + (98-render_floor)*max(0,min(98,progress))/98)
                 with JOBS_LOCK:
                     if not entry['cancel']:
@@ -872,6 +878,15 @@ def start_export(project: dict, confirmation: bool, bitrate=None, prepared: str 
     return job
 
 
+# The first half of an export is its preparation, so the card moves before the frames render (user, 29 November 2026:
+# «0 крутиться просто і все… до 10% хай там по чуть-чуть набирається», then «даже 30%», then «на 50»): the motion-code
+# layers rendered ahead fill 0–20%, the engine's preparation of the scenes (preparing_cloud, scene by scene) 20–49%, the
+# start of the render 50%; the render goes on from 50%. A film with Razgon blocks draws them from 50% to 70%.
+EXPORT_PREP = 50
+EXPORT_PREP_MOTION = 20
+EXPORT_RAZGON_END = 70
+
+
 def _prepare_then_export(project: dict, bitrate=None) -> dict:
     """The motion-code clips the film still needs are rendered before the export is queued, in the background: rendered
     inside the request they held «Експортувати» for minutes with nothing on the card, and every press started the same
@@ -891,8 +906,13 @@ def _prepare_then_export(project: dict, bitrate=None) -> dict:
     def work():
         import motion_code
         error = None
+        def prepared(done, total):
+            with JOBS_LOCK:
+                if not entry['cancel']:
+                    job['progress'] = max(job['progress'], round(EXPORT_PREP_MOTION * done / max(1, total)))
+                    save_job(job)
         try:
-            motion_code.render_all(store.load_project(pid))
+            motion_code.render_all(store.load_project(pid), prepared)
         except Exception as failure:   # noqa: BLE001 - the export's own call reports a clip that still fails
             print(f"[export] {pid}: motion code not rendered ahead: {failure}", flush=True)
         with JOBS_LOCK:

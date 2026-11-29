@@ -241,7 +241,7 @@ class RazgonExportTest(unittest.TestCase):
             job = self.export(store.load_project(project["id"]), plan, engine=True)
         values=[progress for progress,status in snapshots]
         self.assertEqual(values,sorted(values),snapshots)
-        self.assertIn(40,values)
+        self.assertIn(70,values)   # the Razgon blocks end at 70% (the first half is the preparation)
         self.assertTrue(all(progress<100 for progress,status in snapshots if status!='complete'),snapshots)
         # only the code blocks were drawn, each with its living tail after it for a transition out (no held picture;
         # user, 25 November 2026: «стоп-кадри в переходах не допускаю… це брак»)
