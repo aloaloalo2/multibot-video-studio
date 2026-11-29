@@ -68,6 +68,20 @@ class DirectorPlanTest(unittest.TestCase):
             self.assertFalse(any("Останній кадр ролику має бути з ведучим" in p for p in director_plan.apply(PROJECT["id"], plan, dry_run=True)["problems"]))
             self.assertFalse(director_plan.sentences(PROJECT["id"])["host_rules"]["last_frame"])
 
+    def test_the_channels_host_places_win_over_the_general_host_rules(self):
+        # PARALAXE, 29 November 2026: the channel puts the host in frame 2 and in the penultimate frame; the general rules
+        # (host first and last, at most 3 s, spread evenly) made every plan fail
+        self.assertEqual(director_plan.opening({"weights": {"host": 14}, "host_even_distribution": True,
+                                                "opening_sequence": ["auto", "host", "auto"]}), [None, "host"])
+        settings = {**CHANNEL["settings"], "weights": {"host": 40, "stock_photo": 60},
+                    "opening_sequence": ["auto", "host", "auto"], "closing_sequence": ["auto", "host", "auto"]}
+        plan = frames(([1], "stock_photo"), ([2, 3], "host"), ([4, 5], "stock_photo"), ([6, 7], "host"), ([8], "stock_photo"))
+        with patch.object(store, "list_channels", return_value=[{**CHANNEL, "settings": settings}]), \
+             patch.object(director_plan, "avatar_iv_first", return_value=False):
+            problems = director_plan.apply(PROJECT["id"], plan, dry_run=True).get("problems", [])
+        for text in ("двох кадрах поспіль", "Останній кадр ролику", "ведучого показуй до", "рівномірно", "за початком ролика", "за кінцем ролика"):
+            self.assertFalse([p for p in problems if text in p], (text, problems))
+
     def test_a_host_frame_is_short(self):
         # user, 26 November 2026: about ten words, at most 23 on the script's times; up to 3 s on the voice's times
         channel = {**CHANNEL, "settings": {**CHANNEL["settings"], "weights": {"host": 60, "stock_photo": 40}, "weights_auto": ["stock_photo"]}}

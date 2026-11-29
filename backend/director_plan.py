@@ -121,7 +121,9 @@ def opening(settings: dict) -> list:
     else:
         chosen = _video(settings, settings.get("first_clip_format", "auto"))
         result = [] if chosen == "auto" else [chosen] * int(settings.get("first_clip_count", 1))
-    if settings.get("host_even_distribution") and not (result and result[0]):
+    # the channel's own «Початок ролика» with the host in it already places him (PARALAXE: frame 2): forcing him into frame 1
+    # as well put him in two frames in a row, which the same rules forbid (29 November 2026)
+    if settings.get("host_even_distribution") and not (result and result[0]) and "host" not in result:
         result = ["host"] + result[1:]
     while result and result[-1] is None:
         result.pop()
@@ -166,7 +168,7 @@ def sentences(pid: str) -> dict:
             "opening": [{"number": number, "format": kind} for number, kind in enumerate(rules, 1) if kind] or None,
             # the last frames counted from the end: 1 is the film's last frame
             "closing": [{"from_end": len(ending) - index, "format": kind} for index, kind in enumerate(ending) if kind] or None,
-            "host_rules": {"first_frame": bool(rules) and rules[0] == "host", "last_frame": not (ending or [None])[-1], "no_consecutive": True,
+            "host_rules": {"first_frame": bool(rules) and rules[0] == "host", "last_frame": not (ending or [None])[-1] and "host" not in ending, "no_consecutive": True,
                            "good_words": HOST_GOOD_WORDS, "max_words": HOST_MAX_WORDS, "max_seconds": HOST_MAX_SECONDS, "min_seconds": HOST_MIN_SECONDS, "min_words": HOST_MIN_WORDS,
                            "avatar_iv_first": avatar_iv_first(project), "share_is_ceiling": True,
                            "kept_frames": kept_host_frames(project),
@@ -250,8 +252,16 @@ def apply(pid: str, frames, dry_run: bool = False) -> dict:
         estimated = (plan.get("timing") or {}).get("status") == "script_estimate"
         free = next((i for i, kind in enumerate(kinds) if kind == "host"), None) if avatar_iv_first(project) else None
         filmed = {tuple(group) for group in keep}
+        # a host frame the channel's «Початок»/«Кінець ролика» puts at a fixed place gets whatever sentence falls there: it
+        # may be long (PARALAXE, sentences of 10–12 s at frame 2 and the penultimate), so the length limit leaves it alone
+        start_rules = [item for item in (settings.get("opening_sequence") or [])[:OPENING_FRAMES]] if isinstance(settings.get("opening_sequence"), list) else []
+        end_rules = [item for item in (settings.get("closing_sequence") or [])[-OPENING_FRAMES:]] if isinstance(settings.get("closing_sequence"), list) else []
+        placed = {i for i, wanted in enumerate(start_rules) if wanted == "host"} | {
+            len(kinds) - len(end_rules) + j for j, wanted in enumerate(end_rules) if wanted == "host"}
         for i, kind in enumerate(kinds):
             if kind != "host" or i == free or tuple(groups[i]) in filmed:   # a filmed host frame stays as it is
+                continue
+            if i in placed:
                 continue
             words = sum(len(texts[n - 1].split()) for n in groups[i])
             length = spoken_times[i][1] - spoken_times[i][0]
@@ -273,13 +283,17 @@ def apply(pid: str, frames, dry_run: bool = False) -> dict:
             problems.append("Ведучий не може бути у двох кадрах поспіль")
         # the channel's own «Кінець ролика» names the last frame's format and wins over this general rule (user, 26 November
         # 2026: Астрофізика UA closes on Razgon; the director stopped between the two rules)
-        if kinds and kinds[-1] != "host" and not (closing(settings) or [None])[-1]:
+        if kinds and kinds[-1] != "host" and not (closing(settings) or [None])[-1] and "host" not in closing(settings):
             problems.append("Останній кадр ролику має бути з ведучим")
         if hosts:
             starts = [times[i][0] for i in hosts]
             ideal = duration / len(hosts)
-            gaps = [b - a for a, b in zip(starts, starts[1:] + [duration])]
-            if max(gaps) > ideal * 2:
+            # a long stretch with no phrase short enough for the host cannot hold him (PARALAXE: none of 2.5–3 s between 9:24
+            # and 15:38): only a gap that has such a phrase inside counts as uneven
+            fits = [timing["start"] for timing in timings
+                    if HOST_MIN_SECONDS <= timing["end"] - timing["start"] <= HOST_MAX_SECONDS + HOST_SECONDS_SLACK]
+            spans = list(zip(starts, starts[1:] + [duration]))
+            if any(b - a > ideal * 2 and any(a < t < b for t in fits) for a, b in spans):
                 problems.append("Розподіліть ведучого рівномірно по всьому ролику: завелика перерва між появами")
     covered = sum(seconds.values()) or 1
     actual = {key: round(100 * value / covered, 1) for key, value in seconds.items()}
