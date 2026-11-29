@@ -14,6 +14,7 @@ left out too: both projects would edit the same animation, so a cloned animated 
 from __future__ import annotations
 
 import os
+import re
 import time
 import uuid
 from pathlib import Path
@@ -48,7 +49,11 @@ def free_folder(parent: Path, name: str) -> Path:
 
 def clone(pid: str) -> dict:
     original = store.load_project(pid)
-    name = store.validated_name(f"{original.get('name') or 'Випуск'} (копія)"[:200])
+    # a name is at most 100 characters: a long title is cut so that « (копія)» still fits (29 November 2026: the
+    # fireplace's 95-character title failed with «Невірна назва проєкту»)
+    suffix = " (копія)"
+    base = re.sub(r"[/\\\x00]+", " ", str(original.get("name") or "Випуск")).strip()[:100 - len(suffix)].rstrip()
+    name = store.validated_name(base + suffix)
     new_id = uuid.uuid4().hex[:24]
     source_dir, target_dir = store.project_dir(pid), store.PROJECTS_ROOT / new_id
     old_episode = Path(original["episode_path"]) if original.get("episode_path") else None

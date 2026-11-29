@@ -39,5 +39,18 @@ class ProjectCloneTest(unittest.TestCase):
         self.assertEqual(json.loads((folder / 'project.json').read_text())['assets'][1]['path'], str(folder / 'media' / 'music.wav'))
 
 
+    def test_a_long_name_is_cut_to_fit_the_suffix(self):
+        root = Path(tempfile.mkdtemp()); projects = root / 'projects'; pid = 'b' * 24
+        (projects / pid).mkdir(parents=True)
+        long = 'Cozy Christmas Fireplace 🎄 Relaxing Ambient Music & Crackling Fire for a Peaceful Winter Evening'
+        (projects / pid / 'project.json').write_text(json.dumps({'id': pid, 'name': long, 'channel_id': 'c'}))
+        with patch.object(store, 'PROJECTS_ROOT', projects), patch.object(store, 'project_dir', lambda p: projects / p), \
+                patch.object(store, 'load_project', lambda p: json.loads((projects / p / 'project.json').read_text())), \
+                patch.object(store, 'note_topics', lambda c: None), patch.object(store, 'get_channel_folder', lambda c: root):
+            clone = project_clone.clone(pid)
+        self.assertLessEqual(len(clone['name']), 100)
+        self.assertTrue(clone['name'].endswith(' (копія)'))
+
+
 if __name__ == '__main__':
     unittest.main()
