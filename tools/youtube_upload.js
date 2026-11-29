@@ -185,7 +185,7 @@
       const picker = document.querySelector('ytcp-datetime-picker');
       return { ok: shown(picker), date: text(picker?.querySelector('#datepicker-trigger')) };
     },
-    // the date ('2026-11-21') in the calendar and the time ('15:00', on the quarter hour) in the time list
+    // the date ('2026-11-21') in the calendar and the time ('14:20') from the time list, typed in when off the quarter hour
     async schedule(date, time) {
       const [y, m, d] = date.split('-').map(Number), [hh, mm] = time.split(':').map(Number);
       const picker = document.querySelector('ytcp-datetime-picker');
@@ -203,9 +203,25 @@
       input.click();
       input.focus();
       const items = await until(() => { const list = [...document.querySelectorAll('tp-yt-paper-item')].filter(e => shown(e) && /\d:\d\d/.test(text(e))); return list.length >= 96 && list; }, 6000);
-      if (!items || mm % 15) return { ok: false, error: 'the time list did not open or the time is not on a quarter hour' };
-      items[hh * 4 + mm / 15].click();   // 00:00, 00:15, … in any language and clock format
+      if (!items) return { ok: false, error: 'the time list did not open' };
+      const item = items[hh * 4 + Math.floor(mm / 15)];   // 00:00, 00:15, … in any language and clock format
+      const shownTime = text(item);
+      item.click();
       await sleep(800);
+      if (mm % 15) {
+        // a time off the quarter hour (user, 29 November 2026: «абсолютно рандомний… 13:15… 14:20») is typed into the
+        // field in the list's own format: «2:15 PM» becomes «2:20 PM»
+        const typed = shownTime.replace(/:(\d\d)/, ':' + String(mm).padStart(2, '0'));
+        input.focus();
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, typed);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true }));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        input.blur();
+        await sleep(800);
+        if (!input.value.includes(':' + String(mm).padStart(2, '0')))
+          return { ok: false, error: `YouTube did not take the typed time ${typed}: type it into the time field by hand`, time: input.value };
+      }
       return { ok: true, date: text(picker.querySelector('#datepicker-trigger')), time: input.value };
     },
     // the AI-content question is never answered (the author's rule); this only reports it

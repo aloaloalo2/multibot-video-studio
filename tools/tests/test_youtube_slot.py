@@ -1,4 +1,4 @@
-"""The date of the next video: the day after the last one, never before today, 13:00-18:00."""
+"""The date of the next video: the day after the last one, never before today, at random 13:00-16:00."""
 import sys
 import unittest
 from datetime import datetime
@@ -9,18 +9,47 @@ import youtube_publish as y
 
 
 class SlotTest(unittest.TestCase):
+    """A random time between 13:00 and 16:00 on five minutes; on today once the window is open, 5-30 minutes ahead."""
+
+    def times(self, last, now, days=1, runs=300):
+        import random
+        rng = random.Random(7)
+        return [y.slot(last, now, days, rng) for _ in range(runs)]
+
+    def window(self, answers, day):
+        for a in answers:
+            self.assertEqual(a["date"], day)
+            hh, mm = map(int, a["time"].split(":"))
+            self.assertTrue(13 * 60 <= hh * 60 + mm <= 16 * 60, a)
+            self.assertEqual(mm % 5, 0, a)
+        self.assertGreater(len({a["time"] for a in answers}), 20)   # random, not one fixed time
+
+    def soon(self, answers, now):
+        for a in answers:
+            at = datetime.fromisoformat(f'{a["date"]} {a["time"]}')
+            self.assertTrue(5 * 60 <= (at - now).total_seconds() <= 30 * 60, (a, now))
+        self.assertGreater(len({a["time"] for a in answers}), 10)
+
     def test_the_day_after_the_last_never_before_today(self):
         now = datetime(2026, 11, 19, 10, 0)
-        self.assertEqual(y.slot("2026-11-20", now), {"date": "2026-11-21", "time": "15:00"})
-        self.assertEqual(y.slot("2026-11-18", now), {"date": "2026-11-19", "time": "13:00"})   # out yesterday: today
-        self.assertEqual(y.slot("none", datetime(2026, 11, 19, 14, 5)), {"date": "2026-11-19", "time": "14:45"})
-        # today is the day but the window is over: still today, the next quarter hour at least 30 minutes ahead
-        self.assertEqual(y.slot("2026-11-18", datetime(2026, 11, 19, 19, 5)), {"date": "2026-11-19", "time": "19:45"})
+        self.window(self.times("2026-11-20", now), "2026-11-21")
+        self.window(self.times("2026-11-18", now), "2026-11-19")   # out yesterday: today, before the window
+        self.window(self.times("none", now), "2026-11-19")
+
+    def test_today_once_the_window_is_open_goes_out_in_5_to_30_minutes(self):
+        for now in (datetime(2026, 11, 19, 12, 58), datetime(2026, 11, 19, 14, 5), datetime(2026, 11, 19, 19, 5)):
+            self.soon(self.times("2026-11-18", now), now)
+        self.soon(self.times("none", datetime(2026, 11, 19, 14, 5)), datetime(2026, 11, 19, 14, 5))
+
+    def test_late_evening_rolls_over_past_midnight(self):
+        now = datetime(2026, 11, 26, 23, 50)
+        self.soon(self.times("2026-11-25", now), now)
+        self.assertIn("2026-11-27", {a["date"] for a in self.times("2026-11-25", now)})
 
     def test_the_channel_interval_counts_from_the_last(self):
         now = datetime(2026, 11, 19, 10, 0)
-        self.assertEqual(y.slot("2026-11-20", now, days=2), {"date": "2026-11-22", "time": "15:00"})
-        self.assertEqual(y.slot("2026-11-15", now, days=3), {"date": "2026-11-19", "time": "13:00"})   # never before today
+        self.window(self.times("2026-11-20", now, days=2), "2026-11-22")
+        self.window(self.times("2026-11-15", now, days=3), "2026-11-19")   # never before today
         self.assertEqual(y.interval({"channel": {"settings": {}}}), 1)   # one day by default
         self.assertEqual(y.interval({"channel": {"settings": {"publish_interval_days": 4}}}), 4)
 
@@ -57,10 +86,3 @@ class MonetizationTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-
-
-class MidnightSlotTest(unittest.TestCase):
-    def test_late_evening_rolls_over_to_tomorrows_midnight(self):
-        from datetime import datetime
-        import youtube_publish
-        self.assertEqual(youtube_publish.slot("2026-11-25", now=datetime(2026, 11, 26, 23, 26)), {"date": "2026-11-27", "time": "00:00"})

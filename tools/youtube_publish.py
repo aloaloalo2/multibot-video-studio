@@ -191,27 +191,32 @@ def interval(project: dict) -> int:
     return value if isinstance(value, int) and not isinstance(value, bool) and value >= 1 else 1
 
 
-def slot(last: str, now=None, days: int = 1) -> dict:
-    """When the next video of a channel goes out: `days` (the channel's interval) after the last scheduled (or, with none scheduled, the last
-    published) video, but never before today; 15:00, or on today the next quarter hour at least 30 minutes ahead within
-    13:00-18:00, after 18:00 still today at that quarter hour (user, 19 November 2026: «якщо останній ролик був опублікований вчора… і
-    нових… запланованих немає, то публікуємо… на сьогодні»)."""
+WINDOW = (13 * 60, 16 * 60)   # a video goes out between 13:00 and 16:00 (user, 29 November 2026)
+STEP = 5                       # the random time falls on five minutes: 13:15, 13:30, 14:20
+TODAY_SOON = (5, 30)           # a video for today goes out 5 to 30 minutes from now
+
+
+def slot(last: str, now=None, days: int = 1, rng=None) -> dict:
+    """When the next video of a channel goes out: `days` (the channel's interval) after the last scheduled (or, with none
+    scheduled, the last published) video, but never before today, at a random time between 13:00 and 16:00 (user,
+    29 November 2026: «з 13:00 до 16:00… абсолютно рандомний завжди має бути час»). On today before the window the
+    same; once the window is open or over, 5 to 30 random minutes from now, still today
+    (user: «якщо публікація на сьогодні, то через… 15 хвилин… або через 5… До 30 хвилин»; earlier, 19 November 2026:
+    «якщо останній ролик був опублікований вчора… публікуємо… на сьогодні»)."""
+    import random
     from datetime import date, datetime, timedelta
-    now = now or datetime.now()
+    rng = rng or random.SystemRandom()
+    now = (now or datetime.now()).replace(second=0, microsecond=0)
     day = now.date() if last in ("", "none") else max(date.fromisoformat(last) + timedelta(days=days), now.date())
-    if day == now.date():
-        soonest = now + timedelta(minutes=30)
-        soonest = soonest.replace(second=0, microsecond=0) + timedelta(minutes=(15 - soonest.minute % 15) % 15)
-        start = max(soonest, datetime.combine(day, datetime.min.time()).replace(hour=13))
-        # the quarter hour after midnight is tomorrow's 00:00, not today's (26 November 2026 at 23:25 it read «26th 00:00»,
-        # a moment already gone)
-        if start.date() == day and (start.hour < 18 or (start.hour == 18 and start.minute == 0)):
-            return {"date": day.isoformat(), "time": start.strftime("%H:%M")}
-        # past the window the video's day is still today: scheduled for the next quarter hour at least 30 minutes
-        # ahead, not moved to tomorrow (user, 20 November 2026: «якщо сьогодні вже 18:00… ставити на 20 чи 30 хвилин
-        # пізніше, ніж теперішній час»)
-        return {"date": soonest.date().isoformat(), "time": soonest.strftime("%H:%M")}
-    return {"date": day.isoformat(), "time": "15:00"}
+    midnight = datetime.combine(day, datetime.min.time())
+    if day == now.date() and now.hour * 60 + now.minute + TODAY_SOON[0] > WINDOW[0]:
+        # today, with the window open or over: a few random minutes ahead, never tomorrow (user, 20 November 2026:
+        # «якщо сьогодні вже 18:00… ставити на 20 чи 30 хвилин пізніше, ніж теперішній час»); after midnight the date
+        # is tomorrow's (26 November 2026 at 23:25 it read «26th 00:00», a moment already gone)
+        at = now + timedelta(minutes=rng.randint(*TODAY_SOON))
+    else:
+        at = midnight + timedelta(minutes=rng.choice(range(WINDOW[0], WINDOW[1] + 1, STEP)))
+    return {"date": at.date().isoformat(), "time": at.strftime("%H:%M")}
 
 
 QUEUE = DATA / "youtube-queue.json"   # «Опублікувати» on a card puts the episode here (backend/published.enqueue)
