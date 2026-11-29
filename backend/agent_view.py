@@ -277,6 +277,10 @@ def studio_status(active_exports: list[dict], project_jobs, candidates=None) -> 
                 activities.append({"project_id": pid, "channel_id": item.get("channel_id"), "kind": what, "status": status})
                 active_channels.add(item.get("channel_id"))
                 busy.append(f"{what}: {names.get(item.get('channel_id'), '')} / {item.get('name') or pid} ({pid})")
+    import upscale_jobs   # a video being upscaled to 4K, with its percent (29 November 2026)
+    for task in upscale_jobs.activities():
+        activities.append(task)
+        active_channels.add(task.get("channel_id"))
     import published   # an episode waiting for or going through its YouTube publication turns its channel's spinner
     publishing = published.active_channels()
     active_channels |= publishing

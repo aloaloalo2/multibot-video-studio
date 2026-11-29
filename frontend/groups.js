@@ -165,6 +165,12 @@ function groupLane(title,groups,ref){
     else if(group.role==='overlay'&&members.some(isChannelLogo)&&state.project?.channel_id){button.classList.add('group-plate-strip');
       button.style.setProperty('--plate',`url("/api/channels/${encodeURIComponent(state.project.channel_id)}/logo")`);}
     const number=group.title.match(/\d+/)?.[0],shownTitle=groupDisplayTitle(group);button.textContent=(bounds.end-bounds.start)/timelineSpan()*timelineWidth()<22||group.role==='overlay'?'':number || shownTitle;button.title=`${shownTitle} · ${clock(bounds.start)} - ${clock(bounds.end)} · ${members.length} елементів. Подвійний клік відкриває кадр.`;
+    // the frame's video quality beside its number, so a frame swapped to 4K shows it on the collapsed row (user,
+    // 29 November 2026: «раніше було там 720p, щоб я бачив, чи ти вже замінив на 4К»)
+    const frameVideo=group.role!=='overlay'&&members.find(clip=>clip.kind==='video');
+    if(frameVideo&&typeof videoQuality==='function'&&button.textContent)videoQuality(assetById(frameVideo.asset_id),quality=>{
+      const short=quality.replace(/^(оригінал|файл)\s+/,'').split(/[\s(·]/)[0];if(!button.isConnected||!short)return;
+      const tag=document.createElement('small');tag.className='group-quality';tag.textContent=short;button.append(tag);button.title+=`\n${quality}`;});
     button.setAttribute('aria-label',`${group.title}, ${members.length} елементів`);if(group.id===state.selectedGroup || group.clip_ids.every(id=>chosen.has(id)))button.classList.add('selected');
     lane.append(button);
   }
