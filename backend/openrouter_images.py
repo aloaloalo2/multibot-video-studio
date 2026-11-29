@@ -37,24 +37,36 @@ FACE_MODEL = "openai/gpt-image-2.6-sunburst"
 # that draws them up to 4K (user, 29 November 2026: «давай їй віддамо всі картинки які робляться без тексту великі
 # картинки… і 4к можна юзати», «фони можна перекидати»). A test the same day: Tencent Hy Image 3.5 Preview drew a 2 × 2
 # photo sheet at 4096 × 2304 (four frames of 2048 × 1152) for $0.032, 20 000 image tokens at $1.6 a million, the price
-# Sunburst asked for a smaller sheet. MiniMax H3 Image ($3.8 a million) waits as the other choice («на запас…
-# змінимо на неї щоб глянути якість»). Neither draws a transparent background or holds lettering as well as Sunburst.
-BIG_MODELS = {"tencent/hy-image-v3.5-preview": "Tencent Hy Image 3.5", "minimax/minimax-h3-image": "MiniMax H3 Image"}
-BIG_DEFAULT = "tencent/hy-image-v3.5-preview"
+# Sunburst asked for a smaller sheet. None of these draws a transparent background or holds lettering as well as Sunburst.
+# The same day's comparison on one prompt (user: «можливо, є ще сильніші… і дешевші моделі»): for a 4K 2 × 2 sheet
+# Tencent ($0.032) and Seedream 5.0 Lite ($0.035) drew clean grids that followed the prompt, Flux 3 Klein ($0.036) drew
+# the Moon for Mercury, Seedream 4.5 ($0.04) split the grid unevenly; for one 2K picture Seedream 5.0 Flash ($0.018) was
+# the most faithful, Qwen 2.1 Turbo ($0.018) next, Tencent ($0.024) drew the man tiny. MiniMax H3 is BYOK-only on
+# OpenRouter and cannot be used without its own key. A sheet's quarter is 2048 × 1152 at 4K, so a full-frame picture may
+# come four to a sheet; one picture at 2K is 2048 × 1152 as well (above Full HD, room for the camera's zoom).
+SHEET_MODELS = {"tencent/hy-image-v3.5-preview": "Tencent Hy Image 3.5", "bytedance-seed/seedream-5-0-lite": "Seedream 5.0 Lite"}
+SINGLE_MODELS = {"bytedance-seed/seedream-5-0-flash": "Seedream 5.0 Flash", "qwen/qwen-image-2.1-turbo": "Qwen Image 2.1 Turbo",
+                 "tencent/hy-image-v3.5-preview": "Tencent Hy Image 3.5"}
+BIG_MODELS = {**SHEET_MODELS, **SINGLE_MODELS}
+BIG_DEFAULT = {"sheet": "tencent/hy-image-v3.5-preview", "single": "bytedance-seed/seedream-5-0-flash"}
+PNG_OUTPUT = {"bytedance-seed/seedream-5-0-lite", "bytedance-seed/seedream-5-0-flash"}
 
 
-def big_model() -> str:
-    """The model for big pictures without lettering: backend/data/image-models.json {"big": id}, Tencent by default."""
-    chosen = (store.read_json(store.DATA_ROOT / "image-models.json", {}) or {}).get("big")
-    return chosen if chosen in BIG_MODELS else BIG_DEFAULT
+def big_model(sheet: bool = False) -> str:
+    """The model for a big picture without lettering: backend/data/image-models.json {"sheet": id, "single": id}."""
+    kind = "sheet" if sheet else "single"
+    chosen = (store.read_json(store.DATA_ROOT / "image-models.json", {}) or {}).get(kind)
+    return chosen if chosen in (SHEET_MODELS if sheet else SINGLE_MODELS) else BIG_DEFAULT[kind]
 
 
-def set_big_model(model: str) -> dict:
-    if model not in BIG_MODELS:
+def set_big_model(model: str, sheet: bool = False) -> dict:
+    if model not in (SHEET_MODELS if sheet else SINGLE_MODELS):
         raise store.StudioError("Невідома модель великих картинок")
     data = store.read_json(store.DATA_ROOT / "image-models.json", {}) or {}
-    store.atomic_json(store.DATA_ROOT / "image-models.json", {**data, "big": model})
-    return {"big": model}
+    data = {**data, ("sheet" if sheet else "single"): model}
+    data.pop("big", None)
+    store.atomic_json(store.DATA_ROOT / "image-models.json", data)
+    return data
 
 
 BASE = "https://openrouter.ai/api/v1"
@@ -241,13 +253,13 @@ def draw(pid: str, prompt: str, aspect_ratio: str = "3:2", quality: str = "mediu
     # to the stronger one (22 November 2026: photo sheets from the mini model came with garbled lettering and waxy faces)
     model = FACE_MODEL if refs or detail or not transparent else chosen.get("model") or DEFAULT_MODEL
     if not transparent and not lettering:
-        model = big_model()   # a big picture without lettering, with or without the host's reference
+        model = big_model(sheet)   # a big picture without lettering, with or without the host's reference
     if model == DEFAULT_MODEL and aspect_ratio in {"16:9", "9:16"}:
         aspect_ratio = "3:2" if aspect_ratio == "16:9" else "2:3"   # the mini model draws only 1:1, 3:2 and 2:3
     if model in BIG_MODELS:
         # a 2 × 2 sheet at 4K cuts into four frames of 2048 × 1152; a single picture at 2K is already that size
         body = {"model": model, "prompt": prompt.strip(), "aspect_ratio": aspect_ratio, "resolution": "4K" if sheet else "2K", "n": 1}
-        if model == "minimax/minimax-h3-image":
+        if model in PNG_OUTPUT:
             body["output_format"] = "png"
     else:
         body = {"model": model, "prompt": prompt.strip(), "background": "transparent" if transparent else "opaque", "aspect_ratio": aspect_ratio,

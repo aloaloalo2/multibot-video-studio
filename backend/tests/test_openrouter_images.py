@@ -63,8 +63,8 @@ class OpenRouterSheetsTest(unittest.TestCase):
             self.assertEqual(image.format, 'PNG')
 
 
-    def test_big_pictures_without_lettering_go_to_the_cheap_4k_model(self):
-        # 29 November 2026: «всі картинки які робляться без тексту великі… і 4к», MiniMax waits as the other choice
+    def test_big_pictures_without_lettering_go_to_cheap_models_sheets_at_4k(self):
+        # 29 November 2026: sheets on Tencent at 4K, single pictures on Seedream 5.0 Flash at 2K, lettering on Sunburst
         images.set_provider('p' * 24, 'openrouter', everything=True)
         buffer = io.BytesIO(); Image.new('RGB', (8, 4), (10, 10, 10)).save(buffer, 'PNG')
         answer = json.dumps({'usage': {'cost': 0.032}, 'data': [{'b64_json': base64.b64encode(buffer.getvalue()).decode()}]}).encode()
@@ -78,15 +78,15 @@ class OpenRouterSheetsTest(unittest.TestCase):
             images.draw('p' * 24, 'a 2 x 2 sheet of photos', aspect_ratio='16:9', transparent=False, lettering=False, sheet=True)
             images.draw('p' * 24, 'a dark nebula background', aspect_ratio='16:9', transparent=False, lettering=False)
             images.draw('p' * 24, 'an infographic with labels', transparent=False)            # lettering stays on the strong model
-            images.set_big_model('minimax/minimax-h3-image')
-            images.draw('p' * 24, 'a photo', aspect_ratio='16:9', transparent=False, lettering=False)
+            images.set_big_model('bytedance-seed/seedream-5-0-lite', sheet=True)
+            images.draw('p' * 24, 'a 2 x 2 sheet', aspect_ratio='16:9', transparent=False, lettering=False, sheet=True)
             with self.assertRaises(store.StudioError):
-                images.set_big_model('someone/else')
+                images.set_big_model('minimax/minimax-h3-image')   # BYOK-only on OpenRouter
         self.assertEqual([(b['model'], b.get('resolution')) for b in sent],
-                         [('tencent/hy-image-v3.5-preview', '4K'), ('tencent/hy-image-v3.5-preview', '2K'),
-                          (images.FACE_MODEL, None), ('minimax/minimax-h3-image', '2K')])
+                         [('tencent/hy-image-v3.5-preview', '4K'), ('bytedance-seed/seedream-5-0-flash', '2K'),
+                          (images.FACE_MODEL, None), ('bytedance-seed/seedream-5-0-lite', '4K')])
         self.assertNotIn('background', sent[0])
-        self.assertEqual(sent[3]['output_format'], 'png')
+        self.assertEqual((sent[1]['output_format'], sent[3]['output_format']), ('png', 'png'))
 
     def test_a_picture_from_the_hosts_avatar_goes_to_the_stronger_model(self):
         images.set_provider('p' * 24, 'openrouter')
