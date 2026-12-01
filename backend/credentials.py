@@ -4,10 +4,13 @@ import ctypes
 import getpass
 import hashlib
 import platform
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
 import store
 
 
-DEFAULTS = [{"id": "pixabay", "name": "Pixabay"}, {"id": "pexels", "name": "Pexels"}, {"id": "unsplash", "name": "Unsplash"}, {"id": "openrouter", "name": "OpenRouter"}, {"id": "elevenlabs", "name": "ElevenLabs"}, {"id": "fishaudio", "name": "Fish Audio"}, {"id": "heygen", "name": "HeyGen"}, {"id": "youtube", "name": "YouTube Data API"}]
+DEFAULTS = [{"id": "pixabay", "name": "Pixabay"}, {"id": "pexels", "name": "Pexels"}, {"id": "unsplash", "name": "Unsplash"}, {"id": "openrouter", "name": "OpenRouter"}, {"id": "elevenlabs", "name": "ElevenLabs"}, {"id": "fishaudio", "name": "Fish Audio"}, {"id": "heygen", "name": "HeyGen"}, {"id": "youtube", "name": "YouTube Data API"}, {"id": "stream-studio", "name": "Stream Studio"}]
 _keychain = None
 
 
@@ -90,6 +93,26 @@ def metadata_path():
     return store.DATA_ROOT / "service-providers.json"
 
 
+def masked_provider_key(provider_id):
+    # A separate process prevents Keychain prompts from blocking the settings page.
+    code = '''import ctypes, sys
+import credentials
+security = ctypes.CDLL("/System/Library/Frameworks/Security.framework/Security")
+security.SecKeychainSetUserInteractionAllowed(False)
+try:
+    key = credentials.vault().read(credentials.service_name(sys.argv[1]))
+    print(key[:4] + "••••••••" + key[-4:] if len(key) >= 8 else "••••••••")
+except RuntimeError:
+    pass
+'''
+    try:
+        result = subprocess.run([sys.executable, '-c', code, provider_id], cwd=str(store.APP_ROOT / 'backend'),
+                                capture_output=True, text=True, timeout=3, check=False)
+        return result.stdout.strip() if result.returncode == 0 else ''
+    except (OSError, subprocess.TimeoutExpired):
+        return ''
+
+
 def providers():
     custom = store.read_json(metadata_path(), [])
     result = []
@@ -100,7 +123,13 @@ def providers():
             configured = vault().configured(service_name(provider["id"]))
         except RuntimeError:
             configured = None
-        result.append({"id": provider["id"], "name": provider["name"], "configured": configured})
+        item = {"id": provider["id"], "name": provider["name"], "configured": configured}
+        result.append(item)
+    visible = [item for item in result if item['configured'] and item['id'] not in {'pixabay', 'pexels', 'unsplash'}]
+    with ThreadPoolExecutor(max_workers=6) as executor:
+        for item, masked in zip(visible, executor.map(masked_provider_key, (item['id'] for item in visible))):
+            if masked:
+                item['masked_key'] = masked
     return result
 
 

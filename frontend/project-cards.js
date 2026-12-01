@@ -19,7 +19,22 @@ function createProjectCard(project){
   open.innerHTML='<div class="project-title-spacer" aria-hidden="true"></div><div class="project-export-state" hidden></div><div class="project-meta"><span class="project-created-group"></span></div>';
   open.addEventListener('click',event=>{
     // the blue «Опублікувати» beside the export check opens the publication task, not the episode
-    if(event.target.closest('.project-publish-cancel')){event.stopPropagation();cancelYoutubePublish(current());return;}
+    if(event.target.closest('.project-publish-cancel:not(.project-stream-pause)')){event.stopPropagation();cancelYoutubePublish(current());return;}
+    if(event.target.closest('.project-stream-pause')){
+      event.stopPropagation();
+      api(`/api/projects/${encodeURIComponent(current().id)}/stream-publish/pause`,'POST',{})
+        .then(()=>refreshProjects()).catch(error=>status(error.message,true));
+      return;
+    }
+    if(event.target.closest('.project-stream-publish')){
+      event.stopPropagation();
+      const project=current();
+      if(['running','pausing','complete'].includes(project.stream_upload?.status))return;
+      api(`/api/projects/${encodeURIComponent(project.id)}/stream-publish`,'POST',{})
+        .then(()=>{status('Завантажуємо у відеотеку Stream Studio.');return refreshProjects();})
+        .catch(error=>status(error.message,true));
+      return;
+    }
     if(event.target.closest('.project-publish')){event.stopPropagation();openYoutubePublish(current());return;}
     if(event.target.closest('.project-export-go')){event.stopPropagation();startCardExport(current());return;}
     const latest=current(),count=latest.scene_count??latest.scenes?.length??0;

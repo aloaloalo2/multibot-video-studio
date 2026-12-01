@@ -96,6 +96,8 @@ def stopped_writing(pid: str) -> dict | None:
     stage = data.get("stage")
     if data.get("status") != "failed" or stage not in WRITING or data.get("completed"):
         return None
+    if stage == "openings" and (store.load_project(pid).get("settings") or {}).get("stream_24_7"):
+        return None
     if stage == "editing" and not (data.get("author_session") or data.get("manual_revision")):
         return None   # a self-review with no author session cannot go on
     if stage == "script" and not data.get("opening"):

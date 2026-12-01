@@ -20,25 +20,15 @@ def options():
     codes=set();by_channel={}
     for channel in store.list_channels():
         settings=channel.get('settings') or {}
-        # the language of the channel's avatar voice comes first (user, 16 November 2026: «студія має визначати мову
-        # в першу чергу якщо доданий голос аватара»); the letters of its scripts are only a guess
-        lab=store.DATA_ROOT/'channels'/channel['id']/'voice-lab'
-        voice=store.read_json(lab/'settings.json',{}) or {}
-        added=(lab/'reference.mp3').is_file() or any(voice.get(key) for key in ('heygen_voice_id','eleven_voice_id','fish_voice_id'))
-        code=voice.get('language') if added else None
+        code = episode_ideas.channel_language(channel['id'])
         if code not in languages.LANGUAGES:
-            code=settings.get('script_language')
+            code = settings.get('script_language')
         if code not in languages.LANGUAGES:
-            samples=episode_ideas.recent_scripts(channel['id'])
-            code=languages.guess_language(' '.join(row.get('opening','') for row in samples))
-        if code not in languages.LANGUAGES:
-            # A new channel may have its language in the name before it has any scripts.
-            name=channel['name'].lower()
-            if re.search(r'немец|німець|german|deutsch',name):code='de'
-            elif re.search(r'англий|англій|english',name):code='en'
-            else:
-                voice=store.read_json(store.DATA_ROOT/'channels'/channel['id']/'voice-lab'/'settings.json',{}) or {}
-                code=voice.get('language')
+            name = channel['name'].lower()
+            if re.search(r'немец|німець|german|deutsch', name):
+                code = 'de'
+            elif re.search(r'англий|англій|english', name):
+                code = 'en'
         if code in languages.LANGUAGES:codes.add(code);by_channel[channel['id']]=code
     # each channel's own language, so the menu offers it first (user, 18 November 2026: «краще використовувати одну мову,
     # мову цього каналу… інші… маленьким відкриваючим списком»)

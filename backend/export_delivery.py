@@ -7,8 +7,8 @@ import tempfile
 
 
 @contextmanager
-def prepared(source: Path, destination: Path, cancelled=lambda: False):
-    if source.stat().st_dev == destination.parent.stat().st_dev:
+def prepared(source: Path, destination: Path, cancelled=lambda: False, *, preserve_source=False):
+    if not preserve_source and source.stat().st_dev == destination.parent.stat().st_dev:
         yield source
         return
     # Copy to the destination volume before the short final commit. Cancellation

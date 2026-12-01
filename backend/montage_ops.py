@@ -1779,9 +1779,9 @@ def motion_code_op(ctx: Context, spec: dict) -> None:
     import motion_code
     frame = find_frame(ctx.frames, spec.get("frame"))
     code = motion_code.validate(spec.get("code"))
-    offset = store.finite_float(spec.get("start", 0), 0, 36000, "Невірний початок моушн-коду")
+    offset = store.finite_float(spec.get("start", 0), 0, store.MAX_SECONDS, "Невірний початок моушн-коду")
     start = frame["start"] + offset
-    duration = store.finite_float(spec.get("duration") or (frame["end"] - start), .1, 36000, "Невірна тривалість моушн-коду")
+    duration = store.finite_float(spec.get("duration") or (frame["end"] - start), .1, store.MAX_SECONDS, "Невірна тривалість моушн-коду")
     if start + duration > frame["end"] + 1e-3:
         raise OpError(f"Моушн-код виходить за кадр {frame['number']}: кадр до {frame['end']:.2f} с")
     assets = {}

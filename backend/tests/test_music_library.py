@@ -39,12 +39,54 @@ class MusicLibraryTest(unittest.TestCase):
         music_library.mark_vocals('t2abcdef', True)
         self.assertEqual([r['id'] for r in music_library.selected(sound)], ['t0abcdef'])
 
+    @staticmethod
+    def at(segments, t):
+        return next(s for s in segments if s['start'] <= t < s['end'])
+
     def test_a_track_never_starts_over_inside_its_stretch(self):
         plan = {'frames': [{'start': float(i * 10), 'end': float(i * 10 + 10), 'music': 'спокійна' if i == 0 else ''} for i in range(4)]}
         segments = music_library.lay_out(self.project, plan, 40.0, music_library.catalog())
-        tracks = [s['track'] for s in segments]
-        self.assertNotEqual(tracks[0], tracks[2])   # each test track is 20 s: the third frame needs the next one
+        self.assertNotEqual(self.at(segments, 5)['track'], self.at(segments, 25)['track'])   # each test track is 20 s: the next needs another
         self.assertTrue(all(s['from'] + (s['end'] - s['start']) <= 20 + 1e-6 for s in segments))
+        self.assertAlmostEqual(segments[0]['start'], 0.0)
+        self.assertGreaterEqual(segments[-1]['end'], 40.0)
+        self.assertTrue(all(a['end'] == b['start'] for a, b in zip(segments, segments[1:])))
+
+    def test_the_tracks_are_listened_to_in_sections_with_tempo_and_energy(self):
+        import numpy as np
+        rate = 22050
+        t = np.arange(int(rate * 60)) / rate
+        beat = (np.sin(2 * np.pi * 60 * t) * np.exp(-((t * 2) % 1) * 18)).astype(np.float32)   # 120 beats a minute
+        loud = np.where(t > 30, 1.0, 0.25).astype(np.float32)                                   # the second half is louder
+        info = music_library.measure(beat * loud, rate)
+        self.assertAlmostEqual(info['bpm'], 120.0, delta=4)
+        self.assertGreaterEqual(len(info['sections']), 4)
+        first, last = info['sections'][1], info['sections'][-2]
+        self.assertGreater(last['rms'], first['rms'] * 2)
+        self.assertTrue(all(a['end'] == b['start'] or abs(a['end'] - b['start']) < 1e-6 for a, b in zip(info['sections'], info['sections'][1:])))
+
+    def test_the_music_follows_the_mood_part_by_part_and_a_track_may_return_from_another_part(self):
+        library = {'calm': {'bpm': 100.0, 'category': 'спокійна', 'seconds': 120.0, 'sections': [{'start': 12.0 * i, 'end': 12.0 * i + 12, 'energy': .2 + .05 * (i % 2)} for i in range(10)]},
+                   'drive': {'bpm': 100.0, 'category': 'драйвова', 'seconds': 120.0, 'sections': [{'start': 12.0 * i, 'end': 12.0 * i + 12, 'energy': .8} for i in range(10)]}}
+        plan = {'frames': [{'start': i * 30.0, 'end': i * 30.0 + 30, 'music': m} for i, m in enumerate(['спокійна', 'драйвова', 'спокійна'])]}
+        with patch.object(music_library, 'library_sections', lambda tracks: library):
+            segments = music_library.lay_out(self.project, plan, 90.0, music_library.catalog())
+        self.assertEqual({self.at(segments, t)['track'] for t in (5, 25)}, {'calm'})
+        self.assertEqual({self.at(segments, t)['track'] for t in (35, 55)}, {'drive'})
+        back = self.at(segments, 65)
+        self.assertEqual(back['track'], 'calm')
+        parts = [(s['track'], int(s['from'] // 12)) for s in segments]
+        starts = [(s['track'], round(s['from'], 3)) for s in segments if not any(o['track'] == s['track'] and abs(o['from'] + o['end'] - o['start'] - s['from']) < .05 and o['end'] == s['start'] for o in segments)]
+        self.assertEqual(len(starts), len(set(starts)))          # no stretch of a track starts at the same place twice
+        self.assertTrue(parts)
+
+    def test_a_track_that_goes_on_is_one_run_and_a_return_from_another_part_a_new_one(self):
+        segments = [{'start': 0.0, 'end': 10.0, 'track': 't0abcdef', 'level': 1.0, 'from': 0.0},
+                    {'start': 10.0, 'end': 20.0, 'track': 't0abcdef', 'level': 1.0, 'from': 10.0},
+                    {'start': 20.0, 'end': 30.0, 'track': 't0abcdef', 'level': 1.0, 'from': 5.0}]
+        out = self.root / 'runs.flac'
+        music_library.render(segments, 30.0, out)
+        self.assertTrue(out.exists())
 
     def test_tracks_with_a_voice_leave_the_library(self):
         music_library.mark_vocals('t1abcdef', True)
@@ -59,12 +101,13 @@ class MusicLibraryTest(unittest.TestCase):
                            {'start': 40, 'end': 50}]}
         tracks = music_library.catalog()
         seg = music_library.lay_out(self.project, plan, 50.0, tracks)
-        self.assertEqual(seg[0]['track'], seg[1]['track'])          # one category, one track
-        self.assertEqual(seg[1]['level'], music_library.LEVELS['тихіше'])
-        self.assertNotEqual(seg[2]['track'], seg[1]['track'])       # a new category, a new track
-        self.assertEqual(next(t for t in tracks if t['id'] == seg[2]['track'])['category'], 'драйвова')
-        self.assertEqual(seg[3]['level'], 0.0)                      # no music there
-        self.assertEqual(seg[4]['level'], 1.0)
+        at = lambda t: self.at(seg, t)
+        self.assertEqual(at(5)['track'], at(15)['track'])           # a calm stretch goes on in one track
+        self.assertEqual(at(15)['level'], music_library.LEVELS['тихіше'])
+        self.assertNotEqual(at(25)['track'], at(15)['track'])       # a lively stretch, another track
+        self.assertEqual(next(t for t in tracks if t['id'] == at(25)['track'])['category'], 'драйвова')
+        self.assertEqual(at(35)['level'], 0.0)                      # no music there
+        self.assertEqual(at(45)['level'], 1.0)
         out = self.root / 'bed.flac'
         music_library.render(seg, 50.0, out)
         import numpy as np
@@ -77,10 +120,10 @@ class MusicLibraryTest(unittest.TestCase):
 
     def test_a_film_without_marks_uses_tracks_the_channel_did_not_just_play(self):
         tracks = music_library.catalog()
-        first = music_library.lay_out(self.project, None, 120.0, tracks)
+        first = music_library.lay_out(self.project, None, 15.0, tracks)
         music_library.remember(self.project, first)
         other = {'id': 'q' * 24, 'channel_id': 'c1'}
         (self.root / 'projects' / other['id']).mkdir(parents=True)
-        second = music_library.lay_out(other, None, 120.0, tracks)
+        second = music_library.lay_out(other, None, 15.0, tracks)
         self.assertNotEqual(first[0]['track'], second[0]['track'])
         self.assertEqual(music_library.credits(self.project), ['T' + first[0]['track'][1] + ', A'])

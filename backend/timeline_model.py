@@ -6,6 +6,8 @@ import uuid
 
 from studio_errors import StudioError
 
+MAX_SECONDS = 43200   # 12 hours, as store.MAX_SECONDS (store imports this module)
+
 
 def recompute_timeline(project: dict) -> None:
     t = 0.0
@@ -153,8 +155,8 @@ def apply_group_action(project, action, payload):
     elif action=='move_group':
         members=[clips[cid] for cid in group['clip_ids']]
         first=min(float(c['start']) for c in members)
-        offset=finite_float(payload.get('start'),0,36000)-first
-        if any(float(c['start'])+offset<0 or float(c['start'])+offset+float(c['duration'])>36000 for c in members):raise StudioError('Frame exceeds timeline bounds')
+        offset=finite_float(payload.get('start'),0,MAX_SECONDS)-first
+        if any(float(c['start'])+offset<0 or float(c['start'])+offset+float(c['duration'])>MAX_SECONDS for c in members):raise StudioError('Frame exceeds timeline bounds')
         for clip in members:clip['start']=round(float(clip['start'])+offset,3)
     elif action=='delete_group':
         remove=set(group['clip_ids'])

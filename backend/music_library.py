@@ -7,11 +7,20 @@ category, «тиша», «тихіше», «гучніше», «ледь чут�
 crossfades, a stretch may have no music at all, and the level moves a little up or down, more so down (user: «інколи без
 музики може бути якийсь етап… в деяких моментах… тихіше… голосніше… різниця… 2%… може бути більше… вниз»). The bed is
 rendered into one file the timeline plays as one music clip; the tracks used go to the film's description.
+
+The tracks are listened to once (27 November 2026, user: «щоб трек то такий, потім та частина, потім інший трек
+підключився… по волнам навіть аналізувати… по темпу теж підставляти»): `analyze` cuts each into sections of a few bars
+and measures each section's loudness (energy), onset density and the track's tempo. `lay_out` then picks, for every
+stretch of the film, the section whose energy fits the director's mood, prefers the track that is already playing when
+its next section still fits, switches to another track's section when it does not (the tempo of the two close, the same
+section never twice in a film), and lets a track return later from a different part. Without analysis it falls back to
+whole tracks by category.
 """
 from __future__ import annotations
 
 import hashlib
 import json
+import math
 import random
 import re
 import shutil
@@ -28,6 +37,10 @@ RAMP = 1.5            # seconds a change of level takes
 FADE = 2.0            # seconds a track fades in and out, and two tracks cross
 RECENT = 4            # the channel's last films whose tracks a new film does not take again
 SOURCE = 'YouTube Audio Library'
+ANALYSIS_VERSION = 1
+SECTION_SECONDS = 12.0   # a section is a whole number of bars as near this long as the tempo allows
+# how lively each mood of the library is, 0 (barely there) to 1 (driving)
+CATEGORY_ENERGY = {'дуже спокійна': .08, 'спокійна': .22, 'сумна': .22, 'лоуфай': .32, 'темна': .45, 'натхненна': .58, 'драматична': .72, 'драйвова': .85}
 
 
 def root() -> Path:
@@ -128,7 +141,7 @@ def frame_marks(plan: dict | None) -> list[tuple[float, float, str | None, float
     return out
 
 
-def lay_out(project: dict, plan: dict | None, total: float, tracks: list[dict]) -> list[dict]:
+def lay_out_blocks(project: dict, plan: dict | None, total: float, tracks: list[dict]) -> list[dict]:
     """The film's music as segments [{start, end, track, level}], track None for silence. Frames of one category share a
     track; a film the director gave no marks plays its channel's tracks in turn by stretches of a few minutes, one short
     quiet stretch now and then; never a track the channel's last films played, never one track twice in a film."""
@@ -180,6 +193,227 @@ def lay_out(project: dict, plan: dict | None, total: float, tracks: list[dict]) 
     return segments
 
 
+# ---- listening to the tracks (27 November 2026) -------------------------------------------------------------------
+
+_ANALYSIS: dict[str, dict] = {}
+
+
+def analysis_path(track_id: str) -> Path:
+    return root() / 'analysis' / f'{track_id}.json'
+
+
+def _mono(path: Path, rate: int):
+    import numpy as np
+    raw = subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-i', str(path), '-vn', '-f', 'f32le', '-ac', '1', '-ar', str(rate), '-'],
+                         capture_output=True, timeout=300)
+    if raw.returncode:
+        raise RuntimeError('Не вдалося прочитати трек: ' + path.name)
+    return np.frombuffer(raw.stdout, dtype='<f4')
+
+
+def measure(x, rate: int = 22050) -> dict:
+    """Tempo, beat phase and a loudness/onset curve of one mono signal; sections of whole bars with their energy."""
+    import numpy as np
+    hop, size = 512, 1024
+    seconds = len(x) / rate
+    if len(x) < size * 4:
+        return {'bpm': 0.0, 'seconds': round(seconds, 2), 'sections': [{'start': 0.0, 'end': round(seconds, 2), 'rms': 0.0, 'flux': 0.0}]}
+    count = 1 + (len(x) - size) // hop
+    window = np.hanning(size).astype(np.float32)
+    rms = np.empty(count, dtype=np.float32)
+    flux = np.zeros(count, dtype=np.float32)
+    previous = None
+    for begin in range(0, count, 2048):
+        stop = min(count, begin + 2048)
+        idx = (np.arange(begin, stop)[:, None] * hop) + np.arange(size)[None, :]
+        frames = x[idx]
+        rms[begin:stop] = np.sqrt(np.mean(frames ** 2, axis=1))
+        mag = np.abs(np.fft.rfft(frames * window, axis=1)).astype(np.float32)
+        step = np.maximum(0.0, np.diff(mag, axis=0, prepend=(mag[:1] if previous is None else previous[None, :]))).sum(axis=1)
+        flux[begin:stop] = step
+        previous = mag[-1]
+    flux[0] = 0.0
+    onset = flux - np.convolve(flux, np.ones(21) / 21, mode='same')
+    onset = np.maximum(onset, 0.0)
+    fps = rate / hop
+    # tempo: the strongest repeat of the onsets between 60 and 180 beats a minute, leaning to the usual 90-140
+    spectrum = np.fft.rfft(onset - onset.mean(), n=2 * len(onset))
+    auto = np.fft.irfft(spectrum * np.conj(spectrum))[:len(onset)]
+    lags = np.arange(int(fps * 60 / 180), int(fps * 60 / 60) + 1)
+    lags = lags[lags < len(auto)]
+    bpm_of = 60.0 * fps / lags
+    prior = np.exp(-0.5 * (np.log2(bpm_of / 112.0) / 0.55) ** 2)
+    best = int(lags[int(np.argmax(auto[lags] * prior))]) if len(lags) else 0
+    bpm = 60.0 * fps / best if best else 0.0
+    phase = 0.0
+    if best:
+        offsets = np.arange(best)
+        scores = [onset[o::best].sum() for o in offsets]
+        phase = float(offsets[int(np.argmax(scores))]) / fps
+    bar = 4 * 60.0 / bpm if bpm else SECTION_SECONDS
+    length = max(bar, round(SECTION_SECONDS / bar) * bar) if bpm else SECTION_SECONDS
+    starts, t = [], phase if phase > 1.0 else 0.0
+    if phase > 1.0:
+        starts.append(0.0)
+    while t < seconds - 0.6 * length:
+        starts.append(t)
+        t += length
+    if not starts:
+        starts = [0.0]
+    sections = []
+    for i, start in enumerate(starts):
+        end = starts[i + 1] if i + 1 < len(starts) else seconds
+        a, b = int(start * fps), max(int(start * fps) + 1, int(end * fps))
+        sections.append({'start': round(start, 3), 'end': round(end, 3),
+                         'rms': float(np.sqrt(np.mean(rms[a:b] ** 2))) if b > a else 0.0, 'flux': float(onset[a:b].mean()) if b > a else 0.0})
+    return {'bpm': round(bpm, 1), 'phase': round(phase, 3), 'seconds': round(seconds, 2), 'sections': sections}
+
+
+def analyze(row: dict) -> dict:
+    """What the track sounds like, section by section; read from the disk after the first time (a few seconds a track)."""
+    cached = _ANALYSIS.get(row['id'])
+    if cached:
+        return cached
+    path = analysis_path(row['id'])
+    data = store.read_json(path, None)
+    stamp = (root() / row['file']).stat().st_mtime_ns
+    if not (isinstance(data, dict) and data.get('version') == ANALYSIS_VERSION and data.get('stamp') == stamp):
+        data = {**measure(_mono(root() / row['file'], 22050)), 'version': ANALYSIS_VERSION, 'stamp': stamp}
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            store.atomic_json(path, data)
+        except OSError:
+            pass
+    _ANALYSIS[row['id']] = data
+    return data
+
+
+def library_sections(tracks: list[dict]) -> dict[str, dict]:
+    """{track id: {bpm, category, seconds, sections: [{start, end, energy 0..1}]}} for the tracks, energy from where the
+    section stands among all of them (loudness and onsets), the track's mood and where it stands in its own track."""
+    import numpy as np
+    found = {row['id']: (row, analyze(row)) for row in tracks}
+    rms = np.array([sec['rms'] for _, data in found.values() for sec in data['sections']], dtype=float)
+    flux = np.array([sec['flux'] for _, data in found.values() for sec in data['sections']], dtype=float)
+
+    def rank(pool, value):
+        return float((pool < value).sum() + .5 * (pool == value).sum()) / max(1, len(pool))
+    result = {}
+    for tid, (row, data) in found.items():
+        own = np.array([sec['rms'] for sec in data['sections']], dtype=float)
+        prior = CATEGORY_ENERGY.get(row.get('category'), .35)
+        sections = []
+        for sec in data['sections']:
+            library = .6 * rank(rms, sec['rms']) + .4 * rank(flux, sec['flux'])
+            within = rank(own, sec['rms']) if len(own) > 1 else .5
+            sections.append({'start': float(sec['start']), 'end': float(sec['end']), 'energy': round(.5 * library + .3 * prior + .2 * within, 3)})
+        result[tid] = {'bpm': float(data.get('bpm') or 0.0), 'category': row.get('category'), 'seconds': float(data['seconds']), 'sections': sections}
+    return result
+
+
+def _tempo_gap(a: float, b: float) -> float:
+    if not a or not b:
+        return 0.0
+    ratio = math.log2(a / b)
+    return min(abs(ratio - k) for k in (-1, 0, 1))
+
+
+def _section_at(info: dict, position: float) -> dict:
+    return next((sec for sec in info['sections'] if sec['start'] - 1e-6 <= position < sec['end']), info['sections'][-1])
+
+
+def lay_out(project: dict, plan: dict | None, total: float, tracks: list[dict]) -> list[dict]:
+    """The film's music as segments [{start, end, track, level, from}] (track None only without tracks). Each stretch of
+    the film has a mood from the director's marks (a category: its energy; no mark: a slow walk between calm and lively);
+    the music follows it part by part: the track already playing goes on while its next part fits, else the best-fitting
+    part of another track takes over (the tempo of the two close, never a part used before, a track may return from
+    another part). Frames' levels («тихіше», «тиша») apply on top. Falls back to whole tracks when a track cannot be read."""
+    try:
+        library = library_sections(tracks) if tracks else {}
+    except Exception:   # a broken file or no ffmpeg: whole tracks by category still make music
+        library = {}
+    if not library:
+        return lay_out_blocks(project, plan, total, tracks)
+    rng = random.Random(int(hashlib.sha256(project['id'].encode()).hexdigest()[:16], 16))
+    history = [row for row in (store.read_json(history_path(project), []) or []) if isinstance(row, dict) and row.get('project') != project['id']]
+    recent = {tid for row in history[-RECENT:] for tid in row.get('tracks', [])}
+    marks = frame_marks(plan) or [(0.0, total, None, 1.0)]
+    marked = any(category for _, _, category, _ in marks)
+    if not marked and total > 240 and not any(level == 0 for *_, level in marks) and rng.random() < .6:
+        middle = [i for i, (start, end, *_) in enumerate(marks) if .5 * total < start < .78 * total and 8 <= end - start <= 45]
+        if middle:
+            i = rng.choice(middle)
+            marks[i] = (*marks[i][:3], 0.0)
+    # stretches of one mood: [start, end, target energy, category]
+    stretches: list[list] = []
+    if marked:
+        for start, end, category, _ in marks:
+            if stretches and stretches[-1][3] == category:
+                stretches[-1][1] = end
+            else:
+                stretches.append([start, end, CATEGORY_ENERGY.get(category, .35), category])
+    else:
+        t, target = 0.0, rng.uniform(.25, .45)
+        while t < total:
+            end = min(total, t + rng.uniform(70, 130))
+            stretches.append([t, end, target, None])
+            t, target = end, min(.7, max(.15, target + rng.uniform(-.22, .22)))
+    stretches[0][0] = 0.0
+    stretches[-1][1] = max(stretches[-1][1], total)
+
+    used_sections: set[tuple[str, int]] = set()
+    used_tracks: set[str] = set()
+    playing: dict | None = None   # {'track', 'position'}: where the music stands when the stretch ends
+    pieces: list[dict] = []
+    for start, end, target, category in stretches:
+        t = start
+        while t < end - 1e-6:
+            remaining = end - t
+            options = []
+            if playing and playing['position'] < library[playing['track']]['seconds'] - 3:
+                info = library[playing['track']]
+                sec = _section_at(info, playing['position'])
+                span = min(remaining, max(1.0, sec['end'] - playing['position']))
+                # keeps playing: a fit within .3 of the mood costs little; the music is not cut for a small mismatch
+                options.append((3 * abs(sec['energy'] - target) - .35, playing['track'], playing['position'], span, None))
+            for tid, info in library.items():
+                for index, sec in enumerate(info['sections']):
+                    room = info['seconds'] - sec['start']
+                    if room < min(remaining, 10.0):
+                        continue
+                    cost = 3 * abs(sec['energy'] - target)
+                    cost += 0.0 if not category or info['category'] == category else .3
+                    if (tid, index) in used_sections:
+                        cost += 10
+                    if tid in used_tracks:
+                        cost += .3
+                    if tid in recent:
+                        cost += .25
+                    if playing:
+                        cost += .25 + .6 * _tempo_gap(info['bpm'], library[playing['track']]['bpm'])
+                    cost += rng.uniform(0, .05)
+                    options.append((cost, tid, sec['start'], min(remaining, sec['end'] - sec['start'], room), (tid, index)))
+            _, tid, position, span, key = min(options, key=lambda option: option[0])
+            if key:
+                used_sections.add(key)
+            else:   # the part it goes on with counts as used too
+                used_sections.add((tid, library[tid]['sections'].index(_section_at(library[tid], position))))
+            used_tracks.add(tid)
+            pieces.append({'start': t, 'end': t + span, 'track': tid, 'from': position})
+            playing = {'track': tid, 'position': position + span}
+            t += span
+    # the frames' levels on top, one segment a piece and a frame
+    segments = []
+    for piece in pieces:
+        cuts = sorted({piece['start'], piece['end'], *(b for _, b, *_ in marks if piece['start'] < b < piece['end'])})
+        for a, b in zip(cuts, cuts[1:]):
+            level = next((lv for fs, fe, _, lv in marks if fs <= (a + b) / 2 < fe), 1.0)
+            segments.append({'start': a, 'end': b, 'track': piece['track'], 'level': level, 'from': round(piece['from'] + a - piece['start'], 3)})
+    if segments:
+        segments[-1]['end'] = max(segments[-1]['end'], total)
+    return segments
+
+
 def history_path(project: dict) -> Path:
     return store.DATA_ROOT / 'channels' / str(project.get('channel_id') or 'none') / 'music-library-history.json'
 
@@ -218,7 +452,8 @@ def render(segments: list[dict], total: float, output: Path) -> None:
         # runs of one track: (track, first sample, last sample, offset in the track)
         runs = []
         for seg in segments:
-            if runs and runs[-1][0] == seg['track']:
+            # one run only while the track goes on from where it was; a return from another part starts a run of its own
+            if runs and runs[-1][0] == seg['track'] and abs(float(seg.get('from', 0.0)) - (runs[-1][3] + seg['start'] - runs[-1][1])) < .05:
                 runs[-1][2] = seg['end']
             else:
                 runs.append([seg['track'], seg['start'], seg['end'], seg.get('from', 0.0)])

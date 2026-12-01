@@ -149,6 +149,9 @@ def razgon_rel() -> str:
 APP_ROOT = Path(__file__).resolve().parents[1]
 DATA_ROOT = Path(os.environ.get("MULTIBOT_STUDIO_DATA", str(APP_ROOT / "backend" / "data"))).expanduser().resolve()
 PROJECTS_ROOT = DATA_ROOT / "projects"
+# the longest film: 12 hours, YouTube's own limit for an upload (user, 29 November 2026: a 24/7 fireplace of 11:53;
+# it was 10 hours)
+MAX_SECONDS = 43200
 DISABLED_PATH = DATA_ROOT / "disabled_channels.json"
 GLOBAL_SETTINGS_PATH = DATA_ROOT / "settings.json"
 # A channel's video format (its settings, «Формат відео»): the size and frame rate every new episode gets, and the
@@ -1124,6 +1127,9 @@ def create_project(cid: str, name: str, episode_path: str | None = None) -> dict
     with LOCK:
         folder.mkdir(parents=True, exist_ok=False)
         project = {"id": pid, "name": name, "channel_id": cid, "channel_name": unicodedata.normalize("NFC", channel.name), "episode_path": str(episode), "created_at": round(time.time() * 1000), "schema_version": 2, "layer_mode": "item", "revision": 0, "width": size[0], "height": size[1], "fps": fps, "duration": 0.0, "scenes": [], "tracks": [{"id": "layer-1", "name": "Шар 1", "type": "universal", "z_index": 0, "clips": []}], "assets": [], "settings": read_channel_settings(channel, {})}
+        if plan_config.get('stream_24_7') is True:
+            project['tracks'].insert(0, {'id':'music-1', 'name':'Музика', 'type':'universal', 'z_index':0, 'clips':[]})
+            project['tracks'][1]['z_index'] = 1
         project["plan_mode"] = "direct" if plan_config.get("plan_mode") == "direct" else "director"
         project["project_kind"] = "animated" if plan_config.get("channel_kind") == "animated" else "regular"
         atomic_json(folder / "project.json", project)
@@ -1815,8 +1821,8 @@ def _code_words(words) -> list:
     for word in words:
         if not isinstance(word, dict) or not isinstance(word.get("text"), str):
             raise StudioError("Невірні слова моушн-коду")
-        result.append({"text": word["text"][:80], "start": round(finite_float(word.get("start"), -36000, 36000, "Невірний час слова"), 3),
-                       "end": round(finite_float(word.get("end"), -36000, 36000, "Невірний час слова"), 3)})
+        result.append({"text": word["text"][:80], "start": round(finite_float(word.get("start"), -MAX_SECONDS, MAX_SECONDS, "Невірний час слова"), 3),
+                       "end": round(finite_float(word.get("end"), -MAX_SECONDS, MAX_SECONDS, "Невірний час слова"), 3)})
     return result
 
 
@@ -2139,6 +2145,10 @@ def import_asset_stream(project: dict, stream, size: int, filename: str) -> dict
         if temporary.exists():
             temporary.unlink()
     asset = asset_record(destination, project["id"], "upload")
+    if asset['kind'] == 'video':
+        duration = media_duration(destination)
+        if duration:
+            asset['duration'] = duration
     with LOCK:
         latest = load_project(project["id"])
         latest.setdefault("assets", []).append(asset)
@@ -2156,6 +2166,15 @@ def frame_background(layer_id: str, start: float, end: float, *, title: str = '�
 
 
 def apply_universal_action(project: dict, action: str, payload: dict) -> bool:
+    if action=='set_layer_contrast':
+        layer=layer_by_id(project,str(payload.get('layer_id')))
+        if not any(c.get('kind') in {'video','image'} for c in layer['clips']): raise StudioError('На доріжці немає відео чи зображення')
+        if 'enabled' in payload:
+            if not isinstance(payload['enabled'],bool): raise StudioError('Невірний стан контрастності')
+            layer['contrast_enabled']=payload['enabled']
+        if 'amount' in payload:
+            layer['contrast_amount']=round(finite_float(payload['amount'],.5,2,'Контрастність має бути від 50 до 200%'),2)
+        return True
     if action=='set_layer_mute':
         if not isinstance(payload.get('muted'),bool):raise StudioError('Invalid mute state')
         layer=layer_by_id(project,str(payload.get('layer_id')))
@@ -2226,7 +2245,7 @@ def apply_universal_action(project: dict, action: str, payload: dict) -> bool:
         recompute_universal_duration(project)
         _reconcile_joins(project)
         return True
-    supported = {"add_layer", "add_capcut_effect", "remove_layer", "move_layer", "update_layer", "add_clip", "move_clip", "trim_clip", "split_clip", "replace_clip_asset", "set_clip_volume", "set_transition", "delete_clip", "update_clip"}
+    supported = {"repeat_clip", "fill_loop", "fill_loop_fitted", "replace_layer_video", "add_layer", "add_capcut_effect", "remove_layer", "move_layer", "update_layer", "add_clip", "move_clip", "trim_clip", "split_clip", "replace_clip_asset", "set_clip_volume", "set_transition", "delete_clip", "update_clip"}
     if action not in supported or action == "set_transition" and "clip_id" not in payload:
         return False
     layers = project["tracks"]
@@ -2273,8 +2292,8 @@ def apply_universal_action(project: dict, action: str, payload: dict) -> bool:
                 index = below + 1
         else:
             film = [c for l in layers for c in l.get("clips", []) if c.get("kind") != "audio" and c["id"] not in overlay]
-            start = finite_float(payload.get("start", 0), 0, 36000, "Невірний початок ефекту")
-            end = finite_float(payload.get("end", max((float(c["start"]) + float(c["duration"]) for c in film), default=0)), 0, 36000, "Невірний кінець ефекту")
+            start = finite_float(payload.get("start", 0), 0, MAX_SECONDS, "Невірний початок ефекту")
+            end = finite_float(payload.get("end", max((float(c["start"]) + float(c["duration"]) for c in film), default=0)), 0, MAX_SECONDS, "Невірний кінець ефекту")
             index = plate_index
         if end - start < .1:
             raise StudioError("Ефект надто короткий")
@@ -2305,13 +2324,83 @@ def apply_universal_action(project: dict, action: str, payload: dict) -> bool:
         if not name:
             raise StudioError("Назва шару порожня")
         layer["name"] = name
+    elif action == "fill_loop_fitted":
+        layer = layer_by_id(project, str(payload.get('layer_id') or ''))
+        clips = sorted(layer.get('clips', []), key=lambda c: float(c.get('start', 0)))
+        if not clips or any(c.get('kind') != 'video' or not c.get('stream_looped') or c.get('asset_id') != clips[0].get('asset_id') for c in clips):
+            raise StudioError('Потрібна доріжка із зацикленим відео.')
+        asset = resolve_asset(project, str(payload.get('asset_id') or ''))
+        if asset.get('kind') != 'video': raise StudioError('Потрібен відеофайл.')
+        end = max((float(c.get('start',0))+float(c.get('duration',0)) for t in layers for c in t.get('clips',[]) if c.get('kind')=='audio'),default=0)
+        if abs(end-float(payload.get('audio_end',0))) > .001: raise StudioError('Тривалість музики змінилася.')
+        count = int(payload.get('count') or 0); start = float(clips[0]['start'])
+        if count < 2 or count > 20000 or end <= start: raise StudioError('Невірна кількість повторів.')
+        period = (end-start)/count; available = media_duration(Path(asset['path']))
+        if not available or abs(available-period) > .12: raise StudioError('Тривалість підготовленого відео не збігається.')
+        result = []
+        for i in range(count):
+            a = round(start+i*period, 3); b = round(start+(i+1)*period, 3)
+            item = copy.deepcopy(clips[0]); item.update(id=clips[i]['id'] if i < len(clips) else uuid.uuid4().hex[:12], asset_id=asset['id'], title=asset['name'], start=a, duration=round(b-a,3), trim_start=0.0)
+            result.append(item)
+        layer['clips'] = result
+    elif action == "fill_loop":
+        layer = layer_by_id(project, str(payload.get('layer_id') or ''))
+        clips = sorted(layer.get('clips', []),key=lambda c:float(c.get('start',0)))
+        if not clips or any(c.get('kind')!='video' or c.get('stream_looped') is not True for c in clips):
+            raise StudioError('Спочатку зацикліть відео на цій доріжці.')
+        first=clips[0];period=float(first.get('duration') or 0)
+        if period < .1 or any(c.get('asset_id')!=first.get('asset_id') or (abs(float(c.get('duration') or 0)-period)>.002 and (i!=len(clips)-1 or not .1<=float(c.get('duration') or 0)<period)) or abs(float(c.get('trim_start') or 0)-float(first.get('trim_start') or 0))>.002 for i,c in enumerate(clips)):
+            raise StudioError('Для заповнення потрібні однакові повтори відео.')
+        if any(abs(float(b['start'])-(float(a['start'])+period))>.005 for a,b in zip(clips,clips[1:])):
+            raise StudioError('Між наявними повторами є проміжок.')
+        audio_end=max((float(c.get('start',0))+float(c.get('duration',0)) for t in layers for c in t.get('clips',[]) if c.get('kind')=='audio'),default=0)
+        if audio_end > MAX_SECONDS: raise StudioError('Музика довша за підтримувану тривалість.')
+        end=float(clips[-1]['start'])+float(clips[-1]['duration'])
+        if audio_end-end < .1: raise StudioError('Відео вже заповнює тривалість музики.')
+        if float(clips[-1]['duration']) < period:
+            extra=min(period-float(clips[-1]['duration']),audio_end-end)
+            clips[-1]['duration']=round(float(clips[-1]['duration'])+extra,3);end=round(end+extra,3)
+        if len(clips)+math.ceil((audio_end-end)/period)>20000: raise StudioError('Забагато повторів на таймлайні.')
+        while audio_end-end >= .1:
+            length=min(period,audio_end-end)
+            item=copy.deepcopy(first);item.update(id=uuid.uuid4().hex[:12],start=round(end,3),duration=round(length,3))
+            item['keyframes']=[k for k in item.get('keyframes',[]) if float(k.get('time',0))<=length]
+            clips.append(item);end=round(end+length,3)
+        layer['clips']=clips
+    elif action == "repeat_clip":
+        layer, original = clip_by_id(project, str(payload["clip_id"]))
+        # sound repeats too, and a long 24/7 loop may hold many repeats: they are references to one file (user,
+        # 29 November 2026: «це ж просто посилання на те саме відео і музику», 11:53 of a 3-second loop)
+        if original.get("kind") not in {"video", "audio"} or len(layer.get("clips", [])) != 1:
+            raise StudioError("Для повтору виберіть окремий кліп відео чи звуку")
+        asset = resolve_asset(project, str(payload["asset_id"]))
+        if asset.get("kind") != original.get("kind"): raise StudioError("Матеріал повтору має бути того самого типу")
+        period = finite_float(payload.get("period"), .1, MAX_SECONDS, "Невірна тривалість повтору")
+        total = finite_float(payload.get("duration"), .1, MAX_SECONDS, "Невірна тривалість ролика")
+        available = media_duration(Path(asset["path"]))
+        if not available or period > available + .001: raise StudioError("Повтор довший за відео")
+        count = math.ceil(total / period - 1e-9)
+        if count > 20000: raise StudioError("Забагато повторів на таймлайні")
+        clips=[]
+        for index in range(count):
+            item=copy.deepcopy(original)
+            item.update(id=original['id'] if index==0 else uuid.uuid4().hex[:12], asset_id=asset['id'],
+                        title=asset['name'], start=round(float(original['start'])+index*period, 3),
+                        duration=round(min(period,total-index*period), 3), trim_start=0.0)
+            if payload.get('stream_looped') is True:
+                item['stream_looped']=True
+                item['keyframes']=[point for point in item.get('keyframes',[]) if float(point.get('time',0)) <= item['duration']]
+            else:
+                item['keyframes']=[]
+            clips.append(item)
+        layer['clips']=clips
     elif action == "add_clip":
         layer = layer_by_id(project, str(payload["layer_id"]))
         kind = str(payload.get("kind") or payload.get("type") or "")
         if kind not in {"video", "image", "text", "animation", "audio"}:
             raise StudioError("Невідомий тип кліпу")
-        start = finite_float(payload.get("start", 0), 0, 36000, "Невірний початок кліпу")
-        duration = finite_float(payload.get("duration", 5), .1, 36000, "Невірна тривалість кліпу")
+        start = finite_float(payload.get("start", 0), 0, MAX_SECONDS, "Невірний початок кліпу")
+        duration = finite_float(payload.get("duration", 5), .1, MAX_SECONDS, "Невірна тривалість кліпу")
         asset = resolve_asset(project, payload["asset_id"]) if payload.get("asset_id") else None
         content_type = str(payload.get("content_type") or ("image" if asset else "shape")) if kind == "animation" else None
         needed_kind = "image" if kind == "animation" and content_type == "image" else kind if kind in {"video", "image", "audio"} else None
@@ -2325,7 +2414,7 @@ def apply_universal_action(project: dict, action: str, payload: dict) -> bool:
         if content_type == "capcut_effect" and payload.get("capcut_effect") not in capcut_effects():
             raise StudioError("Невідомий ефект CapCut")
         if kind in {"video", "audio"}:
-            trim_start = finite_float(payload.get("trim_start", 0), 0, 36000, "Invalid source offset")
+            trim_start = finite_float(payload.get("trim_start", 0), 0, MAX_SECONDS, "Invalid source offset")
             available = media_duration(Path(asset["path"])) if asset else None
             if available and trim_start >= available:
                 raise StudioError("Source offset is after the end of the file")
@@ -2411,7 +2500,7 @@ def apply_universal_action(project: dict, action: str, payload: dict) -> bool:
     elif action == "move_clip":
         old_layer, clip = clip_by_id(project, str(payload["clip_id"]))
         target = layer_by_id(project, str(payload.get("to_layer_id", old_layer["id"])))
-        start = finite_float(payload.get("start", clip["start"]), 0, 36000, "Невірне місце кліпу")
+        start = finite_float(payload.get("start", clip["start"]), 0, MAX_SECONDS, "Невірне місце кліпу")
         clip["start"] = round(start, 3)
         if target is not old_layer and target["clips"]:
             index = layers.index(target)
@@ -2423,8 +2512,8 @@ def apply_universal_action(project: dict, action: str, payload: dict) -> bool:
             layers.remove(old_layer)
     elif action == "trim_clip":
         _, clip = clip_by_id(project, str(payload["clip_id"]))
-        start = finite_float(payload.get("trim_start", clip.get("trim_start", 0)), 0, 36000, "Невірний початок обрізання")
-        duration = finite_float(payload.get("duration", clip["duration"]), .1, 36000, "Невірна тривалість кліпу")
+        start = finite_float(payload.get("trim_start", clip.get("trim_start", 0)), 0, MAX_SECONDS, "Невірний початок обрізання")
+        duration = finite_float(payload.get("duration", clip["duration"]), .1, MAX_SECONDS, "Невірна тривалість кліпу")
         if clip.get("asset_id") and clip["kind"] in {"video", "audio"}:
             asset = resolve_asset(project, clip["asset_id"])
             available = media_duration(Path(asset["path"]))
@@ -2437,7 +2526,7 @@ def apply_universal_action(project: dict, action: str, payload: dict) -> bool:
         clip["keyframes"] = [point for point in clip.get("keyframes", []) if float(point["time"]) <= duration]
     elif action == "split_clip":
         layer, clip = clip_by_id(project, str(payload["clip_id"]))
-        at = finite_float(payload["at"], 0, 36000, "Невірне місце поділу")
+        at = finite_float(payload["at"], 0, MAX_SECONDS, "Невірне місце поділу")
         offset = at - float(clip["start"])
         if not .05 <= offset <= float(clip["duration"]) - .05:
             raise StudioError("Місце поділу має бути всередині кліпу")
@@ -2453,6 +2542,19 @@ def apply_universal_action(project: dict, action: str, payload: dict) -> bool:
         clip["keyframes"] = [point for point in clip.get("keyframes", []) if float(point["time"]) < offset]
         clip["duration"] = round(offset, 3)
         layers.insert(layers.index(layer) + 1, {"id": uuid.uuid4().hex[:12], "name": second.get("title") or "Кадр", "type": "universal", "clips": [second]})
+    elif action == "replace_layer_video":
+        layer = layer_by_id(project, str(payload.get('layer_id') or ''))
+        old_id = str(payload.get('old_asset_id') or '')
+        asset = resolve_asset(project, str(payload.get('asset_id') or ''))
+        if asset.get('kind') != 'video': raise StudioError('Потрібен відеофайл.')
+        clips = [c for c in layer.get('clips', []) if c.get('kind') == 'video' and c.get('asset_id') == old_id]
+        if not clips: raise StudioError('Відео більше немає на доріжці.')
+        available = media_duration(Path(asset['path']))
+        if not available or any(float(c.get('trim_start') or 0) + float(c.get('duration') or 0) > available + .12 for c in clips):
+            raise StudioError('Нове відео коротше за кліпи на доріжці.')
+        for clip in clips:
+            clip['asset_id'] = asset['id']
+            clip['title'] = asset['name']
     elif action == "replace_clip_asset":
         _, clip = clip_by_id(project, str(payload["clip_id"]))
         asset = resolve_asset(project, payload["asset_id"])
@@ -2490,7 +2592,7 @@ def apply_universal_action(project: dict, action: str, payload: dict) -> bool:
     elif action == "delete_clip":
         layer, clip = clip_by_id(project, str(payload["clip_id"]))
         layer["clips"].remove(clip)
-        if len(layers) > 1:
+        if len(layers) > 1 and not layer["clips"]:
             layers.remove(layer)
     elif action == "update_clip":
         _, clip = clip_by_id(project, str(payload["clip_id"]))

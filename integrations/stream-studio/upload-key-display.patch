@@ -1,0 +1,124 @@
+--- panel.py
++++ panel.py
+@@ -1,5 +1,6 @@
+ #!/usr/bin/env python3
+ """Single-owner, loopback-only stream library. Secrets stay on the VPS."""
++import base64
+ import collections
+ import hashlib
+ import hmac
+@@ -22,6 +23,7 @@
+ from urllib.parse import urlsplit, unquote
+ 
+ import psutil
++from cryptography.fernet import Fernet, InvalidToken
+ from network_probe import measure_network,ProbeCancelled,PROBE_INTERVAL,PROBE_MAX_AGE,PROBE_MAX_BYTES
+ 
+ ROOT = Path(__file__).resolve().parent
+@@ -919,6 +921,16 @@
+                     return self.reply(200,(ROOT/'static'/path).read_bytes(),STATIC_TYPES[path])
+                 if not session:
+                     raise Problem('Потрібно увійти.',401)
++                if path == 'api/settings/upload-key':
++                    encrypted = panel.store.setting('upload_token_encrypted')
++                    if not encrypted:
++                        return self.reply(200, {'key': None, 'configured': bool(panel.store.setting('upload_token_digest'))})
++                    try:
++                        cipher = Fernet(base64.urlsafe_b64encode(hashlib.sha256(panel.secret).digest()))
++                        token = cipher.decrypt(encrypted.encode()).decode()
++                    except (InvalidToken, ValueError, UnicodeError):
++                        raise Problem('Не вдалося прочитати ключ.', 500)
++                    return self.reply(200, {'key': token, 'configured': True})
+                 if path == 'api/state':
+                     return self.reply(200,{**panel.state(),'csrf':panel.csrf(session)})
+                 match = re.fullmatch(r'media/([a-f0-9]{32})/(thumb|download|preview|watch|audio)',path)
+@@ -976,7 +988,11 @@
+                 raise Problem('Потрібно увійти.',401)
+             if path == 'api/settings/upload-key' and self.command == 'POST':
+                 token = secrets.token_urlsafe(32)
+-                panel.store.set('upload_token_digest', hashlib.sha256(token.encode()).hexdigest())
++                cipher = Fernet(base64.urlsafe_b64encode(hashlib.sha256(panel.secret).digest()))
++                with panel.store.lock, panel.store.db:
++                    for name, value in (('upload_token_digest', hashlib.sha256(token.encode()).hexdigest()),
++                                        ('upload_token_encrypted', cipher.encrypt(token.encode()).decode())):
++                        panel.store.db.execute('INSERT OR REPLACE INTO settings VALUES(?,?)', (name, json.dumps(value)))
+                 return self.reply(200, {'key': token})
+             if path == 'api/logout' and self.command == 'POST':
+                 return self.reply(200,{'ok':True},extra={'Set-Cookie':f'multibot_desktop=; Path={panel.cookie_path}; Max-Age=0; HttpOnly; SameSite=Strict'})
+--- static/app.js
++++ static/app.js
+@@ -606,30 +606,42 @@
+     b.disabled = false;
+   }
+ });
+-$("#settings-open").onclick = () => {
++let currentUploadKey = "";
++function displayUploadKey(key) {
++  currentUploadKey = key || "";
++  $("#upload-key-value").value = key ? `${key.slice(0, 4)}••••••••${key.slice(-4)}` : "";
++  $("#upload-key-copy").disabled = !key;
++}
++$("#settings-open").onclick = async () => {
+   $("#settings-form").elements.quota_tb.value = data.settings.quota_tb ?? "";
+   $("#settings-error").textContent = "";
++  displayUploadKey("");
+   $("#settings-dialog").showModal();
++  try {
++    const result = await api("settings/upload-key");
++    if ($("#settings-dialog").open) displayUploadKey(result.key);
++    if (result.configured && !result.key) $("#settings-error").textContent = "Ключ збережено, але його відображення ще не налаштовано.";
++  } catch (error) {
++    $("#settings-error").textContent = error.message;
++  }
+ };
++$("#upload-key-copy").addEventListener("click", async () => {
++  try { await navigator.clipboard.writeText(currentUploadKey); toast("Ключ скопійовано."); }
++  catch { $("#settings-error").textContent = "Не вдалося скопіювати ключ."; }
++});
+ $("#upload-key-create").addEventListener("click", async (event) => {
+-  if (!confirm("Створити новий ключ? Попередній ключ відеотеки перестане працювати.")) return;
++  if (!confirm("Створити новий ключ? Попередній ключ відеотеки перестане працювати. Онови його в VideoKey Studio.")) return;
+   event.currentTarget.disabled = true;
+   try {
+     const result = await api("settings/upload-key", {method:"POST", body:{}});
+-    $("#upload-key-value").value = result.key;
+-    $("#upload-key-result").hidden = false;
+-    $("#upload-key-value").type = "text";
+-    $("#upload-key-value").select();
++    displayUploadKey(result.key);
+   } catch (error) {
+     $("#settings-error").textContent = error.message;
+   } finally {
+-    $("#upload-key-create").disabled = false;
+-  }
+-});
+-$("#settings-dialog").addEventListener("close", () => {
+-  $("#upload-key-value").value = "";
+-  $("#upload-key-result").hidden = true;
+-});
++    event.currentTarget.disabled = false;
++  }
++});
++$("#settings-dialog").addEventListener("close", () => displayUploadKey(""));
+ $("#settings-form").addEventListener("submit", async (e) => {
+   e.preventDefault();
+   try {
+--- static/index.html
++++ static/index.html
+@@ -400,8 +400,14 @@
+             max="1000"
+             placeholder="Не встановлено"
+         /></label>
+-        <button type="button" id="upload-key-create" class="button secondary">Створити API-ключ для відеотеки</button>
+-        <label id="upload-key-result" hidden>API-ключ відеотеки<input id="upload-key-value" type="password" readonly autocomplete="off"></label>
++        <div class="stream-key-control">
++          <label for="upload-key-value">API-ключ відеотеки</label>
++          <div class="stream-key-field">
++            <input id="upload-key-value" type="text" readonly autocomplete="off" placeholder="Ключ не створено" />
++            <button type="button" class="icon-button stream-key-copy" id="upload-key-copy" aria-label="Скопіювати API-ключ" title="Скопіювати API-ключ" disabled><span data-icon="copy"></span></button>
++          </div>
++        </div>
++        <button type="button" id="upload-key-create" class="button secondary">Створити новий ключ</button>
+         <p id="settings-error" class="error" role="alert"></p>
+         <button type="submit" class="button primary wide">Зберегти</button>
+       </form>

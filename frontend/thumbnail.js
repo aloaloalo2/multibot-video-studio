@@ -225,6 +225,7 @@ async function generateThumbnail(project,writer='claude',wishes=$('thumb-wishes'
     thumbnailRuns.set(project.id,job);
     // the window closes once the wishes are sent: the card behind it shows «Малюємо прев’ю» while the picture is made
     if(state.modalGeneration===generation&&!$('modal-backdrop').hidden&&$('modal-backdrop').dataset.thumbnailProject===project.id&&$('modal-backdrop').classList.contains('thumb-modal-open'))closeModal();
+    document.querySelector('.stream-workspace')?.refreshStreamCover?.();
     showThumbnailState(project.id);markThumbnailCard(project.id);pollThumbnail(project.id);
   }catch(error){if(current())status(error.message,true);}
   finally{thumbnailCreatePending.delete(project.id);showThumbnailState(project.id);}
@@ -293,6 +294,7 @@ async function pollThumbnail(id){
     }while(thumbnailWorking(id));
   }finally{thumbnailPolling.delete(id);}
   if(thumbnailRuns.get(id)?.status==='done'||(thumbnailLanguageRuns.get(id)||[]).some(job=>job.status==='done')){
+    if(state.project?.id===id)document.querySelector('.stream-workspace')?.refreshStreamCover?.();
     // only this project's picture: another episode's window may be open by now
     const frame=document.querySelector(`.thumb-view-frame[data-project-id="${CSS.escape(id)}"]`);
     const img=document.querySelector(`.thumb-current[data-project-id="${CSS.escape(id)}"]`);if(img)img.src=`/api/projects/${encodeURIComponent(id)}/cover?v=${Date.now()}`;

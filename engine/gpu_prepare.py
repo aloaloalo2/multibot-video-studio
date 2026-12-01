@@ -316,7 +316,7 @@ for idx,(begin,end,active) in enumerate(slices,1):
     # the established renderer. Regular transitions were separately checked.
     def needs_fallback(layer):
         kind=render.normalized_kind(layer)
-        if layer.get('visual_effect') or (kind=='video' and layer.get('blur')):return True
+        if layer.get('visual_effect') or layer.get('layer_contrast') or (kind=='video' and layer.get('blur')):return True
         if kind=='video' and str(Path(layer.get('source') or '.').resolve()) not in gradient_specs:
             video_path=render.resolve_source(render.source_value(layer),source,'video')
             if requires_timing_fallback(video_path):return True

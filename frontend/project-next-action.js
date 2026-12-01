@@ -118,6 +118,7 @@ function updateProjectNextAction(){
   if(!visible){delegatedWorkflowTarget?.classList.remove('workflow-action-target');delegatedWorkflowTarget=null;return;}
   $('export-open').hidden=true;
   const decision=projectNextAction(context.model),button=$('project-next-action'),reason=$('project-next-reason'),settings=$('project-next-settings');
+  if(state.channel?.settings?.stream_24_7===true&&decision.kind==='media'){box.hidden=true;delegatedWorkflowTarget?.classList.remove('workflow-action-target');delegatedWorkflowTarget=null;return;}
   // the openings are on the page to be picked: no button saying so (user, 16 November 2026: «и так ясно що обрати зачин нада»)
   if(decision.hidden){box.hidden=true;delegatedWorkflowTarget?.classList.remove('workflow-action-target');delegatedWorkflowTarget=null;return;}
   const key=['hook','openings'].includes(decision.kind)?'hook':['narrate','file'].includes(decision.kind)?'narrate':['create','frames','upload'].includes(decision.kind)?'create':decision.kind==='export'?'export':'script';

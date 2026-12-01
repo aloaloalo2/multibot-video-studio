@@ -83,6 +83,23 @@ class CloneEpisodeTest(unittest.TestCase):
         self.data = {'id': VIDEO, 'title': 'Source title', 'url': 'https://youtu.be/' + VIDEO, 'author': 'Presenter'}
         store.atomic_json(self.root / 'reference.json', self.data)
 
+    def test_stream_reference_creates_one_project_and_starts_one_thumbnail_without_openings(self):
+        import thumbnail_gen
+        body = {'reference_id': VIDEO, 'title': 'A peaceful fireplace', 'request_id': 'stream-thumbnail-test'}
+        with patch.object(store, 'read_channel_settings', return_value={'stream_24_7': True}), \
+             patch.object(thumbnail_gen, 'start', return_value={'status': 'running'}) as thumbnail, \
+             patch.object(ideas, 'launch') as openings:
+            code, first = self.request(f'/api/channels/{self.cid}/idea-reference/stream-thumbnail', 'POST', body)
+            self.assertEqual(code, 202, first)
+            code, second = self.request(f'/api/channels/{self.cid}/idea-reference/stream-thumbnail', 'POST', body)
+            self.assertEqual(code, 202, second)
+            self.assertEqual(first['project_id'], second['project_id'])
+            self.assertEqual(first['thumbnail_status'], 'running')
+            thumbnail.assert_called_once()
+            self.assertIs(thumbnail.call_args.kwargs['use_hero'], False)
+            openings.assert_not_called()
+            self.assertEqual(reference.for_project(first['project_id'])[0], self.data)
+
     def test_clone_has_project_bound_reference_and_idempotent_openings_without_consuming_topics(self):
         topics = {'id': 'catalog', 'ideas': [{'title': 'Existing idea'}]}
         store.atomic_json(ideas.topics_path(self.cid), topics)

@@ -197,6 +197,10 @@ def mutate(self, method, path, body, *, ensure_idle, choose_folder):
         if method == 'DELETE' and not restore:
             return self.json_response(channel_transfer.delete_backup(cid, bid))
 
+    stream_reference_match = re.fullmatch(r'/api/channels/([0-9a-f]{16})/idea-reference/stream-thumbnail', path)
+    if stream_reference_match and method == 'POST':
+        import idea_reference
+        return self.json_response(idea_reference.start_stream_thumbnail(stream_reference_match.group(1), body), 202)
     reference_match = re.fullmatch(r'/api/channels/([0-9a-f]{16})/idea-reference', path)
     if reference_match and method == 'POST':
         import idea_reference

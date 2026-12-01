@@ -150,7 +150,7 @@ function groupLane(title,groups,ref){
     // green only while that video is really there: a render whose file went with a deleted episode folder leaves the
     // frame as code, grey (user, 2 November 2026: «чому кадри зелені, якщо це просто код»)
     else if(members.some(c=>['video','image'].includes(c.kind)&&/^Razgon · кадр/.test(c.title || '')&&!state.assetsLoading&&(state.assets || []).some(asset=>asset.id===c.asset_id)))button.classList.add('group-made');
-    Object.assign(button.style,{left:(bounds.start/timelineSpan()*100)+'%',width:((bounds.end-bounds.start)/timelineSpan()*100)+'%',top:(2+slot*29)+'px'});
+    Object.assign(button.style,{left:(bounds.start/timelineSpan()*100)+'%',width:((bounds.end-bounds.start)/timelineSpan()*100)+'%',top:(slot*33)+'px'});
     // a frame of the host's HeyGen video shows its still again and again across the block, as a film strip (user,
     // 25 November 2026: «замість сірого… стоп-кадр його… по пару раз один за одним… щоб я знав, що це відео фрагмент»),
     // always the block's full height and centred, so a narrow block shows the middle of the still («на всю по висоті…
@@ -174,7 +174,7 @@ function groupLane(title,groups,ref){
     button.setAttribute('aria-label',`${group.title}, ${members.length} елементів`);if(group.id===state.selectedGroup || group.clip_ids.every(id=>chosen.has(id)))button.classList.add('selected');
     lane.append(button);
   }
-  lane.style.height=(Math.max(1,occupied.length)*29+2)+'px';
+  lane.style.height=(Math.max(1,occupied.length)*33)+'px';
   if(ref==='scenes'){const sorted=[...groups].sort((a,b)=>groupBounds(a).start-groupBounds(b).start);for(let i=1;i<sorted.length;i++){const previous=groupBounds(sorted[i-1]),next=groupBounds(sorted[i]);if(Math.abs(previous.end-next.start)<=1/Number(state.project.fps || 25)+.001){const nearby=Math.min(previous.end-previous.start,next.end-next.start)*timelineWidth()/timelineSpan();const width=Math.max(2,Math.min(12,nearby*.9));transitionJoinMarker(lane,'group:'+sorted[i-1].id,'group:'+sorted[i].id,previous.end,width);}}}
   row.append(label,lane);return row;
 }
@@ -205,7 +205,7 @@ function compactSoundRows(entries){
 // the clips the grouped timeline drew, by id, for the one click listener of all of them (below)
 let groupedClipTargets=new Map();
 function appendGroupedMediaClip(lane,{clip,layer}){
-  const button=document.createElement('button');button.type='button';button.className='track-clip universal-clip grouped-media kind-'+clip.kind+(emptyFrameClip(clip)?' empty-frame':draftFrameClip(clip)?' draft-frame':'');button.dataset.clipId=clip.id;groupedClipTargets.set(clip.id,{clip,layer});if(state.selected===clip.id)button.classList.add('selected');if(state.multiSelection?.includes(clip.id))button.classList.add('multi-selected');button.textContent=clip.kind==='audio'?'':clipLabel(clip);   /* a sound shows only its waveform; its name stays in the tooltip (user, 25 November 2026: «на SFX… прибери взагалі назви… залиш там лише волни») */button.title=clipLabel(clip);button.setAttribute('aria-label',clipLabel(clip));Object.assign(button.style,{left:((Number(clip.start)-timelineOrigin())/timelineSpan()*100)+'%',width:(Number(clip.duration)/timelineSpan()*100)+'%'});if(clip.kind==='audio')drawAudioWaveform(button,clip);if(layer.muted)button.style.opacity='.45';lane.append(button);
+  const button=document.createElement('button');button.type='button';button.className='track-clip universal-clip grouped-media kind-'+clip.kind+(emptyFrameClip(clip)?' empty-frame':draftFrameClip(clip)?' draft-frame':'');button.dataset.clipId=clip.id;groupedClipTargets.set(clip.id,{clip,layer});if(state.selected===clip.id)button.classList.add('selected');if(state.multiSelection?.includes(clip.id))button.classList.add('multi-selected');button.textContent=clip.kind==='audio'?'':clipLabel(clip);   /* a sound shows only its waveform; its name stays in the tooltip (user, 25 November 2026: «на SFX… прибери взагалі назви… залиш там лише волни») */button.title=clipLabel(clip);button.setAttribute('aria-label',clipLabel(clip));Object.assign(button.style,{left:((Number(clip.start)-timelineOrigin())/timelineSpan()*100)+'%',width:(Number(clip.duration)/timelineSpan()*100)+'%'});if(clip.kind==='audio'){enableMusicMove(button,clip,lane);drawAudioWaveform(button,clip);addAudioTrimHandles(button,clip,lane);}if(layer.muted)button.style.opacity='.45';lane.append(button);if(clip.kind==='audio')addAudioLoopButton(lane,clip,layer);
 }
 
 function soundLane(entry){
@@ -266,6 +266,7 @@ function renderCompositionTabs(){
   mainWrap.hidden=!(state.compositionTabs||[]).some(id=>sceneGroups().some(g=>g.id===id));
   // the author writes any change to the film and Claude makes it (user, 15 November 2026)
   if(state.project?.production_request?.id&&!state.expandedGroup){const ask=document.createElement('button');ask.type='button';ask.className='claude-ask-button';ask.title='Попросити Claude змінити ролик';ask.setAttribute('aria-label','Попросити Claude змінити ролик');ask.innerHTML=typeof projectCostIcons==='object'?projectCostIcons.claude_code:'✦';ask.addEventListener('click',()=>{const numbers=selectedRepairFrames();openFrameRepair(numbers,{film:!numbers.length});});bar.append(ask);}
+  else if(typeof streamWorkspaceMode==='function'&&streamWorkspaceMode()&&!state.expandedGroup){const ask=document.createElement('button');ask.type='button';ask.className='claude-ask-button';ask.title='Попросити Claude змінити ролик';ask.setAttribute('aria-label','Попросити Claude змінити ролик');ask.innerHTML=typeof projectCostIcons==='object'?projectCostIcons.claude_code:'✦';ask.addEventListener('click',openStreamClaude);bar.append(ask);}
   state.compositionTabs=(state.compositionTabs || []).filter(id=>sceneGroups().some(g=>g.id===id));
   for(const id of state.compositionTabs){const group=sceneGroups().find(g=>g.id===id);const wrapper=document.createElement('div');wrapper.className='composition-tab-wrap';const button=document.createElement('button');button.type='button';button.className='composition-tab'+(state.expandedGroup===id?' active':'');button.textContent=group.title;button.setAttribute('role','tab');button.setAttribute('aria-selected',String(state.expandedGroup===id));button.addEventListener('click',()=>expandFrameGroup(group));const close=document.createElement('button');close.type='button';close.className='composition-close';close.textContent='×';close.setAttribute('aria-label','Закрити вкладку '+group.title);close.addEventListener('click',()=>{state.compositionTabs=state.compositionTabs.filter(x=>x!==id);if(state.expandedGroup===id){stopPlayback();state.expandedGroup=null;state.selected=null;state.selectedGroup=null;state.zoom=state.groupPreviousZoom || 1;}renderTimeline();renderInspector();renderPreview();});wrapper.append(button,close);bar.append(wrapper);}
 }
@@ -424,7 +425,7 @@ document.addEventListener('pointerdown',event=>{
   // a selection box may start anywhere on the lanes, on a frame or the plate too (user, 25 November 2026: «нажимаю… на
   // плашку і тягну… виділення»): a press without a drag stays that block's click
   const onBlock=event.target.closest('.track-clip,.frame-group-clip');
-  if(event.button!==0 || state.view!=='editor' || state.busy || !event.target.closest('#timeline-content') || event.target.closest('.layer-heading,.time-ruler,#timeline-playhead,.transition-join') || (!onBlock&&event.target.closest('button')))return;
+  if(event.defaultPrevented || event.button!==0 || state.view!=='editor' || state.busy || !event.target.closest('#timeline-content') || event.target.closest('.layer-heading,.time-ruler,#timeline-playhead,.transition-join,.audio-trim-handle') || (!onBlock&&event.target.closest('button')))return;
   const viewport=document.querySelector('.timeline-scroll').getBoundingClientRect();
   const labelWidth=parseFloat(getComputedStyle(document.querySelector('.timeline-scroll')).getPropertyValue('--timeline-label-width')) || 142;
   if(event.clientX<viewport.left+labelWidth)return;

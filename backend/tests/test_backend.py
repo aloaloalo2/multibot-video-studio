@@ -1011,6 +1011,171 @@ class BackendTest(unittest.TestCase):
         self.assertEqual(Path(upload_result["asset"]["path"]).read_bytes(), b"fake-image")
         self.assertFalse(store.under(Path(self.tmp.name) / "outside.jpg", episode))
 
+    def test_uploaded_video_reports_duration_and_can_be_added_to_a_layer(self):
+        import subprocess, shutil
+        if not shutil.which('ffmpeg') or not shutil.which('ffprobe'):
+            self.skipTest('FFmpeg required')
+        project = store.create_project(store.channel_id(self.channel), 'Video upload duration')
+        source = Path(self.tmp.name) / 'sample-upload.mp4'
+        subprocess.run(['ffmpeg','-v','error','-y','-f','lavfi','-i','testsrc2=s=64x64:r=10:d=2','-c:v','libx264','-pix_fmt','yuv420p',str(source)],check=True)
+        request = urllib.request.Request(self.base_url + '/api/projects/' + project['id'] + '/assets/upload',data=source.read_bytes(),method='POST',headers={'Content-Type':'application/octet-stream','X-File-Name':'sample-upload.mp4'})
+        with urllib.request.urlopen(request) as response:
+            uploaded=json.load(response)['asset']
+        self.assertAlmostEqual(uploaded['duration'],2,delta=.1)
+        layer = next(t for t in store.load_project(project['id'])['tracks'] if t['type']=='universal')
+        result = store.apply_action(project['id'],'add_clip',{'layer_id':layer['id'],'kind':'video','asset_id':uploaded['id'],'start':0,'duration':uploaded['duration']})
+        self.assertEqual(result['tracks'][0]['clips'][0]['asset_id'],uploaded['id'])
+
+    def test_stream_loop_prepares_and_repeats_on_the_same_layer(self):
+        import subprocess, shutil, stream_media
+        if not shutil.which('ffmpeg') or not shutil.which('ffprobe'): self.skipTest('FFmpeg required')
+        project=store.create_project(store.channel_id(self.channel),'Loop timeline test');pid=project['id']
+        source=Path(self.tmp.name)/'timeline-loop-source.mp4'
+        subprocess.run(['ffmpeg','-v','error','-y','-f','lavfi','-i','testsrc2=s=64x64:r=10:d=3','-f','lavfi','-i','sine=frequency=440:duration=3','-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac',str(source)],check=True)
+        asset=store.import_asset_file(project,source);project=store.load_project(pid);layer=next(t for t in project['tracks'] if t['type']=='universal')
+        store.apply_action(pid,'add_clip',{'layer_id':layer['id'],'kind':'video','asset_id':asset['id'],'start':0,'duration':3})
+        original=store.load_project(pid)['tracks'][0]['clips'][0]
+        stream_media.start(pid,'loop',asset['id'],.5,lambda _:None,timeline_clip_id=original['id'])
+        for _ in range(200):
+            job=stream_media.status(pid)
+            if job['status'] in ('done','failed'):break
+            time.sleep(.05)
+        self.assertEqual(job['status'],'done',job.get('error'))
+        clips=store.load_project(pid)['tracks'][0]['clips']
+        self.assertEqual(len(clips),2);self.assertEqual(clips[0]['asset_id'],clips[1]['asset_id']);self.assertTrue(all(c.get('stream_looped') for c in clips))
+        self.assertAlmostEqual(clips[0]['start']+clips[0]['duration'],clips[1]['start'],delta=.002)
+        self.assertTrue(stream_media.probe(Path(store.resolve_asset(store.load_project(pid),clips[0]['asset_id'])['path']))[2])
+
+    def test_audio_loop_uses_the_trimmed_part_and_repeats_on_the_same_layer(self):
+        import subprocess, shutil, stream_media, wave, struct
+        if not shutil.which('ffmpeg') or not shutil.which('ffprobe'): self.skipTest('FFmpeg required')
+        project=store.create_project(store.channel_id(self.channel),'Audio loop test');pid=project['id']
+        source=Path(self.tmp.name)/'audio-loop-source.wav'
+        subprocess.run(['ffmpeg','-v','error','-y','-f','lavfi','-i','sine=frequency=440:duration=2','-f','lavfi','-i','sine=frequency=880:duration=2','-filter_complex','[0:a][1:a]concat=n=2:v=0:a=1[a]','-map','[a]',str(source)],check=True)
+        asset=store.import_asset_file(project,source);project=store.load_project(pid);layer=next(t for t in project['tracks'] if t['type']=='universal')
+        store.apply_action(pid,'add_clip',{'layer_id':layer['id'],'kind':'audio','asset_id':asset['id'],'start':1,'trim_start':2,'duration':2})
+        clip=store.load_project(pid)['tracks'][0]['clips'][0]
+        stream_media.start(pid,'audio_loop',asset['id'],.25,lambda _:None,timeline_clip_id=clip['id'])
+        for _ in range(200):
+            job=stream_media.status(pid)
+            if job['status'] in ('done','failed'):break
+            time.sleep(.05)
+        self.assertEqual(job['status'],'done',job.get('error'))
+        project=store.load_project(pid);clips=project['tracks'][0]['clips'];self.assertEqual(len(clips),2)
+        self.assertAlmostEqual(clips[0]['start'],1,delta=.001);self.assertAlmostEqual(clips[0]['duration'],1.75,delta=.03)
+        output=Path(store.resolve_asset(project,clips[0]['asset_id'])['path'])
+        with wave.open(str(output)) as audio:
+            rate=audio.getframerate();data=audio.readframes(rate//2);samples=struct.unpack('<'+'h'*(len(data)//2),data)
+        crossings=sum(a<0<=b for a,b in zip(samples,samples[1:]));self.assertGreater(crossings,350)
+
+    def test_fill_loop_repeats_video_to_the_end_of_music_and_can_undo(self):
+        project=store.create_project(store.channel_id(self.channel),'Fill loop test');pid=project['id'];layer=project['tracks'][0]
+        asset=store.import_asset_file(project,Path(self.tmp.name)/'fill-source.mp4') if (Path(self.tmp.name)/'fill-source.mp4').exists() else None
+        if asset is None:
+            import subprocess
+            source=Path(self.tmp.name)/'fill-source.mp4'
+            subprocess.run(['ffmpeg','-v','error','-y','-f','lavfi','-i','testsrc2=s=64x64:r=10:d=2','-c:v','libx264','-pix_fmt','yuv420p',str(source)],check=True)
+            asset=store.import_asset_file(project,source)
+        store.apply_action(pid,'add_clip',{'layer_id':layer['id'],'kind':'video','asset_id':asset['id'],'start':0,'duration':2})
+        clip=store.load_project(pid)['tracks'][0]['clips'][0]
+        store.apply_action(pid,'repeat_clip',{'clip_id':clip['id'],'asset_id':asset['id'],'period':2,'duration':4,'stream_looped':True})
+        store.apply_action(pid,'add_layer',{'name':'Музика'})
+        p=store.load_project(pid);music=p['tracks'][-1];sound=Path(self.tmp.name)/'fill-source.wav'
+        import subprocess
+        subprocess.run(['ffmpeg','-v','error','-y','-f','lavfi','-i','sine=frequency=440:duration=9.5',str(sound)],check=True)
+        audio=store.import_asset_file(p,sound);store.apply_action(pid,'add_clip',{'layer_id':music['id'],'kind':'audio','asset_id':audio['id'],'start':0,'duration':9.5})
+        updated=store.apply_action(pid,'fill_loop',{'layer_id':layer['id']});clips=next(t for t in updated['tracks'] if t['id']==layer['id'])['clips']
+        self.assertEqual(len(clips),5);self.assertAlmostEqual(clips[-1]['start']+clips[-1]['duration'],9.5,delta=.001)
+        restored=store.apply_action(pid,'undo',{});self.assertEqual(len(next(t for t in restored['tracks'] if t['id']==layer['id'])['clips']),2)
+
+    def test_fill_loop_fits_repeats_without_short_tail(self):
+        import subprocess, stream_media
+        project=store.create_project(store.channel_id(self.channel),'Fitted fill');pid=project['id'];layer=project['tracks'][0]
+        source=Path(self.tmp.name)/'fitted.mp4'
+        subprocess.run(['ffmpeg','-v','error','-y','-f','lavfi','-i','testsrc2=s=64x64:r=25:d=2','-f','lavfi','-i','sine=frequency=440:duration=2','-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac',str(source)],check=True)
+        asset=store.import_asset_file(project,source)
+        store.apply_action(pid,'add_clip',{'layer_id':layer['id'],'kind':'video','asset_id':asset['id'],'start':0,'duration':2})
+        clip=store.load_project(pid)['tracks'][0]['clips'][0]
+        store.apply_action(pid,'repeat_clip',{'clip_id':clip['id'],'asset_id':asset['id'],'period':2,'duration':4,'stream_looped':True})
+        store.apply_action(pid,'add_layer',{'name':'Музика'});p=store.load_project(pid);music=p['tracks'][-1]
+        sound=Path(self.tmp.name)/'fitted.wav';subprocess.run(['ffmpeg','-v','error','-y','-f','lavfi','-i','sine=frequency=440:duration=10.1',str(sound)],check=True)
+        audio=store.import_asset_file(p,sound);store.apply_action(pid,'add_clip',{'layer_id':music['id'],'kind':'audio','asset_id':audio['id'],'start':0,'duration':10.1})
+        stream_media.start(pid,'fill_loop',None,None,lambda _:None,layer_id=layer['id'])
+        for _ in range(300):
+            job=stream_media.status(pid)
+            if job['status'] in ('done','failed'):break
+            time.sleep(.05)
+        self.assertEqual(job['status'],'done',job.get('error'))
+        p=store.load_project(pid);clips=next(t for t in p['tracks'] if t['id']==layer['id'])['clips']
+        self.assertEqual(len(clips),5);self.assertAlmostEqual(clips[-1]['start']+clips[-1]['duration'],10.1,delta=.001)
+        self.assertTrue(all(abs(c['duration']-2.02)<.002 for c in clips))
+        self.assertTrue(stream_media.probe(Path(store.resolve_asset(p,clips[0]['asset_id'])['path']))[2])
+        store.apply_action(pid,'undo',{});self.assertEqual(len(next(t for t in store.load_project(pid)['tracks'] if t['id']==layer['id'])['clips']),2)
+
+    def test_upscale_updates_all_repeats_on_the_same_layer_and_undo(self):
+        import stream_media
+        project=store.create_project(store.channel_id(self.channel),'Upscale repeat');pid=project['id'];layer=project['tracks'][0]
+        source=Path(self.tmp.name)/'upscale-loop.mp4'
+        subprocess.run(['ffmpeg','-v','error','-y','-f','lavfi','-i','testsrc2=s=64x64:r=10:d=2','-f','lavfi','-i','sine=frequency=440:duration=2','-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac',str(source)],check=True)
+        asset=store.import_asset_file(project,source)
+        store.apply_action(pid,'add_clip',{'layer_id':layer['id'],'kind':'video','asset_id':asset['id'],'start':0,'duration':2})
+        clip=store.load_project(pid)['tracks'][0]['clips'][0]
+        store.apply_action(pid,'repeat_clip',{'clip_id':clip['id'],'asset_id':asset['id'],'period':2,'duration':6,'stream_looped':True})
+        before=copy.deepcopy(store.load_project(pid)['tracks'][0]['clips'])
+        def fake_command(cmd,log,pid=None):
+            if '%08d.png' in str(cmd[-1]): Path(str(cmd[-1]).replace('%08d','00000001')).write_bytes(b'frame')
+            elif cmd[0]==str(stream_media.ENGINE): (Path(cmd[cmd.index('-o')+1])/'00000001.png').write_bytes(b'frame')
+            else: shutil.copyfile(source,cmd[-1])
+        with patch.object(stream_media,'run_command',side_effect=fake_command):
+            stream_media.start(pid,'upscale',asset['id'],None,lambda _:None,layer_id=layer['id'])
+            for _ in range(200):
+                job=stream_media.status(pid)
+                if job['status'] in ('done','failed'):break
+                time.sleep(.05)
+        self.assertEqual(job['status'],'done',job.get('error'))
+        p=store.load_project(pid);clips=p['tracks'][0]['clips'];self.assertEqual(len(clips),3)
+        self.assertTrue(all(c['asset_id']==job['result_asset'] for c in clips))
+        self.assertEqual([(c['id'],c['start'],c['duration']) for c in clips],[(c['id'],c['start'],c['duration']) for c in before])
+        self.assertTrue(Path(store.resolve_asset(p,asset['id'])['path']).is_file())
+        store.apply_action(pid,'undo',{});self.assertEqual(store.load_project(pid)['tracks'][0]['clips'],before)
+
+    def test_upscale_pause_stops_and_resumes_process(self):
+        import stream_media
+        project=store.create_project(store.channel_id(self.channel),'Pause upscale');pid=project['id']
+        stream_media.ACTIVE.add(pid)
+        job={'id':'pause-test','kind':'upscale','status':'running'};stream_media.save(pid,job)
+        output=Path(self.tmp.name)/'pause-progress';log=Path(self.tmp.name)/'pause-log'
+        code="import pathlib,time,sys; p=pathlib.Path(sys.argv[1]); [(p.write_text(str(i)),time.sleep(.08)) for i in range(30)]"
+        worker=threading.Thread(target=stream_media.run_command,args=([sys.executable,'-c',code,str(output)],log,pid));worker.start()
+        try:
+            for _ in range(50):
+                if output.exists():break
+                time.sleep(.02)
+            self.assertTrue(output.exists())
+            stream_media.control(pid,'pause');time.sleep(.15);paused=output.read_text();time.sleep(.25)
+            self.assertEqual(output.read_text(),paused);self.assertTrue(stream_media.status(pid)['paused'])
+            stream_media.control(pid,'resume');time.sleep(.25);self.assertNotEqual(output.read_text(),paused)
+        finally:
+            if pid in stream_media.PAUSED: stream_media.control(pid,'resume')
+            worker.join(5);stream_media.ACTIVE.discard(pid)
+        self.assertFalse(worker.is_alive())
+
+    def test_layer_contrast_applies_to_every_video_and_can_be_disabled(self):
+        project=store.create_project(store.channel_id(self.channel),'Layer contrast');pid=project['id'];layer=project['tracks'][0]
+        source=Path(self.tmp.name)/'contrast-source.mp4'
+        subprocess.run(['ffmpeg','-v','error','-y','-f','lavfi','-i','testsrc2=s=64x64:r=10:d=1','-c:v','libx264','-pix_fmt','yuv420p',str(source)],check=True)
+        asset=store.import_asset_file(project,source)
+        store.apply_action(pid,'add_clip',{'layer_id':layer['id'],'kind':'video','asset_id':asset['id'],'start':0,'duration':1})
+        clip=store.load_project(pid)['tracks'][0]['clips'][0]
+        store.apply_action(pid,'repeat_clip',{'clip_id':clip['id'],'asset_id':asset['id'],'period':1,'duration':2,'stream_looped':True})
+        project=store.apply_action(pid,'set_layer_contrast',{'layer_id':layer['id'],'enabled':True,'amount':1.3})
+        manifest=app.normalize_for_engine(project);clips=manifest['timeline_layers'][0]['clips']
+        self.assertTrue(all(c['layer_contrast']==1.3 for c in clips))
+        project=store.apply_action(pid,'set_layer_contrast',{'layer_id':layer['id'],'enabled':False})
+        self.assertEqual(project['tracks'][0]['contrast_amount'],1.3)
+        self.assertTrue(all('layer_contrast' not in c for c in app.normalize_for_engine(project)['timeline_layers'][0]['clips']))
+        with self.assertRaises(store.StudioError):store.apply_action(pid,'set_layer_contrast',{'layer_id':layer['id'],'amount':3})
+
     def test_create_channel_from_studio(self):
         status, result = self.request("/api/channels/create", "POST", {"name": "New Studio Channel"})
         self.assertEqual(status, 201)

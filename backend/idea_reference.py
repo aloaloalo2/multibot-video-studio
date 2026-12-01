@@ -122,6 +122,42 @@ def inspect(cid, url, known=None):
             raise store.StudioError('Не вдалося отримати ролик YouTube. Перевірте посилання й доступність відео.', 502) from error
 
 
+def start_stream_thumbnail(cid, body, *, source=None, receipt_path=None):
+    """Create a stream episode from a reference and start its thumbnail once."""
+    import thumbnail_gen
+    channel = store.get_channel_folder(cid)
+    if (store.read_channel_settings(channel, {}) or {}).get('stream_24_7') is not True:
+        raise store.StudioError('Цей спосіб доступний для трансляцій.', 409)
+    reference = source if source is not None else read(cid, body.get('reference_id'))
+    use_thumbnail = body.get('use_thumbnail', True)
+    title = store.validated_name(body.get('title', reference['title']))
+    request_id = body.get('request_id')
+    if not isinstance(request_id, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,80}', request_id):
+        raise store.StudioError('Оновіть вікно й повторіть створення прев’ю.')
+    receipt = receipt_path or folder(cid, reference['id']).parent / 'stream-requests' / (request_id + '.json')
+    with LOCK:
+        existing = store.read_json(receipt, {}) or {}
+        if existing.get('project_id'):
+            if (existing.get('reference_id'), existing.get('title')) != (reference['id'], title):
+                raise store.StudioError('Цей запит уже використано для іншого випуску.', 409)
+            return existing
+        project = store.create_project(cid, title)
+        pid = project['id']
+        if use_thumbnail:
+            shutil.copyfile(folder(cid, reference['id']) / 'thumbnail.jpg', store.project_dir(pid) / 'idea-reference.jpg')
+            store.atomic_json(store.project_dir(pid) / 'idea-reference.json', reference)
+        store.atomic_json(store.project_dir(pid) / 'idea-source.json', {**reference, 'use_thumbnail': use_thumbnail, 'use_hero': False})
+        result = {'project_id': pid, 'reference_id': reference['id'], 'title': title, 'thumbnail_status': 'starting'}
+        store.atomic_json(receipt, result)
+        try:
+            thumbnail_gen.start(pid, title, title, writer='claude_openrouter', use_hero=False)
+            result['thumbnail_status'] = 'running'
+        except Exception as error:
+            result.update(thumbnail_status='failed', thumbnail_error=str(error)[:300])
+        store.atomic_json(receipt, result)
+        return result
+
+
 def start_openings(cid, body, *, source=None, receipt_path=None):
     import episode_ideas as ideas
     use_hero=body.get('use_hero')

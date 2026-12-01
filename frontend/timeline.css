@@ -54,7 +54,6 @@
 .timeline-toolbar h2{font-size:11px;margin:0 4px 0 0;flex-basis:auto;white-space:nowrap;}
 .timeline-toolbar button{font-size:10px;padding:3px 6px;min-height:23px;}
 .timeline-toolbar .timeline-spacer{display:none;}
-.timeline-toolbar #zoom-value{min-width:42px;font-size:10px;text-align:center;}
 .timeline-toolbar #zoom-in,.timeline-toolbar #zoom-out{width:24px;}
 .timeline-group-controls{margin-left:0;gap:4px;}
 .timeline-mode{background:transparent;border-color:transparent!important;color:#aaa8ae!important;}
@@ -76,19 +75,20 @@
 .time-ruler-marks .ruler-tick.minute{width:1px;height:5px;background:#91969f;}
 .time-ruler-marks .ruler-tick.labelled{height:6px;background:#a7acb3;}
 .time-ruler>.track-label{position:sticky;left:0;z-index:45;height:29px;display:flex;align-items:center;padding:0 8px;background:#1b1b20;border-right:1px solid #55555b;}
-.track-row,.track-row.universal-row{margin:0;min-height:28px;align-items:stretch;border-bottom:1px solid #232328;}
+.track-row,.track-row.universal-row{margin:0;min-height:33px;align-items:stretch;border-bottom:.5px solid #232328;}
 .track-row>.layer-heading{position:sticky;left:0;z-index:20;height:100%;min-height:28px;align-self:stretch;display:flex;align-items:center;gap:4px;min-width:0;padding:2px 6px;background:#1e1e23;border:0;border-right:1px solid #55555b;border-radius:0;overflow:hidden;box-sizing:border-box;}
 /* every row the same colour, no table stripes (user, 26 November 2026: «лінії таймлайну… одного кольору… зараз… таблицею») */
 .layer-name{flex:1;min-width:0;font-size:10px;padding:0;line-height:18px;}
 .layer-controls{display:flex;flex:none;gap:0;}
 .layer-controls button{width:15px;height:18px;min-height:0;padding:0;border:0;background:transparent;border-radius:1.5px;font-size:10px;}
 .layer-controls button:hover{background:#46464d;}
-.universal-lane{min-height:28px;background:#232328;overflow:hidden;}
-.universal-clip{height:24px;top:2px;min-width:1px;border-radius:1.5px;font-size:10px;border-right:1px solid #151518;}
+.universal-lane{min-height:33px;background:#232328;overflow:hidden;}
+.universal-clip{height:33px;top:0;min-width:1px;border-radius:1.5px;font-size:10px;border-right:1px solid #151518;}
 .clip-title{padding:3px 5px;}
 .group-heading{padding:2px 8px;font-size:10px;}
-.frame-group-lane{min-height:30px;}
-.frame-group-clip{height:26px;min-width:1px;border-radius:1.5px;font-size:9px;line-height:22px;}
+.frame-group-lane{min-height:33px;}
+.frame-group-clip{height:33px;border-width:.5px;border-color:#17171899;min-width:1px;border-radius:1.5px;font-size:9px;line-height:22px;}
+.frame-group-clip.group-plate-strip{border-bottom:0;}
 .frame-group-clip.group-animation{background:#69513e;}
 .frame-group-clip.group-text{background:#514a36;}
 .frame-group-clip.group-animation,.frame-group-clip.group-text,.universal-clip.kind-animation,.universal-clip.kind-image,.universal-clip.kind-text{background:#4b4a53;}

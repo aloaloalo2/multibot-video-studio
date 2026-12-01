@@ -1,0 +1,68 @@
+--- panel.py
++++ panel.py
+@@ -151,10 +151,14 @@
+     return max([b-a for a, b in zip(stamps, stamps[1:])] + [float(data['format']['duration'])-stamps[-1]])
+ 
+ 
++MIN_STREAM_BITRATE = 23_500_000
++MAX_COMPATIBLE_BITRATE = 28_000_000
++
++
+ def compatible(meta, gap):
+     return (meta['video_codec'] == 'hevc' and meta['audio_codec'] == 'aac'
+             and meta['pix_fmt'] == 'yuv420p' and meta['audio_channels'] == 2
+-            and meta['bitrate'] <= 24_000_000 and gap <= 2.15)
++            and meta['bitrate'] <= MAX_COMPATIBLE_BITRATE and gap <= 2.15)
+ 
+ 
+ def validate_destination(server, key):
+@@ -587,6 +591,13 @@
+             raise Problem('Файл змінився. Потрібна повторна оптимізація.',409)
+         return row
+ 
++    def assert_stream_ready(self, id):
++        row = self.assert_ready(id)
++        bitrate = json.loads(row['optimized_meta']).get('bitrate', 0)
++        if bitrate < MIN_STREAM_BITRATE:
++            raise Problem(f'Бітрейт відео {bitrate / 1000:.0f} Кбіт/с. Для запуску потрібно щонайменше 23 500 Кбіт/с.', 409)
++        return row
++
+     def save_stream(self, body, id=None):
+         with self.lock:
+             previous = self.store.one('SELECT * FROM streams WHERE id=?',(id,)) if id else None
+@@ -594,7 +605,7 @@
+                 raise Problem('Трансляцію не знайдено.',404)
+             if previous and previous['desired']:
+                 media_id = body.get('media_id', '')
+-                self.assert_ready(media_id)
++                self.assert_stream_ready(media_id)
+                 if media_id == previous['media_id']:
+                     return {'id': id, 'switching': False}
+                 self.store.execute("UPDATE streams SET media_id=?,status='starting',error='',attempts=0,next_retry=0 WHERE id=?", (media_id, id))
+@@ -607,7 +618,7 @@
+                 return {'id': id, 'switching': True}
+             name = clean_name(body.get('name',''),100)
+             media_id = body.get('media_id','')
+-            self.assert_ready(media_id)
++            self.assert_stream_ready(media_id)
+             server = body.get('server','rtmps://a.rtmps.youtube.com/live2')
+             key = body.get('key','') or (previous['key'] if previous else '')
+             validate_destination(server,key)
+@@ -623,7 +634,7 @@
+                 raise Problem('Трансляцію не знайдено.',404)
+             if action == 'start':
+                 self.network_probe_cancel.set()
+-                self.assert_ready(row['media_id'])
++                self.assert_stream_ready(row['media_id'])
+                 validate_destination(row['server'],row['key'])
+                 duplicates = self.store.one('SELECT id FROM streams WHERE desired=1 AND key=? AND id!=?',(row['key'],id))
+                 if duplicates:
+@@ -689,7 +700,7 @@
+                 if row['next_retry'] > now:
+                     continue
+                 try:
+-                    self.assert_ready(row['media_id'])
++                    self.assert_stream_ready(row['media_id'])
+                     with (self.store.path / 'temporary' / (id+'.stream.err')).open('w') as error:
+                         process = subprocess.Popen(self.stream_command(row),stdout=subprocess.PIPE,stderr=error,text=True)
+                     self.processes[id] = process

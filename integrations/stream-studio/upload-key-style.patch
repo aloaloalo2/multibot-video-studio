@@ -1,0 +1,36 @@
+--- static/style.css
++++ static/style.css
+@@ -1422,3 +1422,22 @@
+ }
+ 
+ .stream-key-control{margin:16px 0 0}.stream-key-control label{margin:0}.stream-key-field{position:relative;display:flex;align-items:center;width:100%;margin-top:8px}.stream-key-field input{width:100%;margin-top:0;padding-right:48px}.stream-key-copy{position:absolute;right:6px;top:50%;transform:translateY(-50%)}.stream-key-copy:disabled{opacity:.4;cursor:default}
++
++#settings-dialog .stream-key-control { margin-top: 20px; }
++#settings-dialog .stream-key-field { margin-top: 8px; }
++#settings-dialog #upload-key-create {
++  display: block;
++  min-height: 28px;
++  margin: 8px 0 0 auto;
++  padding: 5px 8px;
++  border-radius: 7px;
++  background: transparent;
++  color: #a5acb7;
++  font-size: 11px;
++  font-weight: 500;
++}
++#settings-dialog #upload-key-create:hover {
++  background: #292c32;
++  color: #eceef2;
++}
++#settings-dialog #settings-form > .button.primary { margin-top: 18px; }
+--- static/index.html
++++ static/index.html
+@@ -10,7 +10,7 @@
+     <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=3" />
+     <link rel="icon" type="image/svg+xml" href="logo.svg?v=3" />
+     <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=3" />
+-    <link rel="stylesheet" href="style.css?v=key-copy-3" />
++    <link rel="stylesheet" href="style.css?v=key-settings-4" />
+     <script src="preview-audio.js" defer></script>
+     <script src="app.js?v=key-copy-1" defer></script>
+   </head>

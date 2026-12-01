@@ -1,0 +1,19 @@
+--- static/index.html
++++ static/index.html
+@@ -399,14 +399,8 @@
+             max="1000"
+             placeholder="Не встановлено"
+         /></label>
+-        <p class="muted small">
+-          Це власний орієнтир, а не дані білінгу InterServer. Автоматично
+-          трансляції не зупиняються. Порожнє поле вимикає орієнтир.
+-        </p>
+-        <p class="small muted">
+-          Облік RX + TX ведеться на зовнішньому інтерфейсі VPS і зберігається
+-          між перезапусками. Історія до встановлення кабінету невідома.
+-        </p>
++
++
+         <p id="settings-error" class="error" role="alert"></p>
+         <button type="submit" class="button primary wide">Зберегти</button>
+       </form>

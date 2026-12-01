@@ -24,7 +24,9 @@ class ChannelLanguageTest(unittest.TestCase):
         with patch.object(store, 'DATA_ROOT', root):
             self.assertIsNone(e.voice_language('c'))   # no voice saved: the voice lab's default says nothing
             (root / 'channels' / 'c' / 'voice-lab').mkdir(parents=True)
-            (root / 'channels' / 'c' / 'voice-lab' / 'settings.json').write_text(json.dumps({'language': 'pt'}))
+            (root / 'channels' / 'c' / 'voice-lab' / 'settings.json').write_text(json.dumps({'language': 'ru'}))
+            self.assertIsNone(e.voice_language('c'))
+            (root / 'channels' / 'c' / 'voice-lab' / 'settings.json').write_text(json.dumps({'language': 'pt', 'eleven_voice_id': 'chosen'}))
             self.assertEqual(e.voice_language('c'), 'pt')
 
     def test_titles_vote_one_by_one(self):

@@ -1,0 +1,47 @@
+--- static/index.html
++++ static/index.html
+@@ -399,14 +399,8 @@
+             max="1000"
+             placeholder="Не встановлено"
+         /></label>
+-        <p class="muted small">
+-          Це власний орієнтир, а не дані білінгу InterServer. Автоматично
+-          трансляції не зупиняються. Порожнє поле вимикає орієнтир.
+-        </p>
+-        <p class="small muted">
+-          Облік RX + TX ведеться на зовнішньому інтерфейсі VPS і зберігається
+-          між перезапусками. Історія до встановлення кабінету невідома.
+-        </p>
++        <button type="button" id="upload-key-create" class="button secondary">Створити API-ключ для відеотеки</button>
++        <label id="upload-key-result" hidden>API-ключ відеотеки<input id="upload-key-value" type="password" readonly autocomplete="off"></label>
+         <p id="settings-error" class="error" role="alert"></p>
+         <button type="submit" class="button primary wide">Зберегти</button>
+       </form>
+--- static/app.js
++++ static/app.js
+@@ -608,6 +608,25 @@
+   $("#settings-error").textContent = "";
+   $("#settings-dialog").showModal();
+ };
++$("#upload-key-create").addEventListener("click", async (event) => {
++  if (!confirm("Створити новий ключ? Попередній ключ відеотеки перестане працювати.")) return;
++  event.currentTarget.disabled = true;
++  try {
++    const result = await api("settings/upload-key", {method:"POST", body:{}});
++    $("#upload-key-value").value = result.key;
++    $("#upload-key-result").hidden = false;
++    $("#upload-key-value").type = "text";
++    $("#upload-key-value").select();
++  } catch (error) {
++    $("#settings-error").textContent = error.message;
++  } finally {
++    $("#upload-key-create").disabled = false;
++  }
++});
++$("#settings-dialog").addEventListener("close", () => {
++  $("#upload-key-value").value = "";
++  $("#upload-key-result").hidden = true;
++});
+ $("#settings-form").addEventListener("submit", async (e) => {
+   e.preventDefault();
+   try {

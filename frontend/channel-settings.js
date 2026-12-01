@@ -91,7 +91,7 @@ function organizeChannelSettings(channel){
   function select(key,focus=false){
     const sectionKey=['script','look','voice','thumbnails'].includes(key)?key:null;
     if(sectionKey)key=sectionKey==='voice'?'avatar':'projects';
-    if(!panels[key])key='projects';
+    if(!panels[key]||tabs[key].hidden)key=tabs.projects.hidden?'wishes':'projects';
     for(const [name,panel] of Object.entries(panels)){
       const active=name===key;panel.hidden=!active;tabs[name].setAttribute('aria-selected',String(active));tabs[name].tabIndex=active?0:-1;
       if(!active)panel.querySelectorAll('audio,video').forEach(media=>media.pause());
@@ -147,7 +147,7 @@ function organizeChannelSettings(channel){
   }
   refreshAvatar();
   nav.addEventListener('keydown',event=>{
-    const keys=definitions.map(item=>item[0]),index=keys.findIndex(key=>tabs[key]===event.target);
+    const keys=definitions.map(item=>item[0]).filter(key=>!tabs[key].hidden),index=keys.findIndex(key=>tabs[key]===event.target);
     if(index<0)return;
     const next=event.key==='Home'?0:event.key==='End'?keys.length-1:['ArrowDown','ArrowRight'].includes(event.key)?(index+1)%keys.length:['ArrowUp','ArrowLeft'].includes(event.key)?(index+keys.length-1)%keys.length:null;
     if(next!==null){event.preventDefault();select(keys[next],true);}
@@ -167,7 +167,7 @@ function organizeChannelSettings(channel){
   };
   // Keep common project and director choices visible on the main panel.
   const defaults=body.querySelector('.channel-project-defaults'),kind=defaults.querySelector('.channel-kind-section');
-  const kindSection=document.createElement('section');kindSection.className='settings-section settings-project-kind';kindSection.innerHTML='<h3>Тип роликів</h3>';kindSection.append(kind);kind.querySelector('h4').hidden=true;panels.projects.append(kindSection);
+  const kindSection=document.createElement('section');kindSection.className='settings-project-kind';kindSection.setAttribute('aria-label','Тип проєкту');kindSection.append(kind);kind.querySelector('h4').hidden=true;$('modal-title').after(kindSection);
   const directorGroup=move('.channel-project-defaults','projects',{fold:true,title:'Робота режисера',icon:'projects'});
   // the place «Робота режисера» moves to below; the former hidden «Озвучка»/«Оформлення» cards are gone (they showed
   // twice, user 15 November 2026, and were still repainted on every change)
@@ -358,7 +358,7 @@ function organizeChannelSettings(channel){
     const style=body.querySelector('.style-thumb[aria-checked=true] span')?.textContent;
     text('[data-main-summary=look]',style?`${style} · ${value('style-title-font')}`:'Оберіть стиль');
     // New async controls get their own baseline; unchanged loading is never an author edit.
-    for(const field of body.querySelectorAll(fields))if(!field.disabled&&channelSettingsEditable(field)&&!baseline.has(field))baseline.set(field,channelSettingsFieldValue(field));
+    for(const field of [...body.querySelectorAll(fields),...kindSection.querySelectorAll(fields)])if(!field.disabled&&channelSettingsEditable(field)&&!baseline.has(field))baseline.set(field,channelSettingsFieldValue(field));
     for(const field of baseline.keys())if(!field.isConnected){baseline.delete(field);resets.delete(field);}
     // no ↺ «Повернути збережене значення» beside the fields any more (user, 20 November 2026: «прибери взагалі, воно не
     // потрібно»): it appeared and vanished while a slider moved, and the row jumped
@@ -388,6 +388,7 @@ function organizeChannelSettings(channel){
   let refreshFrame;
   const schedule=()=>{if(!scheduled){scheduled=true;refreshFrame=requestAnimationFrame(()=>{scheduled=false;refresh();});}};
   body.addEventListener('input',unpause,true);body.addEventListener('change',unpause,true);body.addEventListener('click',unpause,true);body.addEventListener('input',schedule);body.addEventListener('change',schedule);body.addEventListener('click',schedule);
+  for(const event of ['input','change','click']){kindSection.addEventListener(event,unpause,true);kindSection.addEventListener(event,schedule);}
   heygenAvatars.addEventListener('heygen-avatar-preview',schedule);
   const observer=new MutationObserver(records=>{
     if(!workspace.isConnected){observer.disconnect();return;}
@@ -398,9 +399,9 @@ function organizeChannelSettings(channel){
     // a change still waiting is saved as the dialog closes: the settings are read before the dialog is replaced
     clearTimeout(timer);timer=null;if(autosave&&ready&&weightsValid&&channelSettingsDirty(baseline))autosave()?.catch?.(error=>status(error.message||'Не вдалося зберегти налаштування.',true));
     body.removeEventListener('input',unpause,true);body.removeEventListener('change',unpause,true);body.removeEventListener('click',unpause,true);
-    observer.disconnect();cancelAnimationFrame(refreshFrame);body.removeEventListener('input',schedule);body.removeEventListener('change',schedule);body.removeEventListener('click',schedule);body.channelSettingsCleanup=null;};
+    observer.disconnect();cancelAnimationFrame(refreshFrame);body.removeEventListener('input',schedule);body.removeEventListener('change',schedule);body.removeEventListener('click',schedule);kindSection.remove();body.channelSettingsCleanup=null;};
   let previous='avatar';try{previous=sessionStorage.getItem(preferenceKey)||previous;}catch{}select(previous);
-  return {select,heygenAvatar:heygenAvatars.avatarSelection,refresh:schedule,setValidity(value){weightsValid=value;schedule();},ready(save){autosave=save||null;baseline.clear();refresh();ready=true;refresh();},snapshot,saved(mark){for(const [field,value] of mark)if(baseline.has(field))baseline.set(field,value);schedule();},reveal(element){
+  return {select,setStreamMode(stream){tabs.avatar.hidden=stream;tabs.projects.hidden=stream;if(stream&&['avatar','projects'].some(key=>tabs[key].getAttribute('aria-selected')==='true'))select('wishes');},heygenAvatar:heygenAvatars.avatarSelection,refresh:schedule,setValidity(value){weightsValid=value;schedule();},ready(save){autosave=save||null;baseline.clear();refresh();ready=true;refresh();},snapshot,saved(mark){for(const [field,value] of mark)if(baseline.has(field))baseline.set(field,value);schedule();},reveal(element){
     const panel=element?.closest('.channel-settings-panel');if(!panel)return;
     select(panel.dataset.settingsPanel);
     for(let parent=element.parentElement;parent&&parent!==panel;parent=parent.parentElement)if(parent.tagName==='DETAILS')parent.open=true;

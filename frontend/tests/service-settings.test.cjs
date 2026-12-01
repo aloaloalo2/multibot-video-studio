@@ -16,3 +16,9 @@ test('retry after a partial failure only sends unsaved service keys',async()=>{
   await assert.rejects(c.saveTypedServiceKeys(),/offline/);assert.equal(rows[0].value,'••••••••••••••••');
   await c.saveTypedServiceKeys();assert.deepEqual(calls,['first','second','second']);
 });
+test('a partially displayed saved key is not saved as a replacement',async()=>{
+  const calls=[];const {c,rows}=fixture(async(_,__,body)=>calls.push(body));
+  rows[0].value='abcd••••••••wxyz';rows[0].dataset.savedMask=rows[0].value;
+  rows[1].value='';
+  await c.saveTypedServiceKeys();assert.equal(calls.length,0);
+});

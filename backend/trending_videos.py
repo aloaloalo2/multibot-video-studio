@@ -281,12 +281,13 @@ def use_idea(body):
     if not isinstance(identity, str) or not idea_reference.VIDEO_ID.fullmatch(identity):
         raise store.StudioError('Оберіть відео з добірки', 400)
     cid = body.get('channel_id')
-    store.get_channel_folder(cid)
+    channel = store.get_channel_folder(cid)
+    stream = (store.read_channel_settings(channel, {}) or {}).get('stream_24_7') is True
+    create = idea_reference.start_stream_thumbnail if stream else idea_reference.start_openings
     title = store.validated_name(body.get('title'))
     count, use_thumbnail, request_id = body.get('target_words'), body.get('use_thumbnail'), body.get('request_id')
-    if type(count) is not int or not 200 <= count <= 15000:
+    if not stream and (type(count) is not int or not 200 <= count <= 15000):
         raise store.StudioError('Вкажіть обсяг від 200 до 15 000 слів')
-    ideas.remember_words(cid, count)
     if type(use_thumbnail) is not bool:
         raise store.StudioError('Оберіть, чи використовувати прев’ю конкурента')
     if not isinstance(request_id, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,80}', request_id):
@@ -296,7 +297,7 @@ def use_idea(body):
                'use_channel_wishes': body.get('use_channel_wishes') is True and use_thumbnail}
     receipt = store.DATA_ROOT / 'trending-idea-requests' / (request_id+'.json')
     def replay():
-        return idea_reference.start_openings(cid, payload, source={'id': identity, 'title': title}, receipt_path=receipt)
+        return create(cid, payload, source={'id': identity, 'title': title}, receipt_path=receipt)
     with ideas.LOCK:
         if store.read_json(receipt, {}).get('project_id'):
             return replay()
@@ -316,4 +317,4 @@ def use_idea(body):
             return replay()
         if identity in used_video_ids():
             raise store.StudioError('Цю ідею вже використано для випуску. Оновіть добірку.', 409)
-        return idea_reference.start_openings(cid, payload, source=source, receipt_path=receipt)
+        return create(cid, payload, source=source, receipt_path=receipt)

@@ -118,10 +118,17 @@ def with_credits(description: str, credits: list[str]) -> str:
 
 def video(project: dict) -> Path:
     jobs = studio.call("GET", f"/api/projects/{project['id']}/exports").get("jobs") or []
+    channel_rows = studio.call("GET", "/api/channels").get("channels", [])
+    settings = next((row.get("settings") or {} for row in channel_rows if row.get("id") == project["channel_id"]), {})
+    stream_project = settings.get('stream_24_7') is True
     for job in jobs:
+        if stream_project and job.get('export_target') not in ('youtube', 'both'):
+            continue
         path = Path(job.get("output_path") or "")
         if job.get("status") == "complete" and path.is_file():
             return path
+    if stream_project:
+        raise studio.Failure("Спочатку експортуйте версію для YouTube.")
     found = sorted(Path(project["episode_path"]).glob("*.mp4"), key=lambda p: p.stat().st_mtime, reverse=True)
     if found:
         return found[0]

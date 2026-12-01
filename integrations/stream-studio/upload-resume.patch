@@ -1,0 +1,26 @@
+--- panel.py
++++ panel.py
+@@ -906,7 +906,8 @@
+             public = path in STATIC_TYPES or path=='login' or (path == '' and not session)
+             upload_route = ((path == 'api/uploads' and self.command == 'POST') or
+                             (self.command == 'PUT' and re.fullmatch(r'api/media/[a-f0-9]{32}/chunk', path)) or
+-                            (self.command == 'POST' and re.fullmatch(r'api/media/[a-f0-9]{32}/complete', path)))
++                            (self.command == 'POST' and re.fullmatch(r'api/media/[a-f0-9]{32}/complete', path)) or
++                            (self.command == 'GET' and re.fullmatch(r'api/media/[a-f0-9]{32}/upload', path)))
+             upload_token = panel.store.setting('upload_token_digest') if upload_route and self.headers.get('Authorization','').startswith('Bearer ') else None
+             api_upload = bool(upload_token and hmac.compare_digest(upload_token, hashlib.sha256(self.headers['Authorization'][7:].encode()).hexdigest()))
+             if self.command not in ('GET','HEAD') and not api_upload:
+@@ -919,8 +920,12 @@
+                     return self.reply(200,(ROOT/'static'/'index.html').read_bytes(),'text/html; charset=utf-8')
+                 if path in STATIC_TYPES:
+                     return self.reply(200,(ROOT/'static'/path).read_bytes(),STATIC_TYPES[path])
+-                if not session:
++                if not session and not api_upload:
+                     raise Problem('Потрібно увійти.',401)
++                upload_match = re.fullmatch(r'api/media/([a-f0-9]{32})/upload', path)
++                if upload_match:
++                    row = panel.store.media(upload_match[1])
++                    return self.reply(200, {'id': row['id'], 'status': row['status'], 'offset': row['received'], 'size': row['size']})
+                 if path == 'api/settings/upload-key':
+                     encrypted = panel.store.setting('upload_token_encrypted')
+                     if not encrypted:

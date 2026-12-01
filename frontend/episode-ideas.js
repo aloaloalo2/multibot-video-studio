@@ -42,19 +42,19 @@ async function openNewEpisodeWizard({projectId=null,draft=null}={}){
   $('episode-name-field')?.append(create);
   const channelEndpoint=`/api/channels/${cid}/episode-ideas`;
   const generation=state.modalGeneration,navigation=state.navigation;
-  let sending=false,translating=false,titleTranslator=null,lastData=null,timer=null,reference=null,referenceVersion=0,readVersion=0,entry='title',topicSelected=false,dailyRequested=false;
+  let sending=false,translating=false,titleTranslator=null,lastData=null,timer=null,referenceTimer=null,reference=null,referenceVersion=0,readVersion=0,entry='title',topicSelected=false,dailyRequested=false;
   const entryTitles={title:'',topics:'',reference:''};
   const entryChoices=$('episode-entry-options'),entryButtons=entryChoices?[...entryChoices.querySelectorAll('button')]:[];
   const entryTools=$('episode-entry-tools'),ideasRefresh=$('ideas-refresh');
   if(entryTools)$('modal-title').after(entryTools);
   if(ideasRefresh)ideasRefresh.onclick=()=>request({action:'ideas',refresh:true});
-  $('modal-body').channelSettingsCleanup=()=>{clearTimeout(timer);referenceVersion++;titleTranslator?.dispose();(entryTools||entryChoices)?.remove();$('modal-actions').hidden=false;};
+  $('modal-body').channelSettingsCleanup=()=>{clearTimeout(timer);clearTimeout(referenceTimer);referenceVersion++;titleTranslator?.dispose();(entryTools||entryChoices)?.remove();$('modal-actions').hidden=false;};
   const connected=()=>root.isConnected&&!$('modal-backdrop').hidden&&state.channel?.id===cid&&state.modalGeneration===generation&&state.navigation===navigation;
-  titleTranslator=bindTitleTranslation(input,{channelId:()=>cid,live:connected,available:()=>entry==='reference'&&!!reference,enabled:()=>!sending,context:()=>reference?.id||'',onBusy:value=>{translating=value;const start=root.querySelector('#reference-openings');if(start)start.disabled=value||sending;}});
+  titleTranslator=bindTitleTranslation(input,{channelId:()=>cid,live:connected,available:()=>entry==='reference'&&!!reference,enabled:()=>!sending,context:()=>reference?.id||'',onBusy:value=>{translating=value;const start=root.querySelector('#reference-openings')||root.querySelector('#stream-reference-thumbnail');if(start)start.disabled=value||sending;}});
   const errorBox=message=>`<p class="episode-error" role="alert">${esc(message)}</p>`;
   function showCreate(visible){create.hidden=!visible;create.disabled=visible&&!input.value.trim();$('modal-actions').hidden=true;}
   function selectEntry(value){
-    readVersion++;entryTitles[entry]=input.value;entry=value;input.value=entryTitles[entry]||'';clearTimeout(timer);
+    readVersion++;entryTitles[entry]=input.value;entry=value;input.value=entryTitles[entry]||'';clearTimeout(timer);clearTimeout(referenceTimer);
     topicSelected=false;
     entryButtons.forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.entry===entry)));
     $('episode-reference').hidden=entry!=='reference';
@@ -138,6 +138,7 @@ async function openNewEpisodeWizard({projectId=null,draft=null}={}){
   function chooseTopic(data,index){
     readVersion++;topicSelected=true;
     const topic=data.ideas[index];input.value=topic.title;input.readOnly=false;input.hidden=false;showCreate(false);
+    if(state.channel?.settings?.stream_24_7===true){root.innerHTML=`${topic.uk?`<p class="muted">${esc(topic.uk)}</p>`:''}<div class="episode-topic-actions"><button class="primary" id="stream-create-idea">Створити випуск</button></div>`;root.querySelector('#stream-create-idea').onclick=()=>{const title=input.value.trim();if(title)createEpisode(title);};return;}
     root.innerHTML=`${topic.uk?`<p class="muted">${esc(topic.uk)}</p>`:''}<label class="episode-word-count">${episodeIcon('count')}Обсяг сценарію <input id="idea-words" type="number" min="200" max="15000" step="1" value="${data.target_words}"> слів</label><div class="episode-topic-actions"><button class="primary glow-action thumb-writer-button" id="ideas-create-openings">${projectCostIcons.claude_code}<span>Створити зачини · Opus</span></button></div>`;
     root.querySelector('#ideas-create-openings').onclick=()=>{
       const title=input.value.trim();if(!title){status('Введіть назву випуску.',true);return;}
@@ -147,6 +148,12 @@ async function openNewEpisodeWizard({projectId=null,draft=null}={}){
   function drawReference(){
     if(!reference||!connected())return;
     showCreate(false);input.readOnly=false;input.hidden=false;
+    if(state.channel?.settings?.stream_24_7===true){
+      root.innerHTML=`<div class="episode-reference-card"><img src="${esc(reference.thumbnail_url)}" alt="Прев’ю референсу"><span>${esc(reference.author)}</span></div><div class="episode-topic-actions"><button class="primary glow-action" id="stream-reference-thumbnail">Створити прев’ю</button></div><p id="stream-reference-error" role="status"></p>`;
+      const button=root.querySelector('#stream-reference-thumbnail');button.disabled=sending||translating;
+      button.onclick=async()=>{if(sending||translating)return;const title=input.value.trim();if(!title){input.focus();return;}sending=true;button.disabled=true;const requestId=reference.requestId||(reference.requestId=crypto.randomUUID());try{const result=await api(`/api/channels/${encodeURIComponent(cid)}/idea-reference/stream-thumbnail`,'POST',{reference_id:reference.id,title,request_id:requestId});if(!connected())return;closeModal();showProjectList();if(result.thumbnail_status==='failed')status('Випуск створено. Не вдалося запустити прев’ю: '+result.thumbnail_error,true);}catch(error){if(connected()){root.querySelector('#stream-reference-error').textContent=error.message;button.disabled=false;}}finally{sending=false;}};
+      titleTranslator.refresh();return;
+    }
     root.innerHTML=`<div class="episode-reference-card"><img src="${esc(reference.thumbnail_url)}" alt="Прев’ю референсу"><span>${esc(reference.author)}</span></div><label class="trend-idea-check" ${state.channel?.hero_reference?'':'title="Додайте головного героя в налаштуваннях каналу, розділ «Основне»"'}><input id="reference-use-hero" type="checkbox" ${state.channel?.hero_reference?'checked':'disabled'}><span>Використати ведучого каналу на прев’ю${state.channel?.hero_reference?'':' (додайте його в налаштуваннях каналу)'}</span></label><label class="episode-word-count">${episodeIcon('count')}Обсяг сценарію <input id="idea-words" type="number" min="200" max="15000" step="1" value="${lastData?.target_words||2000}"> слів</label><div class="episode-topic-actions"><button class="primary glow-action thumb-writer-button" id="reference-openings">${projectCostIcons.claude_code}<span>Створити зачини · Opus</span></button></div>`;
     root.querySelector('#reference-openings').onclick=()=>request({action:'clone_openings',reference_id:reference.id,use_hero:root.querySelector('#reference-use-hero').checked,use_channel_wishes:!!root.querySelector('#reference-use-wishes')?.checked,title:input.value.trim(),target_words:Number(root.querySelector('#idea-words').value)});
     root.querySelector('#reference-openings').disabled=sending||translating;titleTranslator.refresh();
@@ -167,7 +174,10 @@ async function openNewEpisodeWizard({projectId=null,draft=null}={}){
   }
   const referenceInput=$('episode-reference-url');
   if(referenceInput){
-    referenceInput.oninput=()=>{referenceVersion++;reference=null;root.hidden=true;input.hidden=true;$('episode-reference-status').textContent='';$('episode-reference-copy').disabled=!referenceInput.value.trim();};
+    referenceInput.oninput=()=>{clearTimeout(referenceTimer);referenceVersion++;reference=null;root.hidden=true;input.hidden=true;$('episode-reference-status').textContent='';$('episode-reference-copy').disabled=!referenceInput.value.trim();
+      if(state.channel?.settings?.stream_24_7!==true)return;
+      try{const url=new URL(referenceInput.value.trim()),host=url.hostname.toLowerCase();const id=host==='youtu.be'?url.pathname.match(/^\/([^/]+)\/?$/)?.[1]:['youtube.com','www.youtube.com','m.youtube.com','music.youtube.com'].includes(host)?url.pathname==='/watch'?url.searchParams.get('v'):url.pathname.match(/^\/(?:shorts|live|embed)\/([^/]+)\/?$/)?.[1]:null;if(['http:','https:'].includes(url.protocol)&&!url.username&&!url.password&&(!url.port||['80','443'].includes(url.port))&&/^[A-Za-z0-9_-]{11}$/.test(id||''))referenceTimer=setTimeout(importReference,500);}catch{}
+    };
     $('episode-reference-copy').onclick=importReference;
     referenceInput.onkeydown=event=>{if(event.key==='Enter'){event.preventDefault();importReference();}};
   }
@@ -192,6 +202,7 @@ async function openNewEpisodeWizard({projectId=null,draft=null}={}){
     if(ideasRefresh){ideasRefresh.hidden=entry!=='topics';ideasRefresh.disabled=sending||data.status==='running';}
     topicSelected=false;
     input.value=data.selected?.title||'';input.readOnly=false;input.hidden=true;showCreate(false);
+    if(data.stream_needs_refresh&&data.status!=='running'){root.innerHTML='<p class="muted">Ці ідеї створено для попереднього формату. Оновіть їх для трансляцій.</p><button class="secondary episode-action" id="stream-refresh-ideas">Оновити ідеї</button>';root.querySelector('#stream-refresh-ideas').onclick=()=>request({action:'ideas',refresh:true});return;}
     if(data.stale&&!passive){prepareIdeas();return;}
     if(data.status==='running'){
       const label={ideas:'GPT-6 Luna і Claude Haiku пропонують нові теми',openings:'Opus готує зачини',script:'Opus пише сценарій',metadata:'Opus готує метадані'}[data.stage];

@@ -28,6 +28,11 @@ import joins
 import store
 import job_timing
 import script_drafts
+import stream_workspace
+import stream_claude
+import stream_media
+import stream_export
+import stream_publish
 import status_views
 import thumbnail_compare
 import script_editing
@@ -704,6 +709,22 @@ def _render_worker(job: dict, render_manifest: Path, staging: Path, destination:
                     verification_progress = max(0.0,min(1.0,float(event.get('progress',0))))
                     progress = min(99,98+int(verification_progress*2))
                     stage = 'verifying'
+                elif event.get('stage') == 'stream_copy_ready' and job.get('export_target') == 'both':
+                    short = staging.with_name(staging.stem + '-short.mp4')
+                    short_destination = destination.with_name(destination.stem + ' (Stream Studio).mp4')
+                    _check_render(short)
+                    stream_media.validate_optimized(short)
+                    short_destination.parent.mkdir(parents=True, exist_ok=True)
+                    with export_delivery.prepared(short, short_destination, lambda: entry['cancel'], preserve_source=True) as ready:
+                        with JOBS_LOCK:
+                            if not entry['cancel']:
+                                export_delivery.publish(ready, short_destination)
+                                job['stream_output_path'] = str(short_destination)
+                                save_job(job)
+                    continue
+                elif event.get('stage') == 'stream_fast' and job.get('stream_fast'):
+                    progress = max(0, min(98, int(event.get('progress', 0))))
+                    stage = 'rendering'
                 else:
                     continue
                 if prep is not None and not mixed and not own_command:
@@ -721,7 +742,8 @@ def _render_worker(job: dict, render_manifest: Path, staging: Path, destination:
                             job['remaining_seconds']=round(verify_elapsed*(1-verification_progress)/verification_progress) if verification_progress>=.02 else None
                         else:
                             made=job['progress']-(progress_from or 0)
-                            job['remaining_seconds']=round(elapsed*(100-job['progress'])/made) if made>=1 else None
+                            minimum_progress = 5 if job.get('stream_fast') else 1
+                            job['remaining_seconds']=round(elapsed*(100-job['progress'])/made) if made>=minimum_progress else None
                         save_job(job)
             returncode = process.wait()
         finally:
@@ -736,6 +758,21 @@ def _render_worker(job: dict, render_manifest: Path, staging: Path, destination:
             fallback = (f'процес зупинено сигналом {-returncode}' if returncode < 0 else f'код {returncode}') + (f': {cause}' if cause else '')
             raise RuntimeError(prefix + (render_error or fallback))
         _check_render(staging)
+        if job.get('stream_optimized') and not job.get('stream_fast'):
+            optimized = staging.with_name(staging.stem + '-stream.mp4')
+            with JOBS_LOCK:
+                job.update(stage='optimizing', progress=90, remaining_seconds=None)
+                save_job(job)
+                process = subprocess.Popen(stream_media.optimized_command(staging, optimized, job.get('fps') or 25), stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, start_new_session=True)
+                entry['process'] = process
+            try:
+                _, error = process.communicate()
+                if entry['cancel']: return
+                if process.returncode: raise RuntimeError('Не вдалося підготувати відео для Stream Studio: ' + error[-1200:])
+                stream_media.validate_optimized(optimized)
+                os.replace(optimized, staging)
+            finally:
+                optimized.unlink(missing_ok=True)
         destination.parent.mkdir(parents=True, exist_ok=True)
         with JOBS_LOCK:
             job.update(stage='saving', remaining_seconds=None)
@@ -762,6 +799,7 @@ def _render_worker(job: dict, render_manifest: Path, staging: Path, destination:
         process_cleanup.stop_group(entry.get('process'))
         if staging.exists():
             staging.unlink()
+        staging.with_name(staging.stem + '-short.mp4').unlink(missing_ok=True)
         render_manifest.unlink(missing_ok=True)   # the job file keeps what was exported; the manifest was only its input
         with JOBS_LOCK:
             if entry['cancel']:
@@ -775,7 +813,7 @@ def _render_worker(job: dict, render_manifest: Path, staging: Path, destination:
                     guard.close()
 
 
-def start_export(project: dict, confirmation: bool, bitrate=None, prepared: str | None = None) -> dict:
+def start_export(project: dict, confirmation: bool, bitrate=None, prepared: str | None = None, stream_optimized=False, youtube_long=False) -> dict:
     """`prepared` is the id of the job _prepare_then_export showed while it rendered the motion code: the export keeps it,
     so the card, the channel's check and the export list follow one job."""
     if confirmation is not True:
@@ -798,8 +836,8 @@ def start_export(project: dict, confirmation: bool, bitrate=None, prepared: str 
         # the export locks the project: the agent's next frame would fail and the film would miss what it is making
         raise store.StudioError("Над випуском зараз працює режисер або агент кадрів. Експортуйте, коли він закінчить", 409)
     import motion_code
-    if not prepared and motion_code.pending(project):
-        return _prepare_then_export(project, bitrate)
+    if not youtube_long and not prepared and motion_code.pending(project):
+        return _prepare_then_export(project, bitrate, stream_optimized)
     razgon = razgon_export.export_job(project)
     # a mixed episode: the bridge renders its Razgon code blocks first, then the engine exports the timeline
     mixed = razgon if razgon and razgon.get("mixed") else None
@@ -808,6 +846,11 @@ def start_export(project: dict, confirmation: bool, bitrate=None, prepared: str 
     if not razgon:
         # the quality picked in the export window; an all-Razgon film keeps the bridge's own encoding
         manifest["video_bitrate"] = bitrate or choices[0]
+    if youtube_long:
+        if razgon or mixed or not stream_export.plan(manifest):
+            raise store.StudioError('Для довгого експорту потрібна доріжка з однаковими повторами відео.', 409)
+        manifest['youtube_seconds'] = 42610
+        manifest['keep_stream_copy'] = stream_optimized
     jid = prepared or uuid.uuid4().hex[:24]
     output_folder = Path(project["episode_path"])
     channel = store.get_channel_folder(project["channel_id"], include_disabled=True)
@@ -835,7 +878,7 @@ def start_export(project: dict, confirmation: bool, bitrate=None, prepared: str 
     manifest_path = render_dir / (jid + ".json")
     staging = render_dir / (jid + ".mp4")
     store.atomic_json(manifest_path, manifest)
-    job = {"id": jid, "project_id": project["id"], "status": "queued", "progress": 0, "stage": "preparing", "remaining_seconds": None, "output_path": None, "error": None}
+    job = {"id": jid, "project_id": project["id"], "status": "queued", "progress": 0, "stage": "preparing", "remaining_seconds": None, "output_path": None, "error": None, 'stream_optimized': stream_optimized is True, 'fps': int(project.get('fps') or 25)}
     if razgon:
         # every frame of the film; the ones the timeline already holds rendered are done (the bridge adds its cached ones)
         job.update(razgon_completed=len(razgon["clips"]) - razgon["render"], razgon_total=len(razgon["clips"]))
@@ -867,6 +910,11 @@ def start_export(project: dict, confirmation: bool, bitrate=None, prepared: str 
                                    'destination': str(destination)}
             _export_queue_positions()
             command = razgon_export.command(manifest_path, staging) if razgon else None
+            if (stream_optimized or youtube_long) and not razgon and not mixed and stream_export.plan(manifest):
+                job['stream_fast'] = True
+                job['export_target'] = 'both' if youtube_long and stream_optimized else 'youtube' if youtube_long else 'stream'
+                save_job(job)
+                command = [sys.executable, stream_export.__file__, str(manifest_path), str(staging)]
             threading.Thread(target=_queued_render_worker, args=(job, manifest_path, staging, destination, command, mixed), daemon=True).start()
         except Exception:
             ACTIVE_EXPORTS.pop(jid, None)
@@ -887,7 +935,7 @@ EXPORT_PREP_MOTION = 20
 EXPORT_RAZGON_END = 70
 
 
-def _prepare_then_export(project: dict, bitrate=None) -> dict:
+def _prepare_then_export(project: dict, bitrate=None, stream_optimized=False) -> dict:
     """The motion-code clips the film still needs are rendered before the export is queued, in the background: rendered
     inside the request they held «Експортувати» for minutes with nothing on the card, and every press started the same
     renders again (user, 28 November 2026: «експорт кнопка не ворк»). The card shows the export at once («Готуємо
@@ -920,7 +968,7 @@ def _prepare_then_export(project: dict, bitrate=None) -> dict:
             cancelled = entry['cancel']
         if not cancelled:
             try:
-                start_export(store.load_project(pid), True, bitrate, prepared=job["id"])
+                start_export(store.load_project(pid), True, bitrate, prepared=job["id"], stream_optimized=stream_optimized)
                 return
             except Exception as failure:   # noqa: BLE001 - the card shows why
                 error = str(failure)
@@ -941,7 +989,7 @@ def busy_candidates() -> set[str]:
     """Projects whose work runs in this server now: only these can be busy, the rest need not be read."""
     # .copy() is one step under the interpreter lock: a set changing while it is iterated would throw
     return (project_narration.ACTIVE.copy() | director.ACTIVE.copy() | director.RETIMING.copy() | production.ACTIVE.copy() | razgon_sound.ACTIVE.copy() | event_sounds_running() | thumbnail_gen.ACTIVE.copy() | languages.active_projects() | set(agent_runtime.JOBS.copy())
-            | set(analysis_jobs.ACTIVE_PROJECTS.copy().values()))
+            | set(analysis_jobs.ACTIVE_PROJECTS.copy().values()) | stream_claude.ACTIVE.copy() | stream_media.ACTIVE.copy())
 
 
 def cleanup_blocked(pid):
@@ -990,7 +1038,9 @@ def project_jobs(pid: str) -> dict:
             "прев'ю": status(lambda: thumbnail_gen.state(pid)),
             "мови": 'running' if languages.busy(pid) else status(lambda: next((job for job in (languages.load_state(pid).get("jobs") or {}).values() if job.get("status") == "running"),
                                         languages.load_state(pid).get("job"))),
-            "агент студії": status(lambda: agent_runtime.snapshot(pid))}
+            "агент студії": status(lambda: agent_runtime.snapshot(pid)),
+            "Claude таймлайна": status(lambda: stream_claude.state(pid)),
+            "обробка відео": status(lambda: stream_media.state(pid))}
     # A worker owns its slot until cleanup and the next-stage registration finish,
     # even if its terminal receipt was already written.
     # the move of a direction onto the real voice is the director's work too: the card and the channel spin, and a
@@ -1080,6 +1130,8 @@ def paused_view(pid):
 
 def studio_work_status(exports):
     result = agent_view.studio_status(exports, project_jobs, busy_candidates())
+    for pid in stream_publish.running():
+        result['busy'].append('завантаження у Stream Studio: ' + pid)
     # an episode on the author's pause shows «на паузі» at once while the phrase being made still finishes: its channel
     # does not spin for that tail (user, 17 November 2026: «тут спінер крутить, а на проектах нічого нема»). The busy list
     # keeps it, so a restart still waits for it.
@@ -1219,8 +1271,11 @@ def stopped_exports() -> dict:
     return found
 
 
-def recent_exports(pid: str, limit: int = 5) -> list[dict]:
+def recent_exports(pid: str, limit: int = 5, episode_path=None) -> list[dict]:
     """The project's latest export jobs, newest first (running, finished, failed or cancelled)."""
+    if episode_path is None:
+        episode_path = store.load_project(pid).get('episode_path')
+    episode = Path(episode_path) if episode_path else None
     found = []
     for path in sorted(JOBS_ROOT.glob("*.json"), key=lambda item: item.stat().st_mtime, reverse=True)[:400]:
         try:
@@ -1231,7 +1286,20 @@ def recent_exports(pid: str, limit: int = 5) -> list[dict]:
             continue
         if isinstance(job, dict) and job.get("project_id") == pid and "output_path" in job:
             found.append({key: job.get(key) for key in ("id", "status", "progress", "stage", "remaining_seconds", "output_path", "error",
-                                                         "razgon_completed", "razgon_total", "render_mode")})
+                                                         "razgon_completed", "razgon_total", "render_mode", "export_target", "stream_output_path", "stream_optimized")})
+            if episode:
+                for key in ('output_path', 'stream_output_path'):
+                    recorded = job.get(key)
+                    if not recorded or Path(recorded).is_file():
+                        continue
+                    old = Path(recorded)
+                    for parent in old.parents:
+                        if parent.parent != episode.parent:
+                            continue
+                        moved = episode / old.relative_to(parent)
+                        if moved.is_file() and store.under(moved, episode):
+                            found[-1][key] = str(moved)
+                        break
             found[-1]["updated_at"] = round(path.stat().st_mtime)
             if len(found) >= limit:
                 break
@@ -1737,6 +1805,7 @@ class Handler(BaseHTTPRequestHandler):
             project["production"], project["audio_gain"], project["voice_files"] = derived_state(project, tokens=True)
             project["plan_mode"] = project["production"].get("plan_mode", store.project_plan_mode(project))
             project["plan_mode_editable"] = True
+            project["stream_live_bitrate"] = stream_media.LIVE_BITRATE
             project["video_bitrates"] = store.video_bitrates(int(project.get("width") or 1920), int(project.get("height") or 1080),
                                                              int(project.get("fps") or 25))
             value = {**value, "project": project}
@@ -2045,6 +2114,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.json_response(claude_login.view())
         if path == "/api/settings":
             return self.json_response({"settings": store.global_settings()})
+        if path == "/api/video-origins":
+            return self.json_response(store.read_json(store.DATA_ROOT / 'video-origins.json', {}) or {})
         if path == "/api/service-keys":
             return self.json_response({"providers": credentials.providers()})
         if path == '/api/elevenlabs/balance':
@@ -2070,6 +2141,11 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     if item.get('channel_id') not in auto_settings:
                         auto_settings[item.get('channel_id')] = store.read_channel_settings(store.get_channel_folder(item['channel_id']), {}) or {}
+                    if auto_settings[item.get('channel_id')].get('stream_24_7'):
+                        item['stream_project'] = True
+                        export_outputs = stream_publish.outputs(recent_exports(item['id'], 400, item.get('episode_path')))
+                        item['publication_targets'] = list(export_outputs)
+                        item['stream_upload'] = stream_publish.status(item['id'], export_outputs.get('stream'))
                     item['auto_due'] = auto_pipeline.listed(item, project, auto_settings[item.get('channel_id')])
                 except (store.StudioError, OSError, KeyError, ValueError):
                     item['auto_due'] = None
@@ -2169,6 +2245,12 @@ class Handler(BaseHTTPRequestHandler):
             project_id = match.group(1)
             conversation = agent_storage.get_conversation(project_id)
             return self.json_response({"messages": conversation["messages"], "costs": agent_storage.cost_summary(conversation["costs"]), "job": agent_runtime.snapshot(project_id), "settings": agent_storage.get_settings(project_id)})
+        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/stream-claude", path)
+        if match:
+            return self.json_response({'job': stream_claude.state(match.group(1))})
+        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/stream-media", path)
+        if match:
+            return self.json_response({'job': stream_media.status(match.group(1)), 'operations': ['loop', 'audio_loop', 'fill_loop', 'upscale'], 'controls': ['pause', 'resume']})
         if path == "/api/pixabay/search":
             q = (query.get("q") or [""])[0].strip()
             kind = (query.get("kind") or ["video"])[0]
@@ -2187,6 +2269,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json_response({"plan": None, "source": store.load_project_narration(pid), "settings_match": None})
             plan = store.load_project_plan(pid)
             return self.json_response({"plan": plan, "source": None, "settings_match": store.plan_settings_match(pid, plan)})
+        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/stream-workspace", path)
+        if match:
+            return self.json_response(stream_workspace.read(match.group(1)))
         match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/assets", path)
         if match:
             project = store.load_project(match.group(1))
@@ -2379,6 +2464,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.json_response(trending_videos.dismiss(body))
         if path == "/api/trending-videos/refresh" and method == "POST":
             return self.json_response(trending_videos.refresh())
+        stream = re.fullmatch(r"/api/projects/([0-9a-f]{24})/stream-workspace", path)
+        if stream and method == "PATCH":
+            return self.json_response(stream_workspace.save(stream.group(1), body))
         draft = re.fullmatch(r'/api/projects/([0-9a-f]{24})/script-draft(/restore)?', path)
         if draft and method == ('POST' if draft.group(2) else 'PATCH'):
             return self.json_response(script_drafts.restore(draft.group(1), body) if draft.group(2) else script_drafts.save(draft.group(1), body))
@@ -2520,6 +2608,15 @@ class Handler(BaseHTTPRequestHandler):
         if match and method == "POST":
             callbacks = {"search": search_pixabay, "import": from_pixabay, "export_active": active_export}
             return self.json_response({"job": agent_runtime.start(match.group(1), body.get("message"), callbacks, body.get("allow_images") is True)}, 202)
+        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/stream-claude", path)
+        if match and method == "POST":
+            return self.json_response({'job': stream_claude.start(match.group(1), body.get('notes'), active_export)}, 202)
+        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/stream-media", path)
+        if match and method == "POST":
+            return self.json_response({'job': stream_media.start(match.group(1), body.get('operation'), body.get('asset_id'), body.get('overlap'), active_export, timeline_clip_id=body.get('timeline_clip_id'), layer_id=body.get('layer_id'))}, 202)
+        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/stream-media-control", path)
+        if match and method == "POST":
+            return self.json_response({'job': stream_media.control(match.group(1), body.get('action'))})
         match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/agent/cancel", path)
         if match and method == "POST":
             return self.json_response({"job": agent_runtime.cancel(match.group(1))}, 202)
@@ -2591,6 +2688,16 @@ class Handler(BaseHTTPRequestHandler):
             import production_edits
             return self.json_response(production_edits.cancel(match.group(1),match.group(2)) if match.group(2) else
                 production_edits.enqueue(match.group(1),body.get('notes'),body.get('frame_numbers'),body.get('client_id')),202)
+        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/stream-publish(?:/(pause))?", path)
+        if match and method == "POST":
+            pid = match.group(1)
+            if match.group(2) == 'pause':
+                return self.json_response(stream_publish.pause(pid))
+            project = store.load_project(pid)
+            source = stream_publish.outputs(recent_exports(pid, 400, project.get('episode_path'))).get('stream')
+            if not source:
+                raise store.StudioError('Спочатку експортуй коротке відео для Stream Studio.', 409)
+            return self.json_response(stream_publish.start(project, source), 202)
         match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/youtube-publish", path)
         if match and method == "POST":
             return self.json_response(published.enqueue(match.group(1)))
@@ -2805,7 +2912,9 @@ class Handler(BaseHTTPRequestHandler):
                 bitrate = store.video_bitrates(int(project.get("width") or 1920), int(project.get("height") or 1080),
                                                int(project.get("fps") or 25))[store.VIDEO_QUALITIES.index(quality)]
             return self.json_response({"job": start_export(project, body.get("confirm_export") is True,
-                                                           int(bitrate) if isinstance(bitrate, (int, float)) else None)}, 202)
+                                                           int(bitrate) if isinstance(bitrate, (int, float)) else None,
+                                                           stream_optimized=body.get('stream_optimized') is True,
+                                                           youtube_long=body.get('youtube_long') is True)}, 202)
         match = re.fullmatch(r"/api/jobs/([0-9a-f]{24})/cancel", path)
         if match and method == 'POST':
             return self.json_response({'job': cancel_export(match.group(1))}, 202)

@@ -110,9 +110,8 @@ class ThumbnailTest(unittest.TestCase):
         self.made_frames(2)
         with patch.object(thumbnail_gen, "CODEX", Path(sys.executable)), patch.object(thumbnail_gen.threading, "Thread") as thread:
             job = thumbnail_gen.start(self.project["id"], "T", "S", writer="trending")
-        # since 18 November 2026 every thumbnail goes one way: Claude writes the prompt, OpenRouter draws
-        self.assertEqual((job["writer"], job["drawer"], job["stage"]), ("claude", "codex", "prompt"))
-        self.assertEqual(thread.call_args.kwargs["args"][4], "claude")
+        self.assertEqual((job["writer"], job["drawer"], job["stage"]), ("trending", "codex", "drawing"))
+        self.assertEqual(thread.call_args.kwargs["args"][4], "trending")
 
     def test_host_reference_and_opt_out_reach_each_thumbnail_writer_and_codex(self):
         import channel_hero
@@ -318,7 +317,7 @@ class ThumbnailTest(unittest.TestCase):
         self.assertIn(b'caBX', original)
         self.assertEqual((work/'Превью.png').read_bytes(), original)
         self.assertNotIn(b'caBX', (self.episode/'Превью.png').read_bytes())
-        self.assertNotIn(b'caBX', (self.episode/'Превью'/'Превью v1.png').read_bytes())
+        self.assertFalse((self.episode/'Превью').exists())
         thumbnail_gen.choose(self.project['id'], 'Превью v1.png')
         thumbnail_gen.preview(self.project)
         self.assertEqual((work/'Превью.png').read_bytes(), original)
@@ -363,13 +362,17 @@ class ThumbnailTest(unittest.TestCase):
         self.assertFalse((self.episode / "Превью.png").exists())
         self.assertFalse((self.studio / "preview" / "Превью.png").exists())
 
-    def test_the_claude_limit_stops_the_run_before_codex(self):
+    def test_the_claude_limit_switches_prompt_and_drawing_to_codex(self):
         thumbnail_gen.ACTIVE.add(self.project["id"])
         limit = {"is_error": True, "api_error": "usage_limit_reached", "result": "You've hit your session limit · resets 3pm"}
         with self.tools(answer=limit):
             thumbnail_gen.run(self.project["id"], "T", "S", "")
-        self.assertEqual(len(self.calls), 1)
-        self.assertIn("оновиться о 15:00", thumbnail_gen.state(self.project["id"])["error"])
+        self.assertEqual(len(self.calls), 3)
+        self.assertIn('--output-last-message', self.calls[1][0])
+        self.assertIn('Превью v1.png', self.calls[2][1]['input'])
+        result = thumbnail_gen.state(self.project["id"])
+        self.assertEqual(result['status'], 'done')
+        self.assertIn("оновиться о 15:00", result["fallback_reason"])
 
     def made_frames(self, count):
         media = Path(self.tmp.name) / "media"
@@ -498,7 +501,7 @@ class ThumbnailTest(unittest.TestCase):
                     patch.object(thumbnail_gen.threading, 'Thread') as thread:
                 job = thumbnail_gen.start(self.project['id'], 'Our title', 'Full script.', 'Our wishes', writer=writer)
                 self.assertEqual(job['status'], 'running')
-                self.assertEqual(thread.call_args.kwargs['args'][1:5], ('Our title', 'Full script.', 'Our wishes', 'claude'))   # Claude + OpenRouter
+                self.assertEqual(thread.call_args.kwargs['args'][1:5], ('Our title', 'Full script.', 'Our wishes', 'claude' if writer == 'claude_openrouter' else writer))
         thumbnail_gen.ACTIVE.clear()
         with self.assertRaisesRegex(store.StudioError, 'заголовок'):
             thumbnail_gen.start(self.project['id'], ' ', 'Full script.')

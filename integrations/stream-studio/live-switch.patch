@@ -1,0 +1,89 @@
+--- panel.py
++++ panel.py
+@@ -591,7 +591,18 @@
+             if id and not previous:
+                 raise Problem('Трансляцію не знайдено.',404)
+             if previous and previous['desired']:
+-                raise Problem('Спочатку зупини трансляцію.',409)
++                media_id = body.get('media_id', '')
++                self.assert_ready(media_id)
++                if media_id == previous['media_id']:
++                    return {'id': id, 'switching': False}
++                self.store.execute("UPDATE streams SET media_id=?,status='starting',error='',attempts=0,next_retry=0 WHERE id=?", (media_id, id))
++                process = self.processes.pop(id, None)
++                if process:
++                    self.terminate(process)
++                self.runtime.pop(id, None)
++                self.store.event(f'Заміна відео трансляції: {previous["name"]}')
++                self.reconcile_streams()
++                return {'id': id, 'switching': True}
+             name = clean_name(body.get('name',''),100)
+             media_id = body.get('media_id','')
+             self.assert_ready(media_id)
+--- static/app.js
++++ static/app.js
+@@ -388,7 +388,7 @@
+   const [label, c] = states[s.status] || [s.status, "neutral"];
+   const actionIcon = s.desired ? '<span class="stream-spinner" aria-hidden="true"></span>' : icon("play");
+   const preview = v?.meta?.duration ? `<button type="button" class="stream-preview" data-action="preview" data-id="${v.id}" aria-label="Переглянути відео ${esc(v.name)}">${v.meta.thumbnail !== false ? `<img src="media/${v.id}/thumb" alt="" loading="lazy">` : icon("film")}<span>${icon("play")}</span><small>${time(v.meta.duration)}</small></button>` : `<div class="stream-preview unavailable" aria-label="Відео недоступне">${icon("film")}</div>`;
+-  return `<article class="stream-card">${preview}<div class="stream-info"><div class="stream-title"><h3>${esc(s.name)}</h3><span class="pill ${c}">${esc(label)}</span></div><p class="stream-meta">${esc(v?.name || "Відео недоступне")}</p><p class="stream-meta">YouTube · ${s.desired ? "Працює " + age(now - s.started) : "Ключ збережено"}${s.seconds ? " · Передано " + age(s.seconds) : ""}</p></div><div class="stream-actions"><button class="button ${s.desired ? "danger" : "start"}" data-action="${s.desired ? "stop" : "start"}" data-id="${s.id}">${actionIcon}${s.desired ? "Зупинити" : "Запустити"}</button><button class="icon-button" data-action="edit-stream" data-id="${s.id}" aria-label="Редагувати трансляцію" ${s.desired ? "disabled" : ""}>${icon("edit")}</button><button class="icon-button" data-action="delete-stream" data-id="${s.id}" aria-label="Видалити трансляцію" ${s.desired ? "disabled" : ""}>${icon("trash")}</button></div>${s.error ? `<p class="stream-error">${esc(s.error)}${s.desired ? "\nАвтоматичне перепідключення ввімкнено." : ""}</p>` : ""}</article>`;
++  return `<article class="stream-card">${preview}<div class="stream-info"><div class="stream-title"><h3>${esc(s.name)}</h3><span class="pill ${c}">${esc(label)}</span></div><p class="stream-meta">${esc(v?.name || "Відео недоступне")}</p><p class="stream-meta">YouTube · ${s.desired ? "Працює " + age(now - s.started) : "Ключ збережено"}${s.seconds ? " · Передано " + age(s.seconds) : ""}</p></div><div class="stream-actions"><button class="button ${s.desired ? "danger" : "start"}" data-action="${s.desired ? "stop" : "start"}" data-id="${s.id}">${actionIcon}${s.desired ? "Зупинити" : "Запустити"}</button><button class="icon-button" data-action="edit-stream" data-id="${s.id}" aria-label="Редагувати трансляцію" >${icon("edit")}</button><button class="icon-button" data-action="delete-stream" data-id="${s.id}" aria-label="Видалити трансляцію" ${s.desired ? "disabled" : ""}>${icon("trash")}</button></div>${s.error ? `<p class="stream-error">${esc(s.error)}${s.desired ? "\nАвтоматичне перепідключення ввімкнено." : ""}</p>` : ""}</article>`;
+ }
+ function renderCollections() {
+   const focus = document.activeElement,
+@@ -434,6 +434,9 @@
+   const s = data.streams.find((s) => s.id === id),
+     f = $("#stream-form");
+   f.reset();
++  f.elements.name.disabled = !!s?.desired;
++  f.elements.server.disabled = !!s?.desired;
++  $("#stream-switch-note").hidden = !s?.desired;
+   f.elements.id.value = id;
+   f.elements.media_id.innerHTML = ready
+     .map((v) => `<option value="${v.id}">${esc(v.name)}</option>`)
+@@ -445,7 +448,7 @@
+   } else if (mediaId) f.elements.media_id.value = mediaId;
+   f.elements.key.required = !s;
+   $("#stream-dialog-title").textContent = s
+-    ? "Налаштування трансляції"
++    ? (s.desired ? "Змінити відео трансляції" : "Налаштування трансляції")
+     : "Нова трансляція";
+   const copy = $("#stream-key-copy"), input = f.elements.key;
+   copy.disabled = !input.value;
+@@ -460,7 +463,7 @@
+     }).catch(error => {
+       if ($("#stream-dialog").open && f.elements.id.value === id) $("#stream-error").textContent = error.message;
+     }).finally(() => {
+-      if ($("#stream-dialog").open && f.elements.id.value === id) {input.disabled = false; input.placeholder = "Скопіюй з YouTube Studio";}
++      if ($("#stream-dialog").open && f.elements.id.value === id) {input.disabled = !!s?.desired; input.placeholder = "Скопіюй з YouTube Studio";}
+     });
+   } else input.placeholder = "Скопіюй з YouTube Studio";
+ }
+@@ -583,7 +586,7 @@
+   $("#stream-error").textContent = "";
+   try {
+     const id = f.elements.id.value;
+-    await api("streams" + (id ? "/" + id : ""), {
++    const result = await api("streams" + (id ? "/" + id : ""), {
+       method: id ? "PUT" : "POST",
+       body: {
+         name: f.elements.name.value,
+@@ -595,7 +598,7 @@
+     f.elements.key.value = "";
+     $("#stream-dialog").close();
+     location.hash = "streams";
+-    toast("Налаштування збережено. Ефір ще не запущений.");
++    toast(result.switching ? "Відео змінено. Трансляція перепідключається." : "Налаштування збережено.");
+     await refresh();
+   } catch (error) {
+     $("#stream-error").textContent = error.message;
+--- static/index.html
++++ static/index.html
+@@ -372,6 +372,7 @@
+           <button type="button" class="icon-button stream-key-copy" id="stream-key-copy" aria-label="Скопіювати ключ трансляції" title="Скопіювати ключ"><span data-icon="copy"></span></button>
+         </div>
+         </div>
++        <p id="stream-switch-note" class="muted small" hidden>Під час зміни відео зв’язок з YouTube ненадовго перерветься. Якщо увімкнено автозавершення, ефір може завершитися.</p>
+         <p id="stream-error" class="error" role="alert"></p>
+         <button type="submit" class="button primary wide">Зберегти</button>
+       </form>

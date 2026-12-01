@@ -16,3 +16,10 @@ def filters(style):
  if q:
   matrix=[[.393,.769,.189],[.349,.686,.168],[.272,.534,.131]];out.append('colorchannelmixer='+':'.join(a+b+'='+str(matrix[i][j]*q+((1-q) if i==j else 0)) for i,a in enumerate('rgb') for j,b in enumerate('rgb')))
  return out
+
+def contrast_filter(value):
+ value=float(value)
+ if value==1:return []
+ luminance="(.2126*r(X,Y)+.7152*g(X,Y)+.0722*b(X,Y)-127.5)"
+ delta=f"({value}-1)*{luminance}"
+ return ["geq="+":".join(channel+"='clip("+channel+"(X,Y)+"+delta+",0,255)'" for channel in ('r','g','b'))+":a='alpha(X,Y)'"]

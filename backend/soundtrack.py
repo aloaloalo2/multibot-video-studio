@@ -224,7 +224,7 @@ def place(ctx, spec, *, transition=False, typing=False, drawing=False, appear=Fa
         raise ValueError('Передайте до 400 звукових подій')
     total = max([float(f.get('end', 0)) for f in (ctx.plan or {}).get('frames', [])] +
                 [float(c.get('start', 0)) + float(c.get('duration', 0)) for l in ctx.project['tracks'] for c in l['clips']] + [0])
-    if not math.isfinite(total) or not .1 <= total <= 36000:
+    if not math.isfinite(total) or not .1 <= total <= store.MAX_SECONDS:
         raise ValueError('Спочатку додайте озвучку або кадри з тривалістю')
     allowed = set(sound_settings.transition_names(sound) if transition else sound_settings.allowed_names(sound))
     # the downloaded SFX belong to every project now, one SFX list with the synthesized ones (21 November 2026)

@@ -9,7 +9,7 @@ the style frames attached and saves one picture next to the prompt («Превь
 The studio keeps the thumbnails in the project's own folder (data/projects/<id>/preview), so they outlive the episode
 folder: the new picture becomes «Превью.png» there and the project card's cover, and an earlier one that has no version
 copy is kept as «Превью до vN.png». While the episode folder exists it gets a copy as well: «Превью.png» next to the
-video and the picture with its prompt in «Превью», as the channel rules ask.
+video, with the version archive in «Превью» once there is more than one image.
 """
 from __future__ import annotations
 
@@ -531,6 +531,21 @@ def write_prompt_codex(text: str, work: Path, refs: list[Path], name: str) -> tu
     return written, {}
 
 
+def prompt_with_fallback(text, folder, work, refs, name, effort, data, pid):
+    try:
+        written, answer = write_prompt(text, folder, work, effort=effort)
+        return written, answer, 'claude'
+    except RuntimeError as error:
+        reason = str(error)
+        unavailable = ('ліміт підписки Claude' in reason or reason == director.AUTH_NOTE or 'Не знайдено Claude Code' in reason)
+        if not unavailable or not CODEX.is_file():
+            raise
+        data.update(writer='trending', fallback_reason=reason, stage='prompt')
+        store.atomic_json(job_path(pid), data)
+        written, answer = write_prompt_codex(text, work, refs, name)
+        return written, answer, 'trending'
+
+
 @job_timing.measure('service')
 def draw_clone_from_text(prompt: str, name: str, work: Path, hero: Path | None, logo: Path | None = None):
     """An isolated fresh session receives text and optional host identity, with no competitor pixels/files/history."""
@@ -710,12 +725,12 @@ def run(pid: str, title: str, script: str, wishes: str, writer: str = "claude", 
                 if writer == "trending":
                     written, answer = write_prompt_codex(text, work, prompt_refs, name)
                 else:
-                    written, answer = write_prompt(text, folder.parent, work, effort=store.channel_effort(project))
+                    written, answer, writer = prompt_with_fallback(text, folder.parent, work, prompt_refs, name, store.channel_effort(project), data, pid)
             elif writer == "trending":
                 written, answer = trending(title, script, wishes, name), {"total_cost_usd": 0}
             else:
                 text = brief(title, script, wishes, folder, prompt_refs, recent_layouts(project)) + hero_rules
-                written, answer = write_prompt(text, folder.parent, work, effort=store.channel_effort(project))
+                written, answer, writer = prompt_with_fallback(text, folder.parent, work, prompt_refs, name, store.channel_effort(project), data, pid)
                 written, layout = split_layout(written)
                 if layout:
                     layout_path(pid, number).write_text(layout + "\n", encoding="utf-8")
@@ -752,12 +767,14 @@ def run(pid: str, title: str, script: str, wishes: str, writer: str = "claude", 
                         # --ephemeral: no session rollout with the picture inside in ~/.codex/sessions (27 November 2026)
                         command = [str(CODEX), "exec", "--ephemeral", "-s", "workspace-write", "--skip-git-repo-check", "-C", str(work)]
                         for ref in refs: command += ["-i", str(ref)]
-                        result = subprocess.run(command + ["-"], input=written if base or writer == "trending" else drawing(written, name), cwd=work, text=True,
+                        result = subprocess.run(command + ["-"], input=written if base or (writer == "trending" and not data.get("fallback_reason")) else drawing(written, name), cwd=work, text=True,
                                                 capture_output=True, timeout=TIMEOUT)
                 except (OSError, subprocess.SubprocessError, RuntimeError) as error:
                     result = subprocess.CompletedProcess([], 1, "", f"Codex: {error}")
             if not _saved_picture(work / name):
                 codex_log = (result.stdout + result.stderr) if result else "Codex не знайдено"
+                if writer == 'trending' and settings.get('stream_24_7') is True:
+                    raise RuntimeError('Codex не створив зображення: ' + codex_log[-400:].strip())
                 data.update(drawer="openrouter");store.atomic_json(job_path(pid), data)
                 # a clone keeps the competitor's picture out of the drawing, as with Codex: the host and logo only
                 try:
@@ -784,13 +801,20 @@ def run(pid: str, title: str, script: str, wishes: str, writer: str = "claude", 
             if kept.is_file() and not any(filecmp.cmp(kept, other, shallow=False) for other in work.glob("Превью *.png")):
                 shutil.copy2(kept, work / f"Превью до v{number}.png")
             shutil.copyfile(made, kept)
-            # the channel rules keep the thumbnail next to the video too, with its prompt in «Превью», while that folder exists
             if folder.is_dir():
-                (folder / FOLDER).mkdir(exist_ok=True)
-                image_delivery.copy_png(made, folder / FOLDER / made.name)
-                prompt_file = work / f"Промпт прев'ю v{number}.txt"
-                shutil.copyfile(prompt_file, folder / FOLDER / prompt_file.name)
                 image_delivery.copy_png(made, folder / PREVIEW)
+                archived = [path for path in work.glob("Превью *.png") if VERSION.fullmatch(path.name)]
+                if len(archived) > 1:
+                    archive = folder / FOLDER
+                    archive.mkdir(exist_ok=True)
+                    for path in archived:
+                        if path == made or not (archive / path.name).exists():
+                            image_delivery.copy_png(path, archive / path.name)
+                        match = VERSION.fullmatch(path.name)
+                        if " до " not in path.name:
+                            prompt_file = work / f"Промпт прев'ю v{match.group(1)}.txt"
+                            if prompt_file.is_file() and not (archive / prompt_file.name).exists():
+                                shutil.copyfile(prompt_file, archive / prompt_file.name)
             data.update(status="done", file=name, finished_at=time.time(), error=None)
     except subprocess.TimeoutExpired as error:
         late = ("Codex" if writer == "trending" else "Claude") + " не написав промпт за 10 хвилин" if error.timeout == PROMPT_TIMEOUT else "Codex не встиг за 20 хвилин"
@@ -819,7 +843,7 @@ def _saved_picture(path: Path) -> bool:
 
 
 def start(pid: str, title: str, script: str, wishes: str = "", writer: str = "claude", base: str | None = None, use_hero: bool | None = None, reference_id: str | None = None, channel_wishes: bool = False, drawer: str = "openrouter") -> dict:
-    if writer in PROMPT_WRITERS:
+    if writer == 'claude_openrouter':
         writer, drawer = "claude", "openrouter"
     if drawer not in DRAWERS:
         raise store.StudioError("Оберіть, хто малює прев’ю: Codex або OpenRouter", 400)

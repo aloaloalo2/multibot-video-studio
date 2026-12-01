@@ -23,7 +23,7 @@ import path_rewrite
 import store
 
 SKIP = {"renders", "render-cache", "stills", "history", "waveforms", "performance", "spend", "kept",
-        "agent-export.lock", "upscale.json", "production-request.json", "production-edits.json", "completion-notices.json",
+        "agent-export.lock", "upscale.json", "stream-media.json", "stream-claude.json", "production-request.json", "production-edits.json", "completion-notices.json",
         "project-costs.json", "razgon-link.json", "episode-pause.json", "publishing.json"}
 
 

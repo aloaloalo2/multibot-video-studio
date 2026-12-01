@@ -1,0 +1,55 @@
+--- static/app.js
++++ static/app.js
+@@ -87,7 +87,6 @@
+   timer,
+   uploading = false,
+   toastTimer;
+-const profiles = new Map();
+ let mediaSignature = null, streamSignature = null;
+ const labels = {
+   overview: [
+@@ -347,7 +346,7 @@
+   else if (active)
+     actions = `<button class="button secondary" data-action="cancel" data-id="${v.id}" ${v.status === "cancelling" ? "disabled" : ""}>Скасувати</button>`;
+   else if (m.duration)
+-    actions = `<select aria-label="Профіль оптимізації" data-profile="${v.id}"><option value="balanced">Збалансований</option><option value="compact" ${profiles.get(v.id)==='compact'?'selected':''}>Компактний</option></select><button class="button optimize" data-action="optimize" data-id="${v.id}">${icon("spark")}Оптимізувати</button>`;
++    actions = `<button class="button optimize" data-action="optimize" data-id="${v.id}">${icon("spark")}Оптимізувати</button>`;
+   const canDelete = ![
+     "queued",
+     "optimizing",
+@@ -391,10 +390,8 @@
+   return `<article class="stream-card">${preview}<div class="stream-info"><div class="stream-title"><h3>${esc(s.name)}</h3><span class="pill ${c}">${esc(label)}</span></div><p class="stream-meta">${esc(v?.name || "Відео недоступне")}</p><p class="stream-meta">YouTube · ${s.desired ? "Працює " + age(now - s.started) : "Ключ збережено"}${s.seconds ? " · Передано " + age(s.seconds) : ""}</p></div><div class="stream-actions"><button class="button ${s.desired ? "danger" : "start"}" data-action="${s.desired ? "stop" : "start"}" data-id="${s.id}">${actionIcon}${s.desired ? "Зупинити" : "Запустити"}</button><button class="icon-button" data-action="edit-stream" data-id="${s.id}" aria-label="Редагувати трансляцію" >${icon("edit")}</button><button class="icon-button" data-action="delete-stream" data-id="${s.id}" aria-label="Видалити трансляцію" ${s.desired ? "disabled" : ""}>${icon("trash")}</button></div>${s.error ? `<p class="stream-error">${esc(s.error)}${s.desired ? "\nАвтоматичне перепідключення ввімкнено." : ""}</p>` : ""}</article>`;
+ }
+ function renderCollections() {
+-  const focus = document.activeElement,
+-    selectFocused = focus?.matches("[data-profile]");
+   const nextSignature = JSON.stringify(data.media);
+-  if (!selectFocused && nextSignature !== mediaSignature) {
++  if (nextSignature !== mediaSignature) {
+     $("#overview-library").innerHTML = data.media.length
+       ? data.media.slice(0, 3).map(videoCard).join("")
+       : empty("media", true);
+@@ -689,9 +686,7 @@
+         return;
+       await api("media/" + id, { method: "DELETE" });
+     } else if (action === "optimize") {
+-      const profile =
+-        b.closest('.video-card')?.querySelector(`[data-profile="${id}"]`)?.value || profiles.get(id) || "balanced";
+-      await api(`media/${id}/optimize`, { method: "POST", body: { profile } });
++      await api(`media/${id}/optimize`, { method: "POST", body: {} });
+       toast("Відео додано в чергу оптимізації.");
+     } else if (action === "cancel") {
+       await api(`media/${id}/cancel`, { method: "POST" });
+@@ -716,12 +711,6 @@
+     toast(error.message);
+   }
+ });
+-document.addEventListener('change',e=>{
+-  if(e.target.matches('[data-profile]')) {
+-    profiles.set(e.target.dataset.profile,e.target.value);
+-    mediaSignature=null;
+-  }
+-});
+ window.addEventListener("hashchange", navigate);
+ document.addEventListener("visibilitychange", () => {
+   if (!document.hidden) refresh();

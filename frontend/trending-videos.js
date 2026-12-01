@@ -98,6 +98,7 @@ function openTrendingIdea(video, preferredChannel='', onUsed=()=>{}){
   // the channel comes first and alone; the rest of the form opens once it is chosen (user, 18 November 2026: «в першу
   // чергу мені потрібно вибрати канал… лише канал. Потім… вже далі йде основне»)
   const selected=channels.find(c=>c.id===preferredChannel)||null;
+  const isStream=()=>channels.find(c=>c.id===root?.querySelector('[name=channel]').value)?.settings?.stream_24_7===true;
   const navigation=state.navigation,requestId=crypto.randomUUID();
   let generation,root,submit,titleTranslator,ready=false,sending=false,translating=false,wordsEdited=false,channelRead=0;
   const live=()=>root?.isConnected&&state.modalGeneration===generation&&state.navigation===navigation&&!$('modal-backdrop').hidden;
@@ -108,7 +109,7 @@ function openTrendingIdea(video, preferredChannel='', onUsed=()=>{}){
       const cid=root.querySelector('[name="channel"]').value,title=root.querySelector('[name="title"]').value.trim();
       const count=Number(words.value);
       const note=root.querySelector('.trend-idea-feedback');
-      if(!Number.isInteger(count)||count<200||count>15000){note.hidden=false;note.textContent='Вкажіть обсяг від 200 до 15 000 слів';return;}
+      if(!isStream()&&(!Number.isInteger(count)||count<200||count>15000)){note.hidden=false;note.textContent='Вкажіть обсяг від 200 до 15 000 слів';return;}
       if(title.length>100){note.hidden=false;note.textContent='Скоротіть заголовок до 100 символів';return;}
       const useThumbnail=root.querySelector('[name="use_thumbnail"]').checked;
       sending=true;note.hidden=true;root.querySelectorAll('input,select').forEach(field=>field.disabled=true);words.disabled=true;titleTranslator.refresh();
@@ -183,8 +184,14 @@ function openTrendingIdea(video, preferredChannel='', onUsed=()=>{}){
     if(!cid||cid===styleFor)return;styleFor=cid;const strip=root.querySelector('.trend-style-strip');strip.innerHTML='';
     api(`/api/channels/${encodeURIComponent(cid)}/style-thumbnails`).then(data=>{if(live()&&styleFor===cid)strip.outerHTML=styleStrip(data.thumbnails).replace('thumb-style-strip','thumb-style-strip trend-style-strip')||'<span class="trend-style-strip"></span>';}).catch(()=>{});
   }
+  function syncWorkflow(){
+    wordsLabel.hidden=root.querySelector('.trend-idea-rest').hidden||isStream();
+    const label=submit.querySelector('span:last-child');
+    if(label)label.textContent=isStream()?'Створити прев’ю':'Створити відео';
+  }
   root.querySelector('[name="use_thumbnail"]').onchange=syncHero;
   syncHero();
+  syncWorkflow();
   async function recommendation(){
     const version=++channelRead,cid=root.querySelector('[name="channel"]').value;
     if(!cid)return;
@@ -193,7 +200,7 @@ function openTrendingIdea(video, preferredChannel='', onUsed=()=>{}){
       if(live()&&version===channelRead&&!sending&&!wordsEdited&&Number.isInteger(data.target_words))words.value=data.target_words;
     }catch(error){/* The editable default remains available when a recommendation cannot be read. */}
   }
-  root.querySelector('[name="channel"]').onchange=()=>{root.querySelector('.trend-idea-rest').hidden=!root.querySelector('[name="channel"]').value;wordsLabel.hidden=root.querySelector('.trend-idea-rest').hidden;submit.disabled=!valid();titleTranslator.refresh();toChannelLanguage();const field=root.querySelector('[name="use_hero"]');field.checked=!!channels.find(channel=>channel.id===root.querySelector('[name="channel"]').value)?.hero_reference;syncHero();recommendation();};
+  root.querySelector('[name="channel"]').onchange=()=>{root.querySelector('.trend-idea-rest').hidden=!root.querySelector('[name="channel"]').value;syncWorkflow();submit.disabled=!valid();titleTranslator.refresh();toChannelLanguage();const field=root.querySelector('[name="use_hero"]');field.checked=!!channels.find(channel=>channel.id===root.querySelector('[name="channel"]').value)?.hero_reference;syncHero();recommendation();};
   api('/api/health').then(health=>{
     if(!live())return;ready=health.trending_use_idea===true;submit.disabled=!valid();
     if(!ready){const note=root.querySelector('.trend-idea-feedback');note.hidden=false;note.textContent='Оновлення стане доступним після безпечного перезапуску студії';}

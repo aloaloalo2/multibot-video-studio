@@ -18,8 +18,8 @@ function harness(api){
   const context=vm.createContext({state:{channel:{id:'channel-a'}},bindTitleTranslation:(field,options)=>{context.translation=options;return {refresh(){},dispose(){}};},$:id=>({'episode-ideas':root,'new-project-name':input,'modal-actions':actions,'modal-backdrop':backdrop,'modal-body':root,'modal-title':heading,'episode-entry-options':modes,'episode-reference-url':referenceInput,'episode-reference':referenceBox,'episode-reference-status':note,'episode-reference-copy':copy,'ideas-refresh':headerRefresh,'episode-own-titles':ownTitles})[id],
     modal:(title,body,actions)=>{context.title=title;context.modalActions=actions;backdrop.hidden=false},closeModal:()=>{backdrop.hidden=true;root.isConnected=false},
     api:async(...args)=>{calls.push(args);return api(...args)},esc:s=>s,projectCostIcons:{claude_code:'<svg></svg>'},status:()=>{},
-    refreshProjects:async()=>{},showProjectList:()=>{},pollChannelActivity:()=>{},selectProject:async id=>selected.push(id),renderMontageMake:()=>{context.inlineRendered=true},projectActivities:new Map(),
-    exportSpinner:'',crypto:{randomUUID:()=>`request-${++uuid}`},document:{createElement:element},setTimeout:fn=>{timers.push(fn);return timers.length},clearTimeout:()=>{}});
+    refreshProjects:async()=>{},showProjectList:()=>{context.returnedToList=true},pollChannelActivity:()=>{},selectProject:async id=>selected.push(id),renderMontageMake:()=>{context.inlineRendered=true},projectActivities:new Map(),
+    exportSpinner:'',URL,crypto:{randomUUID:()=>`request-${++uuid}`},document:{createElement:element},setTimeout:fn=>{timers.push(fn);return timers.length},clearTimeout:()=>{}});
   vm.runInContext(source,context);return {context,root,input,actions,ownTitles,calls,timers,selected,modes,referenceInput,referenceBox,note,copy,headerRefresh};
 }
 
@@ -100,7 +100,7 @@ test('yesterday failed ideas get one guarded attempt when the tab opens',async()
   const h=harness(async(url,method)=>method==='POST'?{...topics,stale:false,status:'running'}:{...topics,stale:true,status:'failed',error:'Yesterday limit'});
   await h.context.openNewEpisodeWizard();await h.modes.nodes[1].onclick();await new Promise(resolve=>setImmediate(resolve));
   const posts=h.calls.filter(c=>c[1]==='POST');assert.equal(posts.length,1);assert.equal(posts[0][2].if_stale,true);assert.equal(posts[0][2].refresh,undefined);
-  assert.match(h.root.innerHTML,/DeepSeek пропонує/);
+  assert.match(h.root.innerHTML,/GPT-6 Luna і Claude Haiku пропонують/);
 });
 
 test('daily preparation and manual refresh show the same busy state while POST is pending',async()=>{
@@ -112,12 +112,12 @@ test('daily preparation and manual refresh show the same busy state while POST i
     if(refresh)h.headerRefresh.onclick();
     await new Promise(resolve=>setImmediate(resolve));
     assert.match(h.root.innerHTML,/export-spinner/);
-    assert.match(h.root.innerHTML,/DeepSeek пропонує нові теми/);
+    assert.match(h.root.innerHTML,/GPT-6 Luna і Claude Haiku пропонують нові теми/);
     assert.equal(h.headerRefresh.disabled,true);
     assert.equal(h.calls.filter(c=>c[1]==='POST').length,1);
     finish({...topics,stale:false,status:'running'});
     await new Promise(resolve=>setImmediate(resolve));
-    assert.match(h.root.innerHTML,/DeepSeek пропонує нові теми/);
+    assert.match(h.root.innerHTML,/GPT-6 Luna і Claude Haiku пропонують нові теми/);
   }
 });
 
@@ -168,6 +168,17 @@ test('Copy imports title and reference without provider work, and openings submi
   await h.root.querySelector('#reference-openings').onclick();
   assert.equal(h.calls[2][2].action,'clone_openings');assert.equal(h.calls[2][2].title,'My improved title');
   assert.equal(h.calls[2][2].reference_id,imported.id);
+});
+
+test('stream reference loads a valid link automatically and starts thumbnail without openings',async()=>{
+  const imported={id:'jNQXAC9IVRw',title:'Source title',author:'Source',thumbnail_url:'/local/reference.jpg'};
+  const h=harness(async(url,method)=>url.endsWith('/idea-reference')?imported:url.endsWith('/stream-thumbnail')?{project_id:'new-stream',thumbnail_status:'running'}:topics);
+  h.context.state.channel.settings={stream_24_7:true};await h.context.openNewEpisodeWizard();h.modes.nodes[2].onclick();
+  h.referenceInput.value='https://youtu.be/jNQXAC9IVRw';h.referenceInput.oninput();await h.timers.at(-1)();
+  assert.match(h.root.innerHTML,/Створити прев’ю/);assert.doesNotMatch(h.root.innerHTML,/ведучого|Обсяг сценарію|Створити зачини/);
+  await h.root.querySelector('#stream-reference-thumbnail').onclick();
+  const call=h.calls.find(args=>args[0].endsWith('/stream-thumbnail'));assert.equal(call[2].reference_id,imported.id);assert.equal(call[2].title,imported.title);
+  assert.equal(h.context.returnedToList,true);assert.deepEqual(h.selected,[]);assert.equal(h.calls.some(args=>args[2]?.action==='clone_openings'),false);
 });
 
 test('a stale reference response cannot replace another choice or title',async()=>{

@@ -35,6 +35,8 @@ function renderMontageMake(){
   const enabled=!!state.project&&state.view==='editor';
   panel.hidden=!enabled;workspace.classList.toggle('creation-workspace',enabled);
   if(!enabled){panel.episodeDraftDispose?.();panel.replaceChildren();delete panel.dataset.planKey;return;}
+  if(renderStreamWorkspace(panel)){panel.dataset.planKey="stream:"+state.project.id;return;}
+  delete panel.dataset.streamProject;
   if(renderInlineEpisodeDraft(panel)){panel.dataset.planKey="draft:"+state.project.id;return;}
   const id=state.project.id,frames=state.plan?.frames || [];
   const key=JSON.stringify([id,frames.map(frame=>[frame.number,frame.start,frame.end,frame.format]),state.plan?.timing?.status,state.plan?.timing?.audio?.asset_id,state.analysis?.status,state.analysis?.job_id,directMontage()]);
