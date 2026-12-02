@@ -86,26 +86,87 @@ def metadata(folder: Path) -> dict:
 NO_ATTRIBUTION = ("без зазначення автора", "no attribution")
 
 
+def _fingerprint(path: Path):
+    """Size and the hash of the first megabyte: enough to know a library file copied into a project."""
+    import hashlib
+    try:
+        with open(path, "rb") as handle:
+            return path.stat().st_size, hashlib.sha256(handle.read(1 << 20)).hexdigest()
+    except OSError:
+        return None
+
+
+def timeline_tracks(pid: str, rows: dict) -> list[str]:
+    """Library tracks that really sound on the film's timeline, however they got there: a track put on by hand was
+    missing from music-tracks.json and so from the description (user, 2 December 2026: «обов'язково записувати…
+    щоб не було демонетизації»)."""
+    project = read_json(DATA / "projects" / pid / "project.json", {}) or {}
+    assets = {a.get("id"): a for a in project.get("assets", []) if isinstance(a, dict) and a.get("kind") == "audio"}
+    used = {c.get("asset_id") for layer in project.get("tracks", []) or [] for c in layer.get("clips", []) or []
+            if c.get("kind") == "audio" and not layer.get("hidden")}
+    library, found = {}, []
+    for track_id, row in rows.items():
+        library.setdefault(Path(str(row.get("file") or "")).stem, track_id)
+    sizes = {}
+    for asset_id in used:
+        asset = assets.get(asset_id) or {}
+        path = Path(str(asset.get("path") or ""))
+        stem = path.stem.split("-")[0] if path.stem else ""
+        if stem in library or str(asset.get("name") or "").rsplit(".", 1)[0] in library:
+            found.append(library.get(stem) or library[str(asset.get("name")).rsplit(".", 1)[0]])
+            continue
+        if path.is_file():
+            sizes[_fingerprint(path)] = asset_id
+    if sizes:
+        for track_id, row in rows.items():
+            file = DATA / "music-library" / str(row.get("file") or "")
+            if file.is_file() and file.stat().st_size in {key[0] for key in sizes if key} and _fingerprint(file) in sizes:
+                found.append(track_id)
+    return list(dict.fromkeys(found))
+
+
+def uploaded_music(pid: str, rows: dict) -> list[str]:
+    """Sound the author put on the timeline from a file of their own (not the studio's library, voice or effects):
+    «Kevin MacLeod - Gymnopedie No 1.mp3» sat on three timelines unnamed (2 December 2026). Its licence is unknown to
+    the studio, so it is named by its file and the publishing session checks the licence's exact credit."""
+    project = read_json(DATA / "projects" / pid / "project.json", {}) or {}
+    assets = {a.get("id"): a for a in project.get("assets", []) if isinstance(a, dict)}
+    known = set(timeline_tracks(pid, rows))
+    names = []
+    for layer in project.get("tracks", []) or []:
+        if layer.get("hidden"):
+            continue
+        for clip in layer.get("clips", []) or []:
+            asset = assets.get(clip.get("asset_id")) or {}
+            if clip.get("kind") != "audio" or asset.get("source") != "upload" or clip.get("volume", 1) == 0:
+                continue
+            stem = Path(str(asset.get("name") or asset.get("path") or "")).stem
+            if stem and stem.split("-")[0] not in known and stem not in names:
+                names.append(re.sub(r"\s+", " ", stem.replace("_", " ")).strip())
+    return names
+
+
 def music_credits(pid: str) -> list[str]:
     """«Title, Artist» of the music-library tracks the film's music used (backend/music_library.remember). A track whose
     licence asks for attribution is always named; one «без зазначення автора» only now and then, about every other film,
     the same choice for a film each time (user, 27 November 2026: «рандомно — якщо не треба вказувати, то можна не вказувати»)."""
     import random
-    ids = read_json(DATA / "projects" / pid / "music-tracks.json", []) or []
     rows = {row.get("id"): row for row in read_json(DATA / "music-library" / "catalog.json", []) or [] if isinstance(row, dict)}
+    ids = list(dict.fromkeys((read_json(DATA / "projects" / pid / "music-tracks.json", []) or []) + timeline_tracks(pid, rows)))
     optional = random.Random(pid).random() < 0.5
-    return [f"{rows[i]['title']}, {rows[i]['artist']}" for i in ids if i in rows
-            and (optional or not any(m in str(rows[i].get("license", "")).casefold() for m in NO_ATTRIBUTION))]
+    named = [f"{rows[i]['title']}, {rows[i]['artist']}" for i in ids if i in rows
+             and (optional or not any(m in str(rows[i].get("license", "")).casefold() for m in NO_ATTRIBUTION))]
+    return named + uploaded_music(pid, rows)
 
 
-def with_credits(description: str, credits: list[str]) -> str:
+def with_credits(description: str, credits: list[str], library_only: bool = True) -> str:
     """The film's music named in its description, in the description's language, above its hashtags (user, 26 November
     2026: «обов'язково треба ролики позначати в описанні, яку ми музику використовували»)."""
     if not credits or any(c in description for c in credits):
         return description
     word = ("Музика" if re.search(r"[іїєґІЇЄҐ]", description) else "Музыка" if re.search(r"[а-яА-ЯёЁ]", description)
             else "Musik" if re.search(r"[äöüßÄÖÜ]", description) else "Music")
-    line = f"{word}: " + "; ".join(credits) + " (YouTube Audio Library)"
+    line = f"{word}: " + "; ".join(credits) + (" (YouTube Audio Library)" if library_only else "")
     lines = description.rstrip().splitlines()
     tail = len(lines)
     while tail > 0 and lines[tail - 1].strip().startswith("#"):
@@ -335,7 +396,14 @@ def prepare(ref: str) -> dict:
         raise studio.Failure(CANCELLED)
     folder = Path(project["episode_path"])
     data = metadata(folder)
-    data["description"] = with_credits(data["description"], music_credits(project["id"]))
+    rows = {row.get("id"): row for row in read_json(DATA / "music-library" / "catalog.json", []) or [] if isinstance(row, dict)}
+    own = uploaded_music(project["id"], rows)
+    data["description"] = with_credits(data["description"], music_credits(project["id"]), library_only=not own)
+    if own:
+        data["music_check"] = ("У ролику звучить музика з власного файлу: " + "; ".join(own) + ". Перед публікацією "
+                               "знайди ліцензію цього треку й заміни рядок «Музика» в описі на точне зазначення, яке "
+                               "вона вимагає (наприклад, для Kevin MacLeod: назва, автор, incompetech.com, CC BY 4.0). "
+                               "Якщо ліцензію знайти не вдалося, зупинись і скажи автору.")
     mp4, png = video(project), cover(project)
     # names unique to the episode and the cover's version: a browser never hands Studio another episode's cached cover
     # (19 November 2026: Titan's upload first got the black-hole film's cover from the cache)

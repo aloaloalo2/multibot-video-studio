@@ -97,3 +97,30 @@ class OptionalCreditsTest(unittest.TestCase):
                 self.assertIn("Dawn, Someone", credits)                         # attribution required: always
                 named.append("Pulsar, Grey Room" in credits)
             self.assertTrue(any(named) and not all(named))                      # optional: some films, not all
+
+
+class TimelineMusicTest(unittest.TestCase):
+    def test_hand_placed_library_track_and_own_file_are_named(self):
+        import json, tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as folder:
+            data = Path(folder)
+            (data / "music-library" / "files").mkdir(parents=True)
+            (data / "music-library" / "files" / "cc.mp3").write_bytes(b"x" * 10)
+            (data / "music-library" / "catalog.json").write_text(json.dumps([
+                {"id": "cc", "title": "Dawn", "artist": "Someone", "file": "files/cc.mp3", "license": "CC BY 4.0"}]))
+            pid = "a" * 24
+            (data / "projects" / pid / "media").mkdir(parents=True)
+            copy = data / "projects" / pid / "media" / "renamed.mp3"
+            copy.write_bytes(b"x" * 10)
+            own = data / "projects" / pid / "media" / "Kevin MacLeod - Gymnopedie No 1.mp3"
+            own.write_bytes(b"y" * 5)
+            (data / "projects" / pid / "project.json").write_text(json.dumps({
+                "assets": [{"id": "1", "kind": "audio", "path": str(copy), "source": "local"},
+                           {"id": "2", "kind": "audio", "path": str(own), "name": own.name, "source": "upload"}],
+                "tracks": [{"name": "Музика", "clips": [{"kind": "audio", "asset_id": "1"}, {"kind": "audio", "asset_id": "2"}]}]}))
+            with patch.object(y, "DATA", data):
+                credits = y.music_credits(pid)
+            self.assertIn("Dawn, Someone", credits)                           # found by its bytes, not by a saved list
+            self.assertIn("Kevin MacLeod - Gymnopedie No 1", credits)         # the author's own file is named too
