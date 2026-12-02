@@ -180,7 +180,8 @@
     const at=follow?placeOf(follow,t+Number(self.start||0)-Number(follow.start||0),W,H):{cx:W/2,cy:H/2,s:1,rx:W/2,ry:H/2,w:W,h:H};
     const centre=back(at.cx,at.cy);
     return {
-      pin:(u,v)=>back(at.cx+(Number(u)-.5)*at.w*at.s,at.cy+(Number(v)-.5)*at.h*at.s),
+      // [x, y], and .x/.y too: codes wrote base.x and drew nothing, then NaN stopped a gradient (K077, 2 December 2026)
+      pin:(u,v)=>{const point=back(at.cx+(Number(u)-.5)*at.w*at.s,at.cy+(Number(v)-.5)*at.h*at.s);point.x=point[0];point.y=point[1];return point;},
       onPhoto:ctx=>{const kx=at.s/(me.s*bw),ky=at.s/(me.s*bh);ctx.transform(kx,0,0,ky,centre[0]-at.rx*kx,centre[1]-at.ry*ky);},
       photo:{x:centre[0],y:centre[1],w:at.w*at.s/(me.s*bw),h:at.h*at.s/(me.s*bh),scale:at.s/me.s},
     };
