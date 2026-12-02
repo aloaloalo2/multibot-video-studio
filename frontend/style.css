@@ -3829,6 +3829,8 @@ button.stream-media-placeholder:hover:not(:disabled){border-color:#777b87;backgr
 .script-length-step:hover{background:rgba(255,255,255,.08);color:#fff}
 .script-length-words{color:#aeb1ba;font-size:13px;font-variant-numeric:tabular-nums}
 
-.stream-sound-row-add{margin-left:auto;padding:2px 8px;border-radius:8px;border:1px solid rgba(255,255,255,.14);background:transparent;color:#aeb1ba;font-size:12px;cursor:pointer;white-space:nowrap}
-.stream-sound-row-add:hover{color:#fff;background:rgba(255,255,255,.08)}
+/* «＋» in the empty corner left of the stream ruler adds a row */
+.universal-ruler .track-label{display:flex;align-items:center;justify-content:center}
+.stream-add-row{width:24px;height:24px;border-radius:7px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.05);color:#d6d8de;font-size:16px;line-height:1;padding:0;cursor:pointer}
+.stream-add-row:hover{background:rgba(255,255,255,.12);color:#fff}
 .stream-sound-note{margin:4px 10px 6px;color:#8d909a;font-size:12px}

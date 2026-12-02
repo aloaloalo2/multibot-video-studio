@@ -210,6 +210,11 @@ function renderUniversalTimeline(){
   const ruler=$('time-ruler'),tracks=$('timeline-tracks');ruler.replaceChildren();tracks.replaceChildren();
   const total=timelineSpan(),width=timelineWidth();ruler.className='time-ruler universal-ruler';
   const label=document.createElement('div');label.className='track-label';ruler.append(label);
+  if(typeof streamWorkspaceMode==='function'&&streamWorkspaceMode()){
+    // the empty corner left of the ruler adds a row: sound (music, generated, a file) or video (user, 2 December 2026)
+    const plus=document.createElement('button');plus.type='button';plus.className='stream-add-row';plus.textContent='＋';plus.title='Додати доріжку';plus.setAttribute('aria-label','Додати доріжку');
+    plus.onclick=event=>{event.stopPropagation();openStreamRowMenu(plus);};label.append(plus);
+  }
   const marks=document.createElement('div');marks.className='time-ruler-marks';marks.style.width=width+'px';
   renderTimelineRulerMarks(marks,total,width);ruler.append(marks);
   const soundRows=state.expandedGroup?[]:compactSoundRows(layers().filter(layer=>layer.clips?.length===1)
@@ -249,13 +254,6 @@ function renderUniversalTimeline(){
       add.onclick=event=>{event.stopPropagation();openStreamSoundMenu(add,pid,layerId,()=>file.click());};
       file.onchange=async()=>{const chosen=file.files?.[0];file.value='';if(!chosen||state.project?.id!==pid)return;add.disabled=true;try{const asset=await uploadLocalMedia(chosen);await placeStreamMusic(asset,pid,layerId,asset?.name||chosen.name);}catch(error){status(error.message,true);}finally{add.disabled=false;}};
       heading.prepend(add,file);
-    }
-    if(stream&&layer.name==='Музика'&&(layer.clips||[]).length&&!state.expandedGroup&&!layers().some(item=>/^Звук/.test(item.name)&&!(item.clips||[]).length)){
-      // one more sound row under the music: a fire, rain, wind or waves, or a file (user, 2 December 2026)
-      const more=document.createElement('button');more.type='button';more.className='stream-sound-row-add';more.textContent='＋ Звук';more.title='Додати ще один звуковий шар';
-      more.onclick=event=>{event.stopPropagation();more.disabled=true;const count=layers().filter(item=>/^Звук/.test(item.name)).length;
-        action('add_layer',{name:count?`Звуки ${count+1}`:'Звуки'},'Звуковий шар додано.').catch(()=>{}).finally(()=>{more.disabled=false;});};
-      heading.append(more);
     }
     if(stream&&layer.name==='Музика'&&!(layer.clips||[]).length&&!state.expandedGroup){
       name.remove();const add=document.createElement('button');add.type='button';add.className='stream-layer-add';add.textContent='＋ Додати музику';
@@ -712,6 +710,16 @@ function openStreamSoundMenu(anchor,pid,layerId,pickFile){
       try{await api(`/api/projects/${encodeURIComponent(pid)}/stream-ambience`,'POST',{kind,layer_id:layerId});if(state.project?.id===pid)await refreshCurrentProject();status(`${label}: звук додано на таймлайн.`);}
       catch(error){status(error.message,true);}finally{anchor.disabled=false;anchor.textContent=was;}};
     menu.append(item);}
+  if(typeof openStreamMusicPicker==='function'){const lib=document.createElement('button');lib.type='button';lib.setAttribute('role','menuitem');lib.textContent='🎵 Музика з бібліотеки';lib.onclick=()=>{closeStackMenu();openStreamMusicPicker(anchor,pid,layerId,pickFile);};menu.append(lib);}
   const own=document.createElement('button');own.type='button';own.setAttribute('role','menuitem');own.textContent='З файлу…';own.onclick=()=>{closeStackMenu();pickFile();};menu.append(own);
+  document.body.append(menu);const rect=anchor.getBoundingClientRect();menu.style.left=Math.min(window.innerWidth-menu.offsetWidth-8,rect.left)+'px';menu.style.top=Math.min(window.innerHeight-menu.offsetHeight-8,rect.bottom+4)+'px';
+}
+
+function openStreamRowMenu(anchor){
+  closeStackMenu();const menu=document.createElement('div');menu.className='stack-context-menu stream-sound-menu';menu.setAttribute('role','menu');
+  const sounds=layers().filter(item=>/^Звук/.test(item.name)).length,pictures=layers().filter(item=>!(item.clips||[]).some(c=>c.kind==='audio')&&item.name!=='Музика'&&!/^Звук/.test(item.name)).length;
+  for(const [label,name,note] of [['🔊 Звукова доріжка',sounds?`Звуки ${sounds+1}`:'Звуки','Звукову доріжку додано: виберіть звук у ній.'],['🎞 Відеодоріжка',`Шар ${pictures+1}`,'Відеодоріжку додано.']]){
+    const item=document.createElement('button');item.type='button';item.setAttribute('role','menuitem');item.textContent=label;
+    item.onclick=()=>{closeStackMenu();action('add_layer',{name},note).catch(()=>{});};menu.append(item);}
   document.body.append(menu);const rect=anchor.getBoundingClientRect();menu.style.left=Math.min(window.innerWidth-menu.offsetWidth-8,rect.left)+'px';menu.style.top=Math.min(window.innerHeight-menu.offsetHeight-8,rect.bottom+4)+'px';
 }
