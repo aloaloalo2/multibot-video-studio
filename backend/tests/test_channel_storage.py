@@ -23,7 +23,7 @@ class ChannelStorageTests(unittest.TestCase):
         self.folder = self.youtube / 'Ду'
         self.folder.mkdir()
         self.legacy = self.folder / store.PLAN_CONFIG
-        self.settings = {'weights': {'animation': 100}, 'script_wishes': 'Зберегти все',
+        self.settings = {'weights': {'generated_photo': 100}, 'script_wishes': 'Зберегти все',
                          'auto_narration': True, 'auto_montage': False, 'future_option': {'a': 1}}
 
     def tearDown(self):

@@ -206,6 +206,7 @@ def read_bundle(raw):
                 if len(data) > 2 * 1024 * 1024: raise ValueError()
                 json.loads(data, parse_constant=lambda _: (_ for _ in ()).throw(ValueError()))
         settings = json.loads(files['settings.json'])
+        store.cap_code_animation(settings)   # a channel exported before the 10% cap of code animation comes in capped
         store.validate_settings(settings)
         memory = json.loads(files.get('director-memory.json', b'{}')).get('text', '')
         if not isinstance(memory, str) or len(memory) > 30000: raise ValueError()

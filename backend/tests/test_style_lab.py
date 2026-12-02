@@ -63,10 +63,10 @@ class StyleLabTest(unittest.TestCase):
 
     def test_stickmen_permission_accepts_only_real_booleans(self):
         for allowed in [True,False]:
-            store.validate_settings({'weights':{'animation':100},'animation':{'allow_stickmen':allowed}})
+            store.validate_settings({'weights':{'razgon_2d':100},'animation':{'allow_stickmen':allowed}})
         for invalid in [None,0,1,'yes','false']:
             with self.subTest(value=invalid),self.assertRaises(store.StudioError):
-                store.validate_settings({'weights':{'animation':100},'animation':{'allow_stickmen':invalid}})
+                store.validate_settings({'weights':{'razgon_2d':100},'animation':{'allow_stickmen':invalid}})
 
     def test_presets_times_and_lab_project(self):
         with tempfile.TemporaryDirectory() as tmp:

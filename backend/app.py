@@ -3318,6 +3318,7 @@ STARTUP_TASKS = (
     production.reset_interrupted,
     start_edits_queue,
     store.restore_hidden_projects,   # projects an earlier version hid when their episode folder was gone
+    store.cap_code_animation_at_start,   # code animation is at most 10% of a film on every channel (2 December 2026)
     start_automation,
     director.resume_retimes,
     razgon_kit_at_start,

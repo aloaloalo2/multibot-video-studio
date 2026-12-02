@@ -270,8 +270,74 @@ def channel_settings_source(folder: Path) -> Path:
     return internal if internal.exists() else folder / PLAN_CONFIG
 
 
+# Code animation («Кодова анімація»: schemes, figures and labels drawn by code) takes at most a tenth of a film on every
+# channel (user, 2 December 2026: «щоб більше 10 ніколи в ніяких проєктах кодова інфографіка не могла бути фізично… може
+# бути 11, 12, типу случайно так вийде»). The share cannot be saved above the cap, a file saved before is read capped, and
+# the director's plan is refused above the cap plus CODE_ANIMATION_SLACK points (director_plan.apply).
+CODE_ANIMATION_CAP = 10
+CODE_ANIMATION_SLACK = 2
+WEIGHT_ORDER = ("generated_video", "generated_photo", "animation", "razgon_2d", "host", "text")   # the settings page's order
+PICTURE_FORMATS = ("generated_photo", "razgon_2d", "stock_photo", "generated_video", "stock_video")
+
+
+def cap_code_animation(settings) -> bool:
+    """Bring the code animation's share down to the cap, in place. The freed share goes to the channel's other «Авто»
+    formats equally (as the settings page splits them), else to its picture formats by their shares, never to the host
+    or the text frames. True when the shares changed."""
+    weights = settings.get("weights") if isinstance(settings, dict) else None
+    try:
+        over = isinstance(weights, dict) and float(weights.get("animation") or 0) > CODE_ANIMATION_CAP
+    except (TypeError, ValueError):
+        return False
+    if not over:
+        return False
+    whole = all(type(value) is int for value in weights.values())
+    freed = weights["animation"] - CODE_ANIMATION_CAP
+    weights["animation"] = CODE_ANIMATION_CAP
+    auto = settings.get("weights_auto") if isinstance(settings.get("weights_auto"), list) else []
+    others = [key for key in WEIGHT_ORDER if key in auto and key != "animation"]
+    if others:
+        rest = sum(weights.get(key) or 0 for key in others) + freed
+        each, extra = divmod(rest, len(others)) if whole else (rest / len(others), 0)
+        for index, key in enumerate(others):
+            weights[key] = each + (1 if index < extra else 0)
+        return True
+    takers = [key for key in PICTURE_FORMATS if (weights.get(key) or 0) > 0] or ["generated_photo"]
+    total = sum(weights.get(key) or 0 for key in takers)
+    exact = [freed * (weights.get(key) or 0) / total if total else freed / len(takers) for key in takers]
+    parts = [math.floor(value) for value in exact] if whole else exact
+    if whole:
+        left = freed - sum(parts)
+        for index in sorted(range(len(takers)), key=lambda i: (parts[i] - exact[i], i))[:left]:
+            parts[index] += 1
+    for key, part in zip(takers, parts):
+        weights[key] = (weights.get(key) or 0) + part
+    return True
+
+
+def capped_weights(weights):
+    """An episode's own shares (plan_weights) under the same cap; the saved value is not changed."""
+    if not isinstance(weights, dict):
+        return weights
+    settings = {"weights": copy.deepcopy(weights)}
+    cap_code_animation(settings)
+    return settings["weights"]
+
+
+def cap_code_animation_at_start() -> None:
+    """Channels saved with more code animation than the cap are written once with the capped shares."""
+    for config in sorted((DATA_ROOT / "channels").glob("*/settings.json")):
+        settings = read_json(config, None)
+        if isinstance(settings, dict) and cap_code_animation(settings):
+            with LOCK:
+                atomic_json(config, settings)
+            print(f"[settings] code animation capped at {CODE_ANIMATION_CAP}% in {config.parent.name}: {settings['weights']}", flush=True)
+
+
 def read_channel_settings(folder: Path, default=None):
-    return read_json(channel_settings_source(folder), default)
+    settings = read_json(channel_settings_source(folder), default)
+    cap_code_animation(settings)
+    return settings
 
 
 def has_channel_settings(folder: Path) -> bool:
@@ -423,6 +489,8 @@ def validate_settings(value: dict) -> dict:
         raise StudioError("Частки не можуть бути від'ємними")
     if abs(sum(weights.values()) - 100) > 0.001:
         raise StudioError("Сума часток має дорівнювати 100%")
+    if weights.get("animation", 0) > CODE_ANIMATION_CAP:
+        raise StudioError(f"Кодова анімація займає не більше {CODE_ANIMATION_CAP}% ролика")
     if not isinstance(value.get("first_clip_format", "auto"), str) or value.get("first_clip_format", "auto") not in allowed | {"auto", "video"}:
         raise StudioError("Невідомий формат початку")
     if type(value.get("first_clip_count", 1)) is not int or not 1 <= value.get("first_clip_count", 1) <= 30:
@@ -552,7 +620,7 @@ def add_channel(folder: Path, copy_from: str | None = None) -> dict:
             # «я створив канал, і одразу підтягнулися всі побажання… з чистих»)
             template = read_channel_settings(get_channel_folder(copy_from), None) if copy_from else None
             if not template:
-                template = {"short_sentence_words": 5, "max_sentences_per_scene": 4, "words_per_minute": 145, "opening_seconds": 90, "opening_clip_count": 6, "opening_clip_types": ["stock_video"] * 6, "weights": {"stock_video": 10, "stock_photo": 45, "generated_photo": 25, "animation": 20}}
+                template = {"short_sentence_words": 5, "max_sentences_per_scene": 4, "words_per_minute": 145, "opening_seconds": 90, "opening_clip_count": 6, "opening_clip_types": ["stock_video"] * 6, "weights": {"stock_video": 10, "stock_photo": 45, "generated_photo": 35, "animation": 10}}
             atomic_json(config, template)
         disabled = disabled_ids()
         disabled.discard(channel_id(folder))
@@ -1385,7 +1453,7 @@ def plan_settings_match(pid: str, plan: dict | None) -> bool | None:
     channel = get_channel_folder(project["channel_id"], include_disabled=True)
     settings = read_channel_settings(channel, {})
     if project.get("plan_weights") is not None:
-        settings["weights"] = project["plan_weights"]
+        settings["weights"] = capped_weights(project["plan_weights"])
     return plan["settings_signature"] == planner.settings_signature(settings)
 
 
@@ -1666,7 +1734,7 @@ def generate_project_plan(cid: str, name: str, episode_path: str, *, script=None
         if use_channel_weights:
             weights = None
         elif weights is None and existing_project:
-            weights = existing_project.get("plan_weights")
+            weights = capped_weights(existing_project.get("plan_weights"))
         if weights is not None:
             settings = validate_settings({**settings, "weights": weights})
         if narration is not None and timings is not None:

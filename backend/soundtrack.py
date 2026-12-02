@@ -397,7 +397,7 @@ def transitions(ctx, spec=None):
     # якийсь перехід, то в нього є свій звук… любого переходу»). A sound only where a transition really is: a cut has none,
     # the host's and a text frame's way out included (user, 25 November 2026: «озвучку переходів ставити там, де дійсно
     # переход»); their way out always has a transition anyway (montage_ops._host_or_text).
-    sounds = list(pool) or ['tr_snap', 'tr_air', 'tr_silk']
+    sounds = list(pool)
     seams, kinds = [], []
     for a, b in zip(ctx.frames, ctx.frames[1:]):
         key = ('group:' + a['group']['id'], 'group:' + b['group']['id'])
@@ -417,6 +417,8 @@ def transitions(ctx, spec=None):
     for kind in kinds:
         character = 'flash' if kind == 'cut' else sound_settings.transition_character(kind)
         fitting = sound_settings.sounds_for(character, list(pool)) or sounds
+        if not fitting:      # no transition sound on this Mac (the SFX library is absent): the seam stays silent
+            continue
         sound_of[kind] = fitting[taken.get(character, 0) % len(fitting)]
         taken[character] = taken.get(character, 0) + 1
     events, wanted = [], set()
@@ -426,7 +428,9 @@ def transitions(ctx, spec=None):
             if b['number'] not in scope:
                 continue
             scoped_labels.add(label)
-        name = sound_of[join['type']]
+        name = sound_of.get(join['type'])
+        if name is None:
+            continue
         length = float(join.get('duration', .35))
         # the sound's loudest moment lands on the transition's own hit (its flash, jolt or switch, measured on its video:
         # TRANSITION_HITS), inside the transition's real window, which ends on the seam for a video with no tail
@@ -608,7 +612,8 @@ def writing_pool(ctx) -> list:
 
 
 def typing_pool(ctx) -> list:
-    """Every keyboard of the library, when the channel allows a typing sound; else the synthesized one."""
+    """Every keyboard of the library, when the channel ticked one of them (the synthesized «Друк тексту» left the studio
+    on 2 December 2026)."""
     sound = sound_settings.for_project(ctx.project)
     if not sound['effects']['enabled'] and 'library' not in sound:
         return []
@@ -616,8 +621,6 @@ def typing_pool(ctx) -> list:
     rows = [r for r in sfx_library.catalog() if _kind(r) == 'typing']
     if any(r['name'] in allowed for r in rows):
         return sorted((r['name'], float(r['duration_seconds'])) for r in rows)
-    if 'typing' in sound_settings.allowed_names(sound):
-        return [('typing', full_take(sound_settings.audio_module('sfx'), 'typing')[1])]
     return []
 
 

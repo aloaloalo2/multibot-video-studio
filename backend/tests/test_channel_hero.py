@@ -53,4 +53,11 @@ class HeroEverywhereTest(unittest.TestCase):
             rule = channel_hero.production_rule({'channel_id': 'c' * 16})
             self.assertIn(f'--ref "{channel_hero.path("c" * 16)}"', rule)
             self.assertIn('Щоразу інша поза, ракурс, емоція', rule)
+            # user, 2 December 2026: a generated «photo» of the host in a scene looks fake and is never used; he is a
+            # paper cut-out moving over a separately drawn background
+            self.assertIn('Згенероване «фото» ведучого в сцені', rule)
+            self.assertIn('заборонене в усіх роликах', rule)
+            self.assertIn('прозорим PNG-вирізкою', rule)
+            self.assertIn('Фон кадру малюй окремою картинкою без героя', rule)
+            self.assertNotIn('живим реалістичним фото, як знімок', rule)
             self.assertEqual(channel_hero.production_rule({'channel_id': 'd' * 16}), '')

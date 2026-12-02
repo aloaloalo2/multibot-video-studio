@@ -96,6 +96,29 @@ class AgentToolsTest(unittest.TestCase):
     def clips(self, pid):
         return {c["title"]: c for t in store.load_project(pid)["tracks"] for c in t["clips"]}
 
+    def test_a_ring_is_a_rare_device_not_a_habit(self):
+        """user, 2 December 2026: «бісить ця шаблонність… на кожній фотографії просто виділяємо… кружочком цим пунктирним не
+        виділяємо. Інколи ми можемо це робити, коли це треба, но не постійно»"""
+        project = self.project(frames=6)
+        pid = project["id"]
+        ring = lambda frame: self.request(f"/api/projects/{pid}/ops", "POST", {"expected_revision": store.load_project(pid)["revision"], "ops": [
+            {"op": "accent", "frame": frame, "kind": "circle", "at": [900, 500], "radii": [100, 60]}]})
+        self.assertEqual(ring(2)[0], 200)
+        status, result = ring(3)
+        self.assertEqual(status, 400, result)
+        self.assertIn("сусідньому кадрі вже є коло", json.dumps(result, ensure_ascii=False))
+        self.assertEqual(ring(4)[0], 200)
+        status, result = ring(6)                       # two frames of six carry a ring already
+        self.assertEqual(status, 400, result)
+        self.assertIn("буде шаблоном", json.dumps(result, ensure_ascii=False))
+        self.assertEqual(ring(2)[0], 200)              # a frame that has its ring may get another or a repaired one
+        status, result = self.request(f"/api/projects/{pid}/ops", "POST", {"expected_revision": store.load_project(pid)["revision"], "ops": [
+            {"op": "accent", "frame": 6, "kind": "arrow", "from": [1300, 200], "to": [1000, 420]}]})
+        self.assertEqual(status, 200, result)          # other devices are free
+        import motion_direction
+        self.assertIn("Більшість фото лишаються без виділення", motion_direction.ACCENTS)
+        self.assertNotIn("штриховою лінією", motion_direction.ACCENTS)
+
     def test_an_accent_stays_on_the_same_point_of_the_moving_photo(self):
         project = self.project()
         status, result = self.request(f"/api/projects/{project['id']}/ops", "POST", {"expected_revision": project["revision"], "ops": [

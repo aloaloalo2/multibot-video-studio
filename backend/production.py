@@ -264,7 +264,8 @@ def accents_step(project: dict, tools: str) -> str:
 {motion_direction.ACCENTS}
 {motion_direction.MOTION_CODE.format(tools=tools, pid=project['id'])}
    У команді python3 "{tools}/studio.py" accent {project['id']} N KIND явно передай обраний --color, для графіки вкажи --motion, для тексту --style і --entrance.
-   Для контуру circle є --line dashed, для стрілки arrow є --motion animated (два рухи до цілі); still і fade дають спокійну появу.
+   Для стрілки arrow є --motion animated (два рухи до цілі); still і fade дають спокійну появу. Коло (circle) рідкісний прийом:
+   студія ставить його не частіше ніж у кожному десятому кадрі ролика й не в сусідніх кадрах; у решті кадрів обери іншу ідею або лиши фото чистим.
    Для підпису text доступні --style plain або card, --card-color і --card-opacity від 0 до 1. Власну графіку можна поставити через image або редаговані шари.
    Перевір результат на фінальному аркуші партії разом із рештою шарів."""
 

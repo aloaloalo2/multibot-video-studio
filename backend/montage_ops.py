@@ -657,6 +657,30 @@ def _text_layout(ctx: Context, words: list[tuple[str, float]], width: float, hei
     return box, stub
 
 
+# A ring round a detail is a rare device, not a habit (user, 2 December 2026: «бісить ця шаблонність… на кожній фотографії
+# просто виділяємо… кружочком цим пунктирним не виділяємо. Інколи ми можемо це робити, коли це треба, но не постійно»):
+# at most one frame in RING_EVERY carries a ring (RING_MIN in a short film), never two neighbours.
+RING_EVERY = 10
+RING_MIN = 2
+
+
+def ring_allowed(ctx: Context, frame: dict) -> None:
+    ringed = {f["number"] for f in ctx.frames if f is not frame and f.get("number") is not None
+              and any(is_accent(c) and accent_kind(c) == "коло" for c in f["clips"])}
+    added = {a["payload"].get("group_id") for a in ctx.actions if a["type"] == "add_clip" and str(a["payload"].get("title", "")).endswith(" коло")}
+    ringed |= {f["number"] for f in ctx.frames if f is not frame and f.get("number") is not None and f["group"]["id"] in added}
+    number = frame.get("number")
+    if any(f["group"]["id"] in added or any(is_accent(c) and accent_kind(c) == "коло" for c in f["clips"]) for f in ctx.frames if f is frame):
+        return   # this frame has its ring already: a second one in it, or its repair, is the same choice
+    if number is not None and {number - 1, number + 1} & ringed:
+        raise OpError("У сусідньому кадрі вже є коло: два виділення колом поспіль це шаблон. Покажи деталь інакше "
+                      "(рух камери до неї, великий план, підпис, власна графіка) або лиши кадр чистим")
+    total = len((ctx.plan or {}).get("frames") or ctx.frames)
+    if len(ringed) >= max(RING_MIN, total // RING_EVERY):
+        raise OpError(f"Кола вже стоять у {len(ringed)} кадрах ролика, більше буде шаблоном: покажи деталь інакше "
+                      "(рух камери до неї, великий план, підпис, власна графіка) або лиши кадр чистим")
+
+
 def accent(ctx: Context, spec: dict) -> None:
     frame = find_frame(ctx.frames, spec.get("frame"))
     clip = main_picture(ctx.project, frame)
@@ -680,6 +704,7 @@ def accent(ctx: Context, spec: dict) -> None:
         centre, size = draw_arrow(path, tail, head, bend, colors, look)
         _accent_picture(ctx, frame, picture, f"{index} стрілка", path, centre, size, _moment(ctx, frame, spec, start), duration, mid, motion)
     elif kind == "circle":
+        ring_allowed(ctx, frame)
         centre = _point(ctx, picture, spec, "at", mid)
         radii = spec.get("radii") or [120, 80]
         if not isinstance(radii, (list, tuple)) or len(radii) != 2:

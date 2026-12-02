@@ -49,6 +49,9 @@ class StoryFlowBriefTest(unittest.TestCase):
         self.assertNotIn('додай позицію\nведучого', review)
         self.assertIn(ideas.CONCRETE, brief)
         self.assertIn(ideas.CONCRETE, review)
+        # 2 December 2026: «без загадок в реченнях а прямо… якбудто сам ведучий… говорить він лічно»
+        self.assertIn(ideas.DIRECT, brief)
+        self.assertIn(ideas.DIRECT, review)
 
 
 class PretendedToolCallTest(unittest.TestCase):

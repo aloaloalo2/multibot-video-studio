@@ -25,7 +25,6 @@ CATEGORIES = (
     ('slide', 'Ковзання', ('slide',)),
     ('ratchet', 'Тріскачка, накручування', ('ratchet',)),
     ('scramble', 'Перебір символів тексту', ('scramble',)),
-    ('typing', 'Друк тексту', ('typing',)),
     ('click', 'Клік', ('ui_click', 'double_click')),
     ('tick', 'Клацання', ('tick',)),
     ('lock', 'Фіксація на місці', ('lock_in',)),
@@ -39,12 +38,14 @@ CATEGORIES = (
 )
 # A channel saved before this list (no "version"): its choices carry over by meaning, and the new motion sounds are on.
 EFFECTS_VERSION = 2
+# «Друк тексту» left the studio on 2 December 2026 (user: «Удали звуки з студии взагалі. Друк тексту цей звук»): a channel
+# that had it ticked simply loses that choice
 OLD_CATEGORIES = {'appearance': 'appear', 'switch': 'click', 'sparkle': 'glint', 'tension': 'rise',
-                  'notification': None, 'freeze': None, 'ambience': None}
-NEW_IN_V2 = ('swoosh_in', 'swoosh_out', 'spin', 'slide', 'ratchet', 'scramble', 'typing', 'lock')
-TRANSITIONS = (
-    ('air', 'Повітряний whoosh'), ('silk', 'М’який шовковий'), ('snap', 'Сухий snap'),
-)
+                  'notification': None, 'freeze': None, 'ambience': None, 'typing': None}
+NEW_IN_V2 = ('swoosh_in', 'swoosh_out', 'spin', 'slide', 'ratchet', 'scramble', 'lock')
+# The studio's own synthesized transition sounds («Повітряний whoosh», «М’який шовковий», «Сухий snap») left on 2 December
+# 2026 with «Друк тексту» (user: «Удали звуки з студии взагалі… і ці»): a seam sounds only with a file of the SFX library.
+TRANSITIONS = ()
 # CapCut's trending sounds that suit a seam, offered among the transition sounds too (user, 25 November 2026: «ці SFX
 # капкати… скопіюй і в звуки переходів… звук вух або звук затвору камери»): whooshes and swishes, camera shutters, glitches,
 # a page turn and a bass hit. The file is the SFX library's own (sfx_library, levelled and at most 4 s); the key is «cc» and
@@ -63,7 +64,7 @@ def capcut_transitions():
     """{sound name: SFX library row} of the CapCut transition sounds present on this Mac, in CAPCUT_TRANSITIONS order."""
     rows = {row['mixkit_id']: row for row in sfx_library.catalog() if row.get('source_group') == 'capcut'}
     return {'tr_cc' + key: rows[key] for key in CAPCUT_TRANSITIONS if key in rows}
-RETIRED_TRANSITION_IDS = {'whip', 'camera', 'sweep', 'down', 'rise', 'reverse', 'bass', 'glitch', 'pixel', 'neon', 'warp', 'shimmer'}
+RETIRED_TRANSITION_IDS = {'air', 'silk', 'snap', 'whip', 'camera', 'sweep', 'down', 'rise', 'reverse', 'bass', 'glitch', 'pixel', 'neon', 'warp', 'shimmer'}
 # The channel's music style (kit audio/music.py STYLES); «whatif» is the original score (user, 17 November 2026: «в
 # настройках хочу, щоб музику я міг вибрати… для What If ці звуки нравляться… для інших каналів… космічний стиль»).
 MUSIC_STYLES = (('whatif', 'What If'), ('soft', 'М’який фон'), ('deep', 'Глибокий фон'), ('space', 'Космос'), ('piano', 'Піаніно'),
@@ -288,7 +289,7 @@ def instructions(project, *, scoped=False, include_workflow=True):
     # one SFX list for accents and animations: the synthesized motion sounds and the author's files together
     text += ('SFX (одна добірка для акцентів і анімацій): ' + ', '.join(names) + '. Це звуки моушн-дизайну під видиму подію: '
              'поява (appear, swoosh_in), відліт (swoosh_out), обертання (spin), ковзання (slide), накручування й перебір тексту '
-             '(ratchet, scramble, typing), кліки й фіксація (ui_click, double_click, tick, lock_in), числа (counter), удари. '
+             '(ratchet, scramble), кліки й фіксація (ui_click, double_click, tick, lock_in), числа (counter), удари. '
              'Чергуй варіанти, не мультяшно, кожен звук цілий (до 4 с), гучність студія вирівнює сама; голос лишається чітким.\n'
              if names else '') + (downloaded or ('' if names else 'Звукові ефекти й атмосферу вимкнено. Не додавай їх.\n'))
     if 'library' in sound and not downloaded and not names:
@@ -339,10 +340,10 @@ TRANSITION_CHARACTER = {
     "capcut_t19": "flash", "capcut_t22": "flash", "capcut_t26": "flash", "capcut_t27": "flash", "capcut_t32": "flash", "capcut_t38": "flash",
 }
 SOUND_CHARACTER = {
-    "tr_silk": "soft", "tr_cc7685955880517355521": "soft", "tr_cc7385623662601701417": "soft", "tr_cc7385623829542504489": "soft",
+    "tr_cc7685955880517355521": "soft", "tr_cc7385623662601701417": "soft", "tr_cc7385623829542504489": "soft",
     "tr_cc6817674819585181698": "soft", "tr_cc6817673392263530497": "soft",
     "tr_cc7021300953584257026": "glitch", "tr_cc7065360142346225665": "glitch",
-    "tr_snap": "flash", "tr_cc6839356087691380737": "flash", "tr_cc6906958260398475265": "flash", "tr_cc7380059953049389095": "flash",
+    "tr_cc6839356087691380737": "flash", "tr_cc6906958260398475265": "flash", "tr_cc7380059953049389095": "flash",
     "tr_cc7385629873921280019": "flash", "tr_cc6830455909576083458": "flash", "tr_cc7055113164392531970": "flash",
 }
 

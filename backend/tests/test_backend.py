@@ -919,14 +919,14 @@ class BackendTest(unittest.TestCase):
         self.assertEqual(result["plan"]["settings_snapshot"]["weights"], {"text": 100})
         self.assertEqual(store.read_json(Path(result["plan"]["report"]["json"])), store.load_project_plan(pid))
         montage = store.load_project(pid)["tracks"]
-        self.request("/api/channels/" + cid, "PATCH", {"settings": {"weights": {"animation": 100}}})
+        self.request("/api/channels/" + cid, "PATCH", {"settings": {"weights": {"generated_photo": 100}}})
         status, stale = self.request("/api/projects/" + pid + "/plan")
         self.assertFalse(stale["settings_match"])
         status, updated = self.request("/api/projects/" + pid + "/plan/generate", "POST", {"script": script.read_text(), "timings": voice})
         self.assertEqual(status, 200)
         self.assertEqual(updated["project"]["id"], pid)
-        self.assertEqual(updated["plan"]["frames"][0]["format"], "animation")
-        self.assertTrue(all(frame["format"] == "animation" for frame in updated["plan"]["frames"][1:]))
+        self.assertEqual(updated["plan"]["frames"][0]["format"], "generated_photo")
+        self.assertTrue(all(frame["format"] == "generated_photo" for frame in updated["plan"]["frames"][1:]))
         self.assertEqual(store.load_project(pid)["tracks"], montage)
         self.assertTrue(list((store.project_dir(pid) / "plan-history").glob("*.json")))
         status, _ = self.request("/api/projects/generate-plan", "POST", {**payload, "settings": {"weights": {"text": 100}}})
@@ -938,7 +938,7 @@ class BackendTest(unittest.TestCase):
                               "--studio-url", self.base_url], capture_output=True, text=True)
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertEqual(json.loads(run.stdout)["project_id"], pid)
-        self.assertEqual(store.load_project_plan(pid)["settings_snapshot"]["weights"], {"animation": 100})
+        self.assertEqual(store.load_project_plan(pid)["settings_snapshot"]["weights"], {"generated_photo": 100})
 
     def test_attaching_timings_writes_digit_script_and_keeps_spoken_original(self):
         cid = store.channel_id(self.channel)
@@ -983,7 +983,7 @@ class BackendTest(unittest.TestCase):
 
     def test_settings_media_range_and_source_safety(self):
         cid = store.channel_id(self.channel)
-        status, result = self.request("/api/channels/%s" % cid, "PATCH", {"settings": {"weights": {"stock_video": 20, "stock_photo": 60, "animation": 20}}})
+        status, result = self.request("/api/channels/%s" % cid, "PATCH", {"settings": {"weights": {"stock_video": 20, "stock_photo": 70, "animation": 10}}})
         self.assertEqual(status, 200)
         self.assertEqual(sum(result["channel"]["settings"]["weights"].values()), 100)
         status, result = self.request("/api/channels/%s" % cid, "PATCH", {"settings": {"opening_clip_count": 4}})

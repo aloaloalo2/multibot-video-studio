@@ -28,9 +28,9 @@ class SoundApiTest(unittest.TestCase):
         self.assertEqual(code, 200, result)
         self.assertEqual(result['channel']['settings']['sound'], sound_settings.normalize(sound))
         code, data = self.request('/api/sound-effects')
-        self.assertEqual((code, len(data['categories'])), (200, 20))
-        self.assertEqual(len([row for row in data['transitions'] if row['source_group'] == 'studio']), 3)
-        self.assertEqual(len(data['transitions']) - 3, len(sound_settings.capcut_transitions()))
+        self.assertEqual((code, len(data['categories'])), (200, 19))
+        self.assertEqual([row for row in data['transitions'] if row['source_group'] == 'studio'], [])   # gone, 2 December 2026
+        self.assertEqual(len(data['transitions']), len(sound_settings.capcut_transitions()))
         project = store.create_project(cid, 'Sound fixture')
         pid, layer = project['id'], project['tracks'][0]['id']
         code, result = self.request(f'/api/projects/{pid}/actions', 'POST', {'type': 'add_clip', 'payload': {
@@ -54,15 +54,17 @@ class SoundApiTest(unittest.TestCase):
     def test_accent_updates_keep_the_separate_transition_choices(self):
         cid = store.channel_id(self.channel)
         code, result = self.request('/api/channels/' + cid, 'PATCH', {'settings': {'sound': {
-            'effects': {'enabled': False}, 'transitions': {'enabled': True, 'styles': ['snap', 'air']}}}})
+            'effects': {'enabled': False}, 'transitions': {'enabled': True, 'styles': ['cc6993230936988977154', 'cc6940659030947792897', 'snap']}}}})
         self.assertEqual(code, 200, result)
         code, result = self.request('/api/channels/' + cid, 'PATCH', {'settings': {'sound': {'effects': {'enabled': True}}}})
         self.assertEqual(code, 200, result)
         saved = result['channel']['settings']['sound']
-        self.assertEqual(saved['transitions'], {'enabled': True, 'styles': ['snap', 'air']})
+        self.assertEqual(saved['transitions'], {'enabled': True, 'styles': ['cc6993230936988977154', 'cc6940659030947792897']})   # the retired snap is dropped
         self.assertTrue(saved['effects']['enabled'])
 
     def test_transitions_get_varied_allowed_sound_in_the_same_undo_step(self):
+        if not sound_settings.capcut_transitions():
+            self.skipTest('the SFX library with the transition sounds is not on this Mac')
         cid = store.channel_id(self.channel)
         store.update_channel_settings(cid, {'sound': {'effects': {'enabled': False}, 'transitions': {'enabled': True, 'styles': ['air', 'snap']}}})
         project = store.create_project(cid, 'Transition sound fixture')
@@ -80,8 +82,10 @@ class SoundApiTest(unittest.TestCase):
             audio = [c for layer in saved['tracks'] for c in layer['clips'] if c['kind'] == 'audio']
             self.assertTrue(all(abs(c['start'] - seam) < .5 for c, seam in zip(audio, [5, 10])))   # peak on the transition's middle
             self.assertEqual(len(saved['scene_groups']), 3)
-            # a dissolve sounds soft (the studio's silk when the channel chose none), and one kind of transition one sound
-            self.assertTrue(all(c['title'].endswith('tr_silk') for c in audio[:2]))
+            # a dissolve sounds soft (a soft sound of the library when the channel chose none), and one kind of transition one sound
+            names = {c['title'].split(' · ')[-1] for c in audio[:2]}
+            self.assertEqual(len(names), 1)
+            self.assertEqual(sound_settings.sound_character(names.pop()), 'soft')
             # Replacing the entrance to frame 3 must preserve frame 2 and its sound.
             op={'op':'transitions','frames':[3],'replace':True,'share':0}
             code,result=self.request(f'/api/projects/{pid}/ops','POST',{'ops':[op]})

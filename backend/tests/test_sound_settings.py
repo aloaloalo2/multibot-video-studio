@@ -30,37 +30,40 @@ class SoundSettingsTest(unittest.TestCase):
             with self.subTest(library=library), self.assertRaises(ValueError):
                 sound.normalize({'library': library})
 
-    def test_transition_choices_are_separate_and_have_3_distinct_decodable_designs(self):
-        import numpy as np
-        import hashlib
-        module = sound.audio_module('sfx')
-        choice = sound.normalize({'effects': {'enabled': False}, 'transitions': {'enabled': True, 'styles': ['air', 'snap']}})
-        self.assertEqual(sound.allowed_names(choice), [])
-        self.assertEqual(sound.transition_names(choice), ['tr_air', 'tr_snap'])
+    def test_transition_choices_are_separate_and_the_studios_own_three_are_gone(self):
+        # user, 2 December 2026: «Удали звуки з студии взагалі. Друк тексту цей звук і ці» (whoosh, silk, snap)
+        key = 'cc6940659030947792897'
+        row = {'label': 'Whoosh', 'preview_url': '/x.mp3'}
+        with patch.object(sound, 'capcut_transitions', return_value={'tr_' + key: row}):
+            choice = sound.normalize({'effects': {'enabled': False}, 'transitions': {'enabled': True, 'styles': ['air', key, 'snap']}})
+            self.assertEqual(choice['transitions']['styles'], [key])
+            self.assertEqual(sound.allowed_names(choice), [])
+            self.assertEqual(sound.transition_names(choice), ['tr_' + key])
+            self.assertEqual(sound.apply_config({}, choice)['sfx']['allowed_names'], ['tr_' + key])
+            self.assertEqual(sound.apply_config({}, choice, animated=True)['sfx']['allowed_names'], [])
+            self.assertFalse(sound.apply_config({}, choice, animated=True)['sfx']['enabled'])
+            self.assertEqual([r['source_group'] for r in sound.transition_catalog()], ['capcut'])
+            self.assertEqual(sound.sounds_for('motion', []), ['tr_' + key])
         self.assertFalse(sound.normalize({'effects': {'categories': ['whoosh']}})['transitions']['enabled'])
-        self.assertEqual(sound.apply_config({}, choice)['sfx']['allowed_names'], ['tr_air', 'tr_snap'])
-        self.assertEqual(sound.apply_config({}, choice, animated=True)['sfx']['allowed_names'], [])
-        self.assertFalse(sound.apply_config({}, choice, animated=True)['sfx']['enabled'])
-        hashes = set()
-        for row in sound.transition_catalog():
-            if row['source_group'] != 'studio':
-                continue   # CapCut's are files of the SFX library (test_transition_capcut), not synthesized
-            data = module.make(row['name'])
-            self.assertEqual(data.shape[1], 2)
-            self.assertTrue(np.isfinite(data).all())
-            self.assertGreater(float(np.sqrt(np.mean(data ** 2))), .001)
-            self.assertLessEqual(float(np.abs(data).max()), .95)
-            hashes.add(hashlib.sha256(data.tobytes()).hexdigest())
-        self.assertEqual(len(hashes), 3)
-        self.assertEqual(sound.normalize({'transitions': {'enabled': True, 'styles': ['air', 'camera', 'snap']}})['transitions']['styles'], ['air', 'snap'])
+        self.assertEqual(sound.normalize({'transitions': {'enabled': True, 'styles': ['air', 'silk', 'camera', 'snap']}})['transitions']['styles'], [])
+        self.assertEqual(sound.normalize({})['transitions']['styles'], [])
         for transitions in [{'enabled': 'true'}, {'styles': ['missing']}, {'styles': ['air', 'air']}]:
             with self.subTest(transitions=transitions), self.assertRaises(ValueError):
                 sound.normalize({'transitions': transitions})
+        with self.assertRaises(store.StudioError):
+            sound.preview('air', transition=True)
 
-    def test_catalogue_has_20_motion_choices_without_ambience_and_rejects_invalid_choices(self):
+    def test_the_typing_sound_left_the_list_and_a_saved_choice_of_it_is_dropped(self):
+        self.assertNotIn('typing', [row['id'] for row in sound.catalog()])
+        saved = sound.normalize({'effects': {'enabled': True, 'categories': ['click', 'typing'], 'version': sound.EFFECTS_VERSION}})
+        self.assertEqual(saved['effects']['categories'], ['click'])
+        self.assertNotIn('typing', sound.allowed_names(sound.normalize({})))
+        self.assertNotIn('typing', sound.instructions({'channel_id': 'x'}, include_workflow=False))
+
+    def test_catalogue_has_19_motion_choices_without_ambience_and_rejects_invalid_choices(self):
         library = sound.audio_module('sfx').LIB
         names = [name for _, _, group in sound.CATEGORIES for name in group]
-        self.assertEqual(len(sound.catalog()), 20)
+        self.assertEqual(len(sound.catalog()), 19)
         self.assertLessEqual(set(names), set(library))
         self.assertTrue({"flash", "whoosh", "swish", "ratchet", "spin", "swoosh_in", "scramble"}.issubset(names))
         self.assertTrue(set(names).isdisjoint({"city", "wind", "rain", "footstep", "applause", "ding", "powerup"}))
@@ -142,7 +145,9 @@ class SoundSettingsTest(unittest.TestCase):
                  {'from_ref': 'group:2', 'to_ref': 'group:3', 'type': 'slide_left', 'duration': .35}]
         ctx = SimpleNamespace(project={'id': 'a' * 24, 'tracks': [{'id': 'base', 'clips': [{'kind': 'image', 'start': 0, 'duration': 15}]}],
                                        'join_transitions': joins}, frames=frames, plan=None, actions=[], report=[], asset_for=lambda p: p.name)
-        choice = {'effects': {'enabled': False}, 'transitions': {'enabled': True, 'styles': ['air', 'snap']}}
+        if 'tr_cc6940659030947792897' not in sound.capcut_transitions():
+            self.skipTest('the SFX library with the transition sounds is not on this Mac')
+        choice = {'effects': {'enabled': False}, 'transitions': {'enabled': True, 'styles': ['cc6940659030947792897', 'snap']}}
         with tempfile.TemporaryDirectory() as tmp, patch.object(store, 'media_dir', return_value=Path(tmp)), \
              patch.object(sound, 'saved_for_project', return_value=choice):
             soundtrack.transitions(ctx, {'sound_frames': [2, 3]})
@@ -150,7 +155,7 @@ class SoundSettingsTest(unittest.TestCase):
             self.assertTrue(all(abs(c['start'] - seam) < .5 for c, seam in zip(clips, [5, 10])))   # peak on the transition's middle
             # a dissolve sounds soft (a soft sound of the studio when the channel chose none), a slide whooshes
             self.assertEqual(sound.sound_character(clips[0]['title'].split(' · ')[-1]), 'soft')
-            self.assertIn('tr_air', clips[1]['title'])
+            self.assertIn('tr_cc6940659030947792897', clips[1]['title'])
             ctx.project['tracks'][0]['clips'] += [dict(c, id=f'fx-{i}') for i, c in enumerate(clips)]
             ctx.actions.clear(); soundtrack.transitions(ctx, {'sound_frames': [2, 3]})
             self.assertEqual(ctx.actions, [])
@@ -272,32 +277,19 @@ class SoundSettingsTest(unittest.TestCase):
             self.assertNotEqual(names['3 → 4'], names['1 → 2'])   # another kind, another sound
 
 
-    def test_typed_text_gets_the_typing_sound_only_when_the_channel_allows_it(self):
+    def test_typed_text_no_longer_gets_the_synthesized_typing_sound_and_old_ones_go(self):
         typed = {'id': 't1', 'kind': 'text', 'start': 5.0, 'duration': 6.0, 'word_entrance': {'type': 'letters_fade'},
                  'text_words': [{'text': w, 'start': s} for w, s in [('Ми', .2), ('склали', .6), ('карту', 1.1), ('невидимого', 3.9)]]}
-        popped = {'id': 't2', 'kind': 'text', 'start': 11.0, 'duration': 4.0, 'word_entrance': {'type': 'pop'},
-                  'text_words': [{'text': 'Слово', 'start': .1}]}
-        frames = [{'number': 2, 'start': 5, 'end': 11, 'group': {'id': '2'}, 'clips': [typed]},
-                  {'number': 3, 'start': 11, 'end': 15, 'group': {'id': '3'}, 'clips': [popped]}]
-        ctx = SimpleNamespace(project={'id': 'a' * 24, 'tracks': [{'id': 'base', 'clips': [{'kind': 'image', 'start': 0, 'duration': 15}, typed, popped]}],
+        old = [{'id': f'ty-{i}', 'kind': 'audio', 'start': at, 'duration': 1.0, 'title': soundtrack.TYPING_PREFIX + 'K002 · typing'}
+               for i, at in enumerate([5.4, 6.2, 9.1])]
+        frames = [{'number': 2, 'start': 5, 'end': 11, 'group': {'id': '2'}, 'clips': [typed]}]
+        ctx = SimpleNamespace(project={'id': 'a' * 24, 'tracks': [{'id': 'base', 'clips': [{'kind': 'image', 'start': 0, 'duration': 15}, typed] + old}],
                                        'join_transitions': []}, frames=frames, plan=None, actions=[], report=[], asset_for=lambda p: p.name)
         on = {'effects': {'enabled': True, 'categories': ['typing'], 'version': sound.EFFECTS_VERSION}}
         with tempfile.TemporaryDirectory() as tmp, patch.object(store, 'media_dir', return_value=Path(tmp)), \
              patch.object(sound, 'saved_for_project', return_value=on), patch.object(soundtrack.sfx_library, 'catalog', return_value=[]):
             soundtrack.typing(ctx)
-            cues = [a['payload'] for a in ctx.actions if a['type'] == 'add_clip']
-            # from the first letter, the sounds one after another for as long as the words keep coming (each whole), then
-            # again with the next run of words, a little after the first letter; a popped word is not typed and stays
-            # silent (user, 26 November 2026: «Коли по буквах появляється, тоді да. Але трошки з затримкою»)
-            self.assertEqual([c['start'] for c in cues], [5.4, 6.2, 9.1])
-            self.assertTrue(all(c['title'].startswith(soundtrack.TYPING_PREFIX + 'K002') for c in cues))
-            self.assertTrue(all(c['duration'] >= .5 for c in cues))   # played whole, never cut to a word
-            ctx.project['tracks'][0]['clips'] += [dict(c, id=f'ty-{i}') for i, c in enumerate(cues)]
-            ctx.actions.clear(); soundtrack.typing(ctx)
-            self.assertEqual(ctx.actions, [])
-        off = {'effects': {'enabled': True, 'categories': ['click'], 'version': sound.EFFECTS_VERSION}}
-        with patch.object(sound, 'saved_for_project', return_value=off), patch.object(soundtrack.sfx_library, 'catalog', return_value=[]):
-            soundtrack.typing(ctx)
+        self.assertEqual([a for a in ctx.actions if a['type'] == 'add_clip'], [])
         self.assertEqual(sorted(a['payload']['clip_id'] for a in ctx.actions if a['type'] == 'delete_clip'), ['ty-0', 'ty-1', 'ty-2'])
 
 

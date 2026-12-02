@@ -581,7 +581,9 @@ async function selectProject(id,{updateUrl=true,view='editor'}={}) {
   if(navigation!==state.navigation)return false;
   if(data.project?.channel_id!==state.channel?.id)throw new Error('Випуск належить іншому каналу.');
   state.project=data.project;state.episodeDraft=draft;
-  if(state.channel?.settings?.stream_24_7===true){repeatTimeline=true;updateTimelineRepeat();}
+  // a stream repeats by itself; any other project takes the author's own saved choice (a stream's repeat stayed on in the
+  // next film opened)
+  repeatTimeline=state.channel?.settings?.stream_24_7===true||savedTimelineRepeat();updateTimelineRepeat();
   markProjectSeen(id);
   setPreviewZoom(1);
   state.restoringProject=false;
@@ -1012,7 +1014,12 @@ let warmedAt=0;
 // паузу», then «чую всеодно заікання»): with repeat on, a sound clip that spans the whole timeline plays as a Web Audio
 // buffer looping on its own, sample exact; two <audio> elements cannot hand over without a stutter.
 const loopBuffers=new Map();
-function loopsWholeTimeline(clip){return repeatTimeline&&Math.abs(seconds(clip.start)-timelineOrigin())<.001&&Math.abs(seconds(clip.duration)-timelineSpan())<.05;}
+// The loop is for a 24/7 stream only (user, 2 December 2026: «Часто я проект відкриваю, музики нема, озвучки нема… нічого
+// не чую»): with repeat on, an ordinary film's voice and music span the whole timeline too, went this way and were heard
+// as silence (a 12-minute buffer decoded, its source started again and again). A film plays through its <audio>
+// elements; repeat only takes the playhead back to the start.
+function streamPlayback(){return memoForProject('streamPlayback',()=>state.channel?.settings?.stream_24_7===true||(isUniversal()?universalClips():[]).some(c=>c.stream_looped===true));}
+function loopsWholeTimeline(clip){return repeatTimeline&&streamPlayback()&&Math.abs(seconds(clip.start)-timelineOrigin())<.001&&Math.abs(seconds(clip.duration)-timelineSpan())<.05;}
 function loopBuffer(url){
   if(!url)return null;
   if(!loopBuffers.has(url)){studioAudio.context=studioAudio.context||new AudioContext();
@@ -1024,6 +1031,7 @@ function stopLoop(item){if(!item.loop)return;try{item.loop.source.stop();}catch{
 // a run of the same sound clip repeated back to back (a 24/7 loop of 348 × 123 s, user 29 November 2026: «між аудіо йде
 // стик відчутний») plays as one Web Audio loop too; the run's first clip owns it, the others stay silent
 function audioRuns(){return memoForProject('audioRuns',()=>{
+  if(!streamPlayback())return new Map();
   const runs=new Map(),clips=(isUniversal()?universalClips():[]).filter(c=>c.kind==='audio'||streamBufferedVideo(c)).sort((a,b)=>seconds(a.start)-seconds(b.start));
   const byKey=new Map();
   for(const clip of clips){const key=`${clip.asset_id}|${seconds(clip.trim_start)}|${seconds(clip.duration).toFixed(3)}`;if(!byKey.has(key))byKey.set(key,[]);byKey.get(key).push(clip);}
@@ -1720,6 +1728,7 @@ function openChannelSettings(channel) {
   let values=Object.fromEntries(keys.map(key=>[key,Number(weights[key] ?? 0)]));
   values.generated_video+=Number(weights.stock_video||0);
   values.generated_photo+=Number(weights.stock_photo||0);
+  values=capCodeAnimation(values,keys,new Set(Array.isArray(original.weights_auto)?original.weights_auto:[]));
   const autoFormats=new Set(Array.isArray(original.weights_auto)?original.weights_auto.filter(key=>keys.includes(key)):[]);
   const projectDefaults=`<div class="settings-workflow"><label for="settings-plan-mode"><h4>План кадрів</h4></label><select id="settings-plan-mode"><option value="director" ${original.plan_mode!=='direct'?'selected':''}>З планом кадрів</option><option value="direct" ${original.plan_mode==='direct'?'selected':''}>Без плану</option></select><p id="settings-plan-mode-note"></p></div>`;
   const body=`${brandingSections(channel,projectDefaults)}<p id="settings-purpose" class="settings-purpose regular-only">Режисер ділить озвучку на кадри за цими частками форматів, а агент кадрів і студія беруть з цих налаштувань формат відео, акценти й початок ролика.</p>
@@ -1805,7 +1814,7 @@ function openChannelSettings(channel) {
   const box=$('settings-weights');
   keys.forEach((key,index)=>{
     const row=document.createElement('div');row.className='weight-row';
-    row.innerHTML=`<span class="weight-format-icon" style="color:${colors[index]}" aria-hidden="true">${channelFormatIcon(key)}</span><span class="weight-name">${names[key]}${key==='generated_photo'?'<small>Codex · будь-який стиль</small>':key==='animation'?'<small>Код · схеми, фігури, текст, асети</small>':''}</span><div class="weight-controls"><span class="weight-input"><input type="number" min="0" max="100" step="1" value="${Number.isFinite(values[key])?values[key]:0}" data-weight="${key}" aria-label="${names[key]}, відсотків"><span aria-hidden="true">%</span></span><button type="button" class="weight-auto" data-weight-auto="${key}" aria-pressed="${autoFormats.has(key)}" aria-label="Авто, ${names[key]}">Авто</button></div>`;
+    row.innerHTML=`<span class="weight-format-icon" style="color:${colors[index]}" aria-hidden="true">${channelFormatIcon(key)}</span><span class="weight-name">${names[key]}${key==='generated_photo'?'<small>Codex · будь-який стиль</small>':key==='animation'?`<small>Код · схеми, фігури · до ${CODE_ANIMATION_CAP}%</small>`:''}</span><div class="weight-controls"><span class="weight-input"><input type="number" min="0" max="${key==='animation'?CODE_ANIMATION_CAP:100}" step="1" value="${Number.isFinite(values[key])?values[key]:0}" data-weight="${key}" aria-label="${names[key]}, відсотків"><span aria-hidden="true">%</span></span><button type="button" class="weight-auto" data-weight-auto="${key}" aria-pressed="${autoFormats.has(key)}" aria-label="Авто, ${names[key]}">Авто</button></div>`;
     const input=row.querySelector('input'),auto=row.querySelector('button');
     input.addEventListener('input',event=>{values[key]=event.target.value===''?NaN:Number(event.target.value);drawSummary();});
     auto.addEventListener('click',()=>{
@@ -1815,15 +1824,17 @@ function openChannelSettings(channel) {
     });
     box.append(row);
   });
-  $('normalize-weights').addEventListener('click',()=>{try{values=normalizeWeights(values,keys);box.querySelectorAll('input').forEach(input=>{input.value=values[input.dataset.weight];});drawSummary();}catch(error){$('settings-feedback').textContent=error.message;$('settings-feedback').classList.add('invalid');}});
-  function validWeights(current=values){return keys.every(key=>Number.isInteger(current[key])&&current[key]>=0&&current[key]<=100)&&keys.reduce((total,key)=>total+current[key],0)===100;}
+  $('normalize-weights').addEventListener('click',()=>{try{values=capCodeAnimation(normalizeWeights(values,keys),keys);box.querySelectorAll('input').forEach(input=>{input.value=values[input.dataset.weight];});drawSummary();}catch(error){$('settings-feedback').textContent=error.message;$('settings-feedback').classList.add('invalid');}});
+  function validWeights(current=values){return keys.every(key=>Number.isInteger(current[key])&&current[key]>=0&&current[key]<=100)&&!(current.animation>CODE_ANIMATION_CAP)&&keys.reduce((total,key)=>total+current[key],0)===100;}
   function drawSummary(){
     const automatic=keys.filter(key=>autoFormats.has(key));
     const fixed=keys.filter(key=>!autoFormats.has(key));
     const fixedSum=fixed.reduce((sum,key)=>sum+values[key],0);
     if(automatic.length&&fixed.every(key=>Number.isInteger(values[key])&&values[key]>=0&&values[key]<=100)&&fixedSum<=100){
-      const remaining=100-fixedSum,each=Math.floor(remaining/automatic.length),extra=remaining%automatic.length;
-      automatic.forEach((key,index)=>{values[key]=each+(index<extra?1:0);});
+      // «Авто» formats share what is left equally; code animation never takes more than its cap, the rest goes to the others
+      const remaining=100-fixedSum;let pool=automatic,rest=remaining;
+      if(autoFormats.has('animation')&&Math.floor(remaining/automatic.length)+(automatic.indexOf('animation')<remaining%automatic.length?1:0)>CODE_ANIMATION_CAP){values.animation=CODE_ANIMATION_CAP;pool=automatic.filter(key=>key!=='animation');rest=remaining-CODE_ANIMATION_CAP;}
+      if(pool.length){const each=Math.floor(rest/pool.length),extra=rest%pool.length;pool.forEach((key,index)=>{values[key]=each+(index<extra?1:0);});}
     }
     box.querySelectorAll('[data-weight]').forEach(input=>{
       const automatic=autoFormats.has(input.dataset.weight);input.readOnly=automatic;
@@ -1835,7 +1846,7 @@ function openChannelSettings(channel) {
     $('settings-total').classList.toggle('invalid',!valid);$('settings-feedback').classList.toggle('invalid',!valid);
     // «Привести до 100%» is only offered while the shares do not add up to 100% (user, 1 November 2026)
     $('normalize-weights').hidden=valid || !finite || sum===0 || autoFormats.size>0;   // at 0% there is nothing to scale
-    $('settings-feedback').textContent=!finite?'Укажіть ціле число від 0 до 100 для кожного формату.':sum===100?'':sum===0?'Зараз усі частки 0%. Впишіть, скільки відсотків ролика займає кожен формат.':sum<100?`Не вистачає ${100-sum}%.`:`Забагато на ${sum-100}%.`;
+    $('settings-feedback').textContent=!finite?'Укажіть ціле число від 0 до 100 для кожного формату.':values.animation>CODE_ANIMATION_CAP?`Кодова анімація займає не більше ${CODE_ANIMATION_CAP}% ролика.`:sum===100?'':sum===0?'Зараз усі частки 0%. Впишіть, скільки відсотків ролика займає кожен формат.':sum<100?`Не вистачає ${100-sum}%.`:`Забагато на ${sum-100}%.`;
     const bar=$('settings-bar'),legend=$('settings-legend');bar.replaceChildren();legend.replaceChildren();
     const scale=Math.max(100,keys.reduce((total,key)=>total+(Number.isFinite(values[key])&&values[key]>0?values[key]:0),0));
     keys.forEach((key,index)=>{
@@ -1848,6 +1859,21 @@ function openChannelSettings(channel) {
     bar.classList.toggle('invalid',!valid);settingsLayout.setValidity(valid);
   }
   drawSummary();settingsLayout.ready(saveChannelSettings);
+}
+// Code animation takes at most a tenth of a film on every channel (user, 2 December 2026: «більше 10 ніколи в ніяких
+// проєктах»); store.cap_code_animation is the same rule on the server. The freed share goes to the other «Авто» formats
+// equally, else to the picture formats by their shares.
+const CODE_ANIMATION_CAP=10;
+function capCodeAnimation(values,keys,auto=new Set()){
+  if(!(values.animation>CODE_ANIMATION_CAP))return values;
+  const freed=values.animation-CODE_ANIMATION_CAP,next={...values,animation:CODE_ANIMATION_CAP};
+  const others=keys.filter(key=>auto.has(key)&&key!=='animation');
+  if(others.length){const rest=others.reduce((sum,key)=>sum+(next[key]||0),0)+freed,each=Math.floor(rest/others.length),extra=rest%others.length;others.forEach((key,index)=>{next[key]=each+(index<extra?1:0);});return next;}
+  let takers=['generated_photo','razgon_2d','generated_video'].filter(key=>keys.includes(key)&&next[key]>0);if(!takers.length)takers=['generated_photo'];
+  const total=takers.reduce((sum,key)=>sum+(next[key]||0),0),exact=takers.map(key=>total?freed*next[key]/total:freed/takers.length),parts=exact.map(Math.floor);
+  const left=Math.round(freed-parts.reduce((sum,value)=>sum+value,0));
+  exact.map((value,index)=>[value-parts[index],index]).sort((a,b)=>b[0]-a[0]||a[1]-b[1]).slice(0,left).forEach(([,index])=>parts[index]++);
+  takers.forEach((key,index)=>{next[key]=(next[key]||0)+parts[index];});return next;
 }
 function normalizeWeights(values,keys){if(keys.some(key=>!Number.isInteger(values[key])||values[key]<0||values[key]>100))throw new Error('Укажіть цілі числа від 0 до 100.');const total=keys.reduce((sum,key)=>sum+values[key],0);if(total===0)throw new Error('Сума 0%. Спочатку задайте хоча б одну частку.');const exact=keys.map(key=>values[key]/total*100),floors=exact.map(Math.floor),remain=100-floors.reduce((sum,value)=>sum+value,0);exact.map((value,index)=>[value-floors[index],index]).sort((a,b)=>b[0]-a[0]||a[1]-b[1]).slice(0,remain).forEach(([,index])=>floors[index]++);return Object.fromEntries(keys.map((key,index)=>[key,floors[index]]));}
 
@@ -2239,8 +2265,8 @@ $('monitor-audio').addEventListener('click',()=>{
   saveMonitorSettings();updateMonitorControls();renderPreview();status(state.monitorMuted?'Звук перегляду вимкнено.':'Звук перегляду увімкнено.');
 });
 $('monitor-volume').addEventListener('input',event=>{state.monitorVolume=Number(event.target.value)/100;state.monitorMuted=state.monitorVolume===0;if(state.monitorVolume>0)state.monitorPreviousVolume=state.monitorVolume;saveMonitorSettings();updateMonitorControls();renderPreview();});
-let repeatTimeline=false;
-try{repeatTimeline=localStorage.getItem('videokey.timeline.repeat')==='1';}catch{}
+function savedTimelineRepeat(){try{return localStorage.getItem('videokey.timeline.repeat')==='1';}catch{return false;}}
+let repeatTimeline=savedTimelineRepeat();
 function updateTimelineRepeat(){const button=$('timeline-repeat');button.setAttribute('aria-pressed',String(repeatTimeline));button.title=repeatTimeline?'Повтор перегляду увімкнено':'Повторювати перегляд';}
 updateTimelineRepeat();
 $('timeline-repeat').addEventListener('click',()=>{repeatTimeline=!repeatTimeline;try{localStorage.setItem('videokey.timeline.repeat',repeatTimeline?'1':'0');}catch{}updateTimelineRepeat();});

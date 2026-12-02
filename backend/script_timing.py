@@ -99,7 +99,7 @@ def build(project: dict, script: str) -> dict:
     channel = store.get_channel_folder(project["channel_id"], include_disabled=True)
     settings = store.validate_settings(store.read_channel_settings(channel, {}))
     if project.get("plan_weights") is not None:
-        settings = store.validate_settings({**settings, "weights": project["plan_weights"]})
+        settings = store.validate_settings({**settings, "weights": store.capped_weights(project["plan_weights"])})
     timed = estimate(script, channel_pace(project, settings))
     try:
         plan = planner.build_plan(script, settings, unicodedata.normalize("NFC", channel.name), timed["duration"], None, timed["sentences"])

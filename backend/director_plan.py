@@ -79,7 +79,7 @@ def channel_settings(project: dict) -> dict:
         raise store.StudioError("Канал проєкту не знайдено", 404)
     settings = dict(channel.get("settings") or {})
     if project.get("plan_weights") is not None:
-        settings["weights"] = project["plan_weights"]
+        settings["weights"] = store.capped_weights(project["plan_weights"])
         settings.pop('weights_auto', None)
     result = planner.effective_settings(settings)
     # a host frame on any channel (user, 5 November 2026): first and last frame, never two in a row, spread evenly
@@ -164,6 +164,7 @@ def sentences(pid: str) -> dict:
             "labels": {key: planner.LABELS.get(key, key) for key in targets}, "hints": {key: HINTS.get(key, "") for key in targets},
             "generated_image_style": settings.get("generated_image_style", ""),
             "tolerance": SHARE_TOLERANCE,
+            **({"ceilings": {"animation": store.CODE_ANIMATION_CAP}} if "animation" in targets else {}),
             "auto_formats": settings.get('weights_auto', []),
             "opening": [{"number": number, "format": kind} for number, kind in enumerate(rules, 1) if kind] or None,
             # the last frames counted from the end: 1 is the film's last frame
@@ -305,6 +306,12 @@ def apply(pid: str, frames, dry_run: bool = False, lenient: bool = False) -> dic
         # the studio's own rescue of a stuck plan moves a few host frames to other formats and lets the shares drift
         if not lenient and key not in settings.get('weights_auto', []) and abs(actual[key] - target) > SHARE_TOLERANCE:
             problems.append(f"«{labels[key]}»: {actual[key]:.1f}% тривалості замість {target:.1f}% (допуск ±{SHARE_TOLERANCE:g})")
+    # code animation has a ceiling on every channel, «Авто» or not (user, 2 December 2026: «більше 10 ніколи… може бути
+    # 11, 12, типу случайно»)
+    ceiling = store.CODE_ANIMATION_CAP + store.CODE_ANIMATION_SLACK
+    if not lenient and actual.get("animation", 0) > ceiling:
+        problems.append(f"«{planner.LABELS['animation']}»: {actual['animation']:.1f}% тривалості, а в жодному ролику її не більше "
+                        f"{store.CODE_ANIMATION_CAP}% (випадково до {ceiling}%): дай частині цих кадрів інший формат каналу")
     result = {"ok": not problems, "problems": problems, "frames": len(groups), "shares": actual, "targets": targets,
               "auto_formats": settings.get('weights_auto', [])}
     if problems or dry_run:
@@ -352,6 +359,7 @@ def rescue(pid: str, path=None) -> dict | None:
     settings = channel_settings(store.load_project(pid))
     targets = shares(settings)
     spare = [key for key, _ in sorted(targets.items(), key=lambda item: -item[1]) if key not in ("host", "text")]
+    spare = [key for key in spare if key != "animation"] or spare   # code animation has a ceiling: it is not the spare format
     if not spare:
         return None
     start_rules = (settings.get("opening_sequence") or [])[:OPENING_FRAMES] if isinstance(settings.get("opening_sequence"), list) else []

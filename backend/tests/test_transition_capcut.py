@@ -10,16 +10,15 @@ import sound_settings
 
 @unittest.skipUnless(sound_settings.capcut_transitions(), "CapCut trending sounds are not on this Mac")
 class CapcutTransitionSounds(unittest.TestCase):
-    def test_they_are_offered_after_the_studios_own_and_chosen_by_key(self):
+    def test_they_are_the_only_transition_sounds_and_chosen_by_key(self):
         catalog = sound_settings.transition_catalog()
         studio = [row for row in catalog if row['source_group'] == 'studio']
         capcut = [row for row in catalog if row['source_group'] == 'capcut']
-        self.assertEqual([row['id'] for row in studio], [key for key, _ in sound_settings.TRANSITIONS])
+        self.assertEqual(studio, [])   # the synthesized whoosh, silk and snap left the studio on 2 December 2026
         self.assertTrue(capcut and all(row['name'] == 'tr_' + row['id'] and row['preview_url'] for row in capcut))
-        self.assertLess(catalog.index(studio[-1]), catalog.index(capcut[0]))
         key = capcut[0]['id']
         sound = {'transitions': {'enabled': True, 'styles': ['air', key]}}
-        self.assertEqual(sound_settings.transition_names(sound), ['tr_air', 'tr_' + key])
+        self.assertEqual(sound_settings.transition_names(sound), ['tr_' + key])
         self.assertEqual(sound_settings.transition_names({'transitions': {'enabled': False, 'styles': [key]}}), [])
 
     def test_only_seam_sounds_were_chosen(self):
