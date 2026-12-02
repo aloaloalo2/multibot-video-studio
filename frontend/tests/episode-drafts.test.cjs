@@ -1,10 +1,10 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
-const source=fs.readFileSync(require('node:path').join(__dirname,'../episode-ideas.js'),'utf8');
+const source=fs.readFileSync(require('node:path').join(__dirname,'../script-length.js'),'utf8')+'\n'+fs.readFileSync(require('node:path').join(__dirname,'../episode-ideas.js'),'utf8');
 const topics={status:'done',stage:'ideas',day:'today',target_words:1200,ideas:[{title:'A fresh title',uk:''},{title:'Another title',uk:''}],used_idea_indexes:[]};
 const hooks={status:'done',stage:'openings',project_id:'project-a',target_words:1200,selected:{title:'A fresh title'},openings:[{text:'First hook',uk:''},{text:'Second hook',uk:''}]};
 function element(){
   let html='';return {isConnected:true,hidden:false,value:'',readOnly:false,nodes:[],messages:[],classList:{add(){},remove(){}},focus(){},after(){},before(){},append(){},remove(){this.isConnected=false},setAttribute(key,value){this[key]=value},
-    set innerHTML(value){html=value;this.nodes=[...value.matchAll(/<button\b([^>]*)>/g)].map(m=>({disabled:m[1].includes('disabled'),hidden:false,before(){},focus(){},classList:{add(){},remove(){}},setAttribute(key,value){this[key]=value},dataset:{entry:/data-entry="([^"]+)"/.exec(m[1])?.[1],opening:/data-opening="(\d+)"/.exec(m[1])?.[1],idea:/data-idea="(\d+)"/.exec(m[1])?.[1],ownTitle:/data-own-title="(\d+)"/.exec(m[1])?.[1]},id:/id="([^"]+)"/.exec(m[1])?.[1]}));if(value.includes('id="idea-words"'))this.words={value:'1200'};},
+    set innerHTML(value){html=value;this.nodes=[...value.matchAll(/<button\b([^>]*)>/g)].map(m=>({disabled:m[1].includes('disabled'),hidden:false,before(){},focus(){},classList:{add(){},remove(){}},setAttribute(key,value){this[key]=value},dataset:{entry:/data-entry="([^"]+)"/.exec(m[1])?.[1],opening:/data-opening="(\d+)"/.exec(m[1])?.[1],idea:/data-idea="(\d+)"/.exec(m[1])?.[1],ownTitle:/data-own-title="(\d+)"/.exec(m[1])?.[1]},id:/id="([^"]+)"/.exec(m[1])?.[1]}));if(value.includes('id="idea-words"'))this.words={value:'9'};},
     get innerHTML(){return html},querySelector(s){return s==='#reference-use-hero'?{checked:false}:s==='#idea-words'?this.words:s==='button'?this.nodes[0]:this.nodes.find(b=>'#'+b.id===s)},
     querySelectorAll(s){return s==='button'?this.nodes:this.nodes.filter(b=>s==='[data-opening]'?b.dataset.opening!==undefined:s==='[data-own-title]'?b.dataset.ownTitle!==undefined:b.dataset.idea!==undefined)},
     prepend(node){this.messages.unshift(node.innerHTML)}
@@ -49,17 +49,17 @@ test('an older catalog read cannot replace a selected topic or trigger a stale d
   const h=harness(async()=>h.calls.length===1?new Promise(resolve=>first=resolve):topics);
   const opening=h.context.openNewEpisodeWizard();
   await h.modes.nodes[1].onclick();h.root.querySelectorAll('[data-idea]')[0].onclick();
-  h.input.value='My edited title';h.root.words.value='2345';
+  h.input.value='My edited title';h.root.words.value='17';
   first({...topics,stale:true});await opening;
   assert.equal(h.input.value,'My edited title');assert.equal(h.input.hidden,false);
-  assert.equal(h.root.words.value,'2345');assert.equal(h.calls.length,2);
+  assert.equal(h.root.words.value,'17');assert.equal(h.calls.length,2);
 });
 test('a failed opening request preserves the edited title and word count for correction',async()=>{
   const h=harness(async(url,method)=>{if(method==='POST')throw Error('Temporarily unavailable');return topics});
   await h.context.openNewEpisodeWizard();await h.modes.nodes[1].onclick();h.root.querySelectorAll('[data-idea]')[0].onclick();
-  h.input.value='My edited title';h.root.words.value='2345';
+  h.input.value='My edited title';h.root.words.value='17';
   await h.root.querySelector('#ideas-create-openings').onclick();
-  assert.equal(h.input.value,'My edited title');assert.equal(h.root.words.value,'2345');
+  assert.equal(h.input.value,'My edited title');assert.equal(h.root.words.value,'17');
   assert.ok(h.root.messages.some(s=>s.includes('Temporarily unavailable')));
 });
 test('a late project draft cannot replace the script panel after project navigation',async()=>{

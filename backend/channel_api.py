@@ -106,14 +106,18 @@ def get(self, path, query, *, ensure_idle):
         last = episode_ideas.last_words(ideas_match.group(1))
         if last and not data.get('project_id'):
             data['target_words'] = last
+        import script_timing
+        data['words_per_minute'] = script_timing.words_per_minute(ideas_match.group(1))
         return self.json_response(data)
 
     match = re.fullmatch(r"/api/channels/([0-9a-f]{16})/script-words", path)
     if match:   # the script length every window starts from: the author's last number, else the recent average
         import episode_ideas
         store.get_channel_folder(match.group(1))
+        import script_timing
         return self.json_response({"target_words": episode_ideas.last_words(match.group(1)) or
-                                   episode_ideas.recommended_length(match.group(1))["target_words"]})
+                                   episode_ideas.recommended_length(match.group(1))["target_words"],
+                                   "words_per_minute": script_timing.words_per_minute(match.group(1))})
 
     if path == "/api/channels":
         return self.json_response({"channels": store.list_channels()})

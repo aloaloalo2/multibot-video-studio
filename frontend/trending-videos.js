@@ -103,13 +103,13 @@ function openTrendingIdea(video, preferredChannel='', onUsed=()=>{}){
   let generation,root,submit,titleTranslator,ready=false,sending=false,translating=false,wordsEdited=false,channelRead=0;
   const live=()=>root?.isConnected&&state.modalGeneration===generation&&state.navigation===navigation&&!$('modal-backdrop').hidden;
   const valid=()=>ready&&!sending&&!translating&&!!root?.querySelector('[name="channel"]').value&&!!root?.querySelector('[name="title"]').value.trim();
-  modal('Використати ідею',`<div class="trend-idea-form"><label>Канал<select name="channel" aria-label="Канал для ідеї">${selected?'':'<option value="" selected disabled>Оберіть канал</option>'}${channels.map(c=>`<option value="${esc(c.id)}" ${c.id===selected?.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></label><div class="trend-idea-rest" ${selected?'':'hidden'}><label>Заголовок<span class="trend-title-row"><span class="trend-title-flag trend-language" title="Мова заголовка"></span><input name="title" aria-label="Заголовок випуску" type="text" maxlength="100" value="${esc(video.title)}"></span></label><figure class="trend-idea-video"><img class="trend-idea-preview" src="https://i.ytimg.com/vi/${video.id}/hqdefault.jpg" alt="Прев’ю конкурента"><figcaption class="trend-title-original"></figcaption></figure><label class="trend-idea-check"><input name="use_thumbnail" type="checkbox" checked><span>Використовувати прев’ю конкурента</span></label><label class="trend-idea-check" data-hero-choice><input name="use_hero" type="checkbox" ${selected?.hero_reference?'checked':'disabled'}><span class="trend-hero-avatar"></span><span>Використати ведучого каналу на прев’ю</span></label><label class="trend-idea-check" data-wishes-choice hidden><input name="use_wishes" type="checkbox"><span>Адаптувати під мій стиль</span><span class="trend-style-strip"></span></label><label class="episode-word-count trend-idea-words">Сценарій <input name="words" aria-label="Обсяг сценарію" type="number" min="200" max="15000" step="1" value="2000"> слів</label></div><p class="trend-idea-feedback muted" role="status" hidden></p></div>`,[{
+  modal('Використати ідею',`<div class="trend-idea-form"><label>Канал<select name="channel" aria-label="Канал для ідеї">${selected?'':'<option value="" selected disabled>Оберіть канал</option>'}${channels.map(c=>`<option value="${esc(c.id)}" ${c.id===selected?.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></label><div class="trend-idea-rest" ${selected?'':'hidden'}><label>Заголовок<span class="trend-title-row"><span class="trend-title-flag trend-language" title="Мова заголовка"></span><input name="title" aria-label="Заголовок випуску" type="text" maxlength="100" value="${esc(video.title)}"></span></label><figure class="trend-idea-video"><img class="trend-idea-preview" src="https://i.ytimg.com/vi/${video.id}/hqdefault.jpg" alt="Прев’ю конкурента"><figcaption class="trend-title-original"></figcaption></figure><label class="trend-idea-check"><input name="use_thumbnail" type="checkbox" checked><span>Використовувати прев’ю конкурента</span></label><label class="trend-idea-check" data-hero-choice><input name="use_hero" type="checkbox" ${selected?.hero_reference?'checked':'disabled'}><span class="trend-hero-avatar"></span><span>Використати ведучого каналу на прев’ю</span></label><label class="trend-idea-check" data-wishes-choice hidden><input name="use_wishes" type="checkbox"><span>Адаптувати під мій стиль</span><span class="trend-style-strip"></span></label><label class="episode-word-count trend-idea-words">Тривалість ${scriptLengthInput('name="words" aria-label="Тривалість ролика"',2000)}</label></div><p class="trend-idea-feedback muted" role="status" hidden></p></div>`,[{
     label:'Створити відео',icon:'magic',primary:true,enabled:valid,run:async()=>{
       if(!live()||!valid())return;
       const cid=root.querySelector('[name="channel"]').value,title=root.querySelector('[name="title"]').value.trim();
-      const count=Number(words.value);
+      const count=scriptLengthWords(words);
       const note=root.querySelector('.trend-idea-feedback');
-      if(!isStream()&&(!Number.isInteger(count)||count<200||count>15000)){note.hidden=false;note.textContent='Вкажіть обсяг від 200 до 15 000 слів';return;}
+      if(!isStream()&&(!Number.isInteger(count)||!scriptLengthValid(count))){note.hidden=false;note.textContent='Вкажіть тривалість '+scriptLengthLimits(words.dataset.wpm);return;}
       if(title.length>100){note.hidden=false;note.textContent='Скоротіть заголовок до 100 символів';return;}
       const useThumbnail=root.querySelector('[name="use_thumbnail"]').checked;
       sending=true;note.hidden=true;root.querySelectorAll('input,select').forEach(field=>field.disabled=true);words.disabled=true;titleTranslator.refresh();
@@ -162,7 +162,7 @@ function openTrendingIdea(video, preferredChannel='', onUsed=()=>{}){
   }
   titleTranslator=bindTitleTranslation(root.querySelector('[name="title"]'),{channelId:()=>root.querySelector('[name="channel"]').value,live,enabled:()=>!sending,onBusy:value=>{translating=value;if(live())submit.disabled=!valid();}});
   $('modal-body').channelSettingsCleanup=()=>titleTranslator.dispose();
-  words.oninput=()=>{wordsEdited=true;};
+  words.oninput=()=>{wordsEdited=true;};scriptLengthWatch(words);
   const syncHero=()=>{
     const field=root.querySelector('[name="use_hero"]'),hasHero=!!channels.find(channel=>channel.id===root.querySelector('[name="channel"]').value)?.hero_reference;
     const heroUrl=channels.find(channel=>channel.id===root.querySelector('[name="channel"]').value)?.hero_reference?.url;
@@ -197,7 +197,7 @@ function openTrendingIdea(video, preferredChannel='', onUsed=()=>{}){
     if(!cid)return;
     try{
       const data=await api(`/api/channels/${encodeURIComponent(cid)}/episode-ideas?view=topics`);
-      if(live()&&version===channelRead&&!sending&&!wordsEdited&&Number.isInteger(data.target_words))words.value=data.target_words;
+      if(live()&&version===channelRead&&!sending)scriptLengthSet(words,!wordsEdited&&Number.isInteger(data.target_words)?data.target_words:null,data.words_per_minute);
     }catch(error){/* The editable default remains available when a recommendation cannot be read. */}
   }
   root.querySelector('[name="channel"]').onchange=()=>{root.querySelector('.trend-idea-rest').hidden=!root.querySelector('[name="channel"]').value;syncWorkflow();submit.disabled=!valid();titleTranslator.refresh();toChannelLanguage();const field=root.querySelector('[name="use_hero"]');field.checked=!!channels.find(channel=>channel.id===root.querySelector('[name="channel"]').value)?.hero_reference;syncHero();recommendation();};

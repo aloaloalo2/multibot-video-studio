@@ -227,6 +227,21 @@ def start_project(pid, body):
         if not data: raise store.StudioError('У цьому випуску немає збережених зачинів', 404)
         if body.get('request_id') and data.get('request_id') == body['request_id']: return public(data)
         current = ACTIVE.get(pid)
+        if action == 'discard':
+            # the trash on a paused openings or script card: the paused step is dropped and the draft closed, so the
+            # author starts again with another length (user, 2 December 2026: «на паузу поставив… нема смітника…
+            # не можу видалити і змінити обсяг»)
+            if current:
+                raise store.StudioError('Спершу поставте роботу Opus на паузу.', 409)
+            import episode_pause
+            episode_pause.started_by_hand(pid, 'writing')
+            # the draft goes away whole: «Створити зачини» then asks the length again and starts clean
+            (store.project_dir(pid) / 'episode-draft.json').unlink(missing_ok=True)
+            legacy = store.read_json(path(cid), {}) or {}
+            if legacy.get('project_id') == pid:   # read_project falls back to the channel's draft: it no longer points here
+                legacy.pop('project_id', None)
+                store.atomic_json(path(cid), legacy)
+            return {'project_id': pid, 'status': 'discarded'}
         if action == 'cancel':
             if current:
                 writing_jobs.cancel(current)

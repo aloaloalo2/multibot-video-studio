@@ -90,8 +90,15 @@ function mountEpisodeDraftPanel(root,pid,initial,panel){
       timer=setTimeout(poll,2000);return;
     }
     if(data.writing_paused){
-      root.innerHTML=`<div class="episode-writing-card"><div class="episode-writing" role="status"><strong>${esc(data.writing_paused)}</strong></div><button type="button" id="episode-draft-play" class="production-control episode-draft-stop" title="Продовжити роботу Opus" aria-label="Продовжити роботу Opus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 10 7-10 7z" fill="currentColor"/></svg></button></div>`;
+      root.innerHTML=`<div class="episode-writing-card"><div class="episode-writing" role="status"><strong>${esc(data.writing_paused)}</strong></div><button type="button" id="episode-draft-play" class="production-control episode-draft-stop" title="Продовжити роботу Opus" aria-label="Продовжити роботу Opus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 10 7-10 7z" fill="currentColor"/></svg></button><button type="button" id="episode-draft-discard" class="production-control episode-draft-stop" title="Видалити й почати заново" aria-label="Видалити й почати заново"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg></button></div>`;
       root.querySelector('#episode-draft-play').onclick=()=>pauseWriting('resume');
+      root.querySelector('#episode-draft-discard').onclick=async()=>{
+        if(sending||!confirm('Видалити зачини? Потім можна створити нові з іншою тривалістю.'))return;
+        sending=true;lock();
+        try{await api(endpoint,'POST',{action:'discard'});}
+        catch(error){sending=false;signature='';status(error.message,true);poll();return;}
+        sending=false;state.episodeDraft=null;dispose();delete panel.dataset.planKey;refreshProjects().catch(()=>{});renderProject();
+      };
       return;
     }
     if(data.script_saved||data.stage==='metadata'){
@@ -143,7 +150,7 @@ async function openManualProjectOpenings(project){
   const supported=health.manual_project_openings===true;
   // the length starts from the author's last number on this channel (27 November 2026: «має підставлятися… значення,
   // яке ми вказували раніше… навіть якщо я проект удалюю»)
-  const words=await api(`/api/channels/${encodeURIComponent(project.channel_id)}/script-words`).then(d=>Number.isInteger(d?.target_words)?d.target_words:2000,()=>2000);
+  const length=await api(`/api/channels/${encodeURIComponent(project.channel_id)}/script-words`).then(d=>({words:Number.isInteger(d?.target_words)?d.target_words:2000,wpm:d?.words_per_minute}),()=>({words:2000}));
   const entry=await flushScriptDraft(project);
   if(state.project?.id!==pid||state.navigation!==navigation)return;
   if((entry.text||'').trim())throw Error('У проєкті вже є сценарій.');
@@ -151,10 +158,10 @@ async function openManualProjectOpenings(project){
   if(existing?.project_id===pid&&episodeDraftPending(existing)){renderProject();return;}
   const requestId=crypto.randomUUID();let modalGeneration;
   const current=()=>state.project?.id===pid&&state.navigation===navigation&&state.modalGeneration===modalGeneration;
-  modal('Створити зачини',`<p>${esc(project.name)}</p><label class="episode-word-count">Обсяг сценарію <input id="manual-opening-words" type="number" min="200" max="15000" step="1" value="${words}"> слів</label>${supported?'':'<p class="muted">Оновлення буде доступне після завершення поточної роботи студії. Потім оновіть сторінку.</p>'}`,[{
+  modal('Створити зачини',`<p>${esc(project.name)}</p><label class="episode-word-count">Тривалість ${scriptLengthInput('id="manual-opening-words"',length.words,length.wpm)}</label>${supported?'':'<p class="muted">Оновлення буде доступне після завершення поточної роботи студії. Потім оновіть сторінку.</p>'}`,[{
     label:'Створити зачини · Opus',icon:'magic',primary:true,enabled:()=>supported,run:async()=>{
-      const input=$('manual-opening-words'),count=Number(input?.value);
-      if(!Number.isInteger(count)||count<200||count>15000)throw Error('Задайте від 200 до 15000 слів.');
+      const input=$('manual-opening-words'),count=scriptLengthWords(input);
+      if(!scriptLengthValid(count))throw Error('Вкажіть тривалість '+scriptLengthLimits(length.wpm)+'.');
       if(!current())return;
       const latest=await flushScriptDraft(project);
       if((latest.text||'').trim())throw Error('У проєкті вже є сценарій.');
@@ -164,5 +171,6 @@ async function openManualProjectOpenings(project){
       state.episodeDraft=data;closeModal();renderProject();
     }
   }]);
+  scriptLengthWatch($('manual-opening-words'));
   modalGeneration=state.modalGeneration;
 }

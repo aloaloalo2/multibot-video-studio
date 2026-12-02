@@ -157,3 +157,37 @@ def start(pid: str) -> bool:
         import traceback
         traceback.print_exc()
         return False
+
+
+def words_per_minute(cid: str) -> int:
+    """How many script words a minute of this channel's voice holds, from its latest voiced episodes (pauses included),
+    so the author types a length in minutes and the writer gets words (user, 2 December 2026: «замість сценарій
+    вказати довжину в хвилинах… воно саме конвертує в кількість слів»). 140 before the channel has a voiced episode."""
+    import re
+    seconds = words = used = 0
+    found = []
+    for path in (store.DATA_ROOT / "projects").glob("*/project.json"):
+        try:
+            item = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if item.get("channel_id") == cid and not item.get("deleted_at"):
+            found.append(item)
+    for item in sorted(found, key=lambda p: p.get("plan_updated_at") or 0, reverse=True):
+        if used >= HISTORY:
+            break
+        try:
+            plan = store.load_project_plan(item["id"])
+        except (store.StudioError, OSError, ValueError, TypeError, KeyError):
+            continue
+        timing = (plan or {}).get("timing") or {}
+        duration = (timing.get("audio") or {}).get("duration")
+        text = (plan or {}).get("spoken_script") or (plan or {}).get("script") or ""
+        count = len(re.findall(r"[^\W\d_]+(?:['’-][^\W\d_]+)*", text))
+        if timing.get("status") != "audio_synced" or not duration or count < 100:
+            continue
+        seconds += float(duration)
+        words += count
+        used += 1
+    return max(60, min(260, round(words / seconds * 60))) if seconds >= 60 else 140
+
