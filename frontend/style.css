@@ -3875,3 +3875,4 @@ body.export-locked .project-name{cursor:text;user-select:text}
 .project-stream-pause-in{display:inline-grid;place-items:center;width:18px;height:18px;margin:-2px 0 -2px -3px;border-radius:50%;cursor:pointer}
 .project-stream-pause-in:hover{background:#ffffff26}
 .project-stream-pause-in svg{width:14px;height:14px}
+.project-publish .project-stream-pause-in svg path{fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round}
