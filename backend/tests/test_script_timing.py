@@ -52,6 +52,33 @@ class KeepFramesTest(unittest.TestCase):
         self.assertEqual(kept["frames"][1]["start"], 8.3)
         self.assertNotIn("director_stale", kept)
 
+    def test_a_host_frame_keeps_both_its_cuts_on_the_real_voice(self):
+        script = "Первое предложение про звёзды. Второе говорит ведущий и оно довольно длинное. Третье снова про небо."
+        texts = planner.split_sentences(script)
+        timed = script_timing.estimate(script, 0.08)
+        estimated = planner.build_plan(script, SETTINGS, "Канал", timed["duration"], None, timed["sentences"])
+        rows = estimated["timing"]["sentences"]
+        cuts = (planner.HOST_INSET, planner.HOST_INSET_END)
+        times = planner.aligned_times([[t] for t in texts], rows, timed["duration"], None, [0, cuts, 0])
+        estimated["frames"] = [{"number": n, "start": round(a, 3), "end": round(b, 3), "sentences": [text], "sentence_timings": [row],
+                                "format": "stock_photo"} for n, (text, row, (a, b)) in enumerate(zip(texts, rows, times), 1)]
+        estimated["frames"][1].update(format="host", host_inset=cuts[0], host_inset_end=cuts[1])
+        estimated["frame_source"] = planner.DIRECTOR_FRAME_SOURCE
+        estimated["timing"]["status"] = script_timing.ESTIMATE
+        real = [{"text": texts[0], "start": 0.3, "end": 2.0}, {"text": texts[1], "start": 2.4, "end": 7.9},
+                {"text": texts[2], "start": 8.3, "end": 9.5}]
+        synced = planner.build_plan(script, SETTINGS, "Канал", 10.0, None, real)
+        synced["timing"]["audio"] = {"duration": 10.0}
+        kept = planner.keep_director_frames(synced, estimated)   # raised «Таймінги кадрів змінилися» with the end cut lost
+        host = kept["frames"][1]
+        self.assertEqual((host["host_inset"], host["host_inset_end"]), cuts)
+        self.assertEqual((host["start"], host["end"]), (round(2.4 + cuts[0], 3), round(7.9 - cuts[1], 3)))
+        old = dict(estimated, frames=[{k: v for k, v in f.items() if k != "host_inset_end"} for f in estimated["frames"]])
+        old["frames"][1]["end"] = round(planner.aligned_times([[t] for t in texts], rows, timed["duration"], None, [0, cuts[0], 0])[1][1], 3)
+        before = planner.keep_director_frames(synced, old)["frames"][1]   # a frame made before keeps its one cut
+        self.assertNotIn("host_inset_end", before)
+        self.assertEqual(before["end"], round(7.9 - cuts[0], 3))
+
 
 class RetimeTest(unittest.TestCase):
     def packet(self, rows, duration):

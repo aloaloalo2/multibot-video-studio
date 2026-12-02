@@ -616,7 +616,9 @@ def keep_director_frames(plan, previous):
     times = aligned_times(groups, timings, plan["timing"]["audio"]["duration"], None, [host_insets(f) for f in previous["frames"]])
     frames, offset = [], 0
     for number, (old_frame, group, (start, end)) in enumerate(zip(previous["frames"], groups, times), 1):
-        frame = {key: old_frame[key] for key in ("format", "episode", "scene", "visual", "music", "host_inset") if key in old_frame}
+        # both cuts of a host frame move together: with the end cut lost the check below expected the start's 0.35 s at
+        # the end too and refused every plan with a host («Таймінги кадрів змінилися», 2 December 2026)
+        frame = {key: old_frame[key] for key in ("format", "episode", "scene", "visual", "music", "host_inset", "host_inset_end") if key in old_frame}
         frame.update(number=number, start=round(start, 3), end=round(end, 3), sentences=group,
                      sentence_timings=copy.deepcopy(timings[offset:offset + len(group)]))
         frames.append(frame)
