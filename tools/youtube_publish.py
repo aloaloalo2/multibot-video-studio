@@ -196,6 +196,11 @@ def video(project: dict) -> Path:
     raise studio.Failure("У випуску ще немає готового MP4: спершу «Експорт MP4»")
 
 
+def is_stream(project: dict) -> bool:
+    rows = studio.call("GET", "/api/channels").get("channels", [])
+    return next(((row.get("settings") or {}).get("stream_24_7") is True for row in rows if row.get("id") == project["channel_id"]), False)
+
+
 def cover(project: dict) -> Path | None:
     for path in (Path(project["episode_path"]) / "Превью.png", DATA / "projects" / project["id"] / "preview" / "Превью.png"):
         if path.is_file():
@@ -405,6 +410,9 @@ def prepare(ref: str) -> dict:
                                "вона вимагає (наприклад, для Kevin MacLeod: назва, автор, incompetech.com, CC BY 4.0). "
                                "Якщо ліцензію знайти не вдалося, зупинись і скажи автору.")
     mp4, png = video(project), cover(project)
+    # a 24/7 stream goes out without a thumbnail of ours: YouTube's own frame stays (user, 2 December 2026)
+    if is_stream(project):
+        png = None
     # names unique to the episode and the cover's version: a browser never hands Studio another episode's cached cover
     # (19 November 2026: Titan's upload first got the black-hole film's cover from the cache)
     video_name = f"video-{project['id']}.mp4"
