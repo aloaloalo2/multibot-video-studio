@@ -124,8 +124,25 @@ def stop(pid: str) -> int:
     return len(processes)
 
 
+_CALM = threading.local()
+
+
+class background:
+    """The renders this thread starts inside run at a low priority. Drawing ahead (the CapCut warm-up of an opened
+    episode) ran its Chromium and ffmpeg at the same priority as the export and the open editor: the list of projects
+    answered in 6–13 s while it worked (2 December 2026 audit)."""
+
+    def __enter__(self):
+        self.was = getattr(_CALM, "on", False)
+        _CALM.on = True
+
+    def __exit__(self, *failure):
+        _CALM.on = self.was
+
+
 def _run_once(arguments: list, timeout: int, pid: str | None = None) -> dict:
-    process = subprocess.Popen(["node", str(RENDERER), "--studio", STUDIO_URL, "--modules", str(_modules()), *arguments],
+    calm = ["nice", "-n", "15"] if getattr(_CALM, "on", False) else []
+    process = subprocess.Popen([*calm, "node", str(RENDERER), "--studio", STUDIO_URL, "--modules", str(_modules()), *arguments],
                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     with _RUNNING_LOCK:
         RUNNING.setdefault(pid, set()).add(process)

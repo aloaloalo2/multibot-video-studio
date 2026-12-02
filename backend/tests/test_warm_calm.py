@@ -1,0 +1,86 @@
+"""Drawing ahead stays out of the way: low priority for its renders, and no work while an export is being made."""
+import sys
+import time
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import app  # noqa: E402
+import joins  # noqa: E402
+import motion_code  # noqa: E402
+
+
+class Renderer:
+    returncode = 0
+
+    def __init__(self, command, **options):
+        self.args = command
+        started.append(command)
+
+    def communicate(self, timeout=None):
+        return '{"ok": true}', ''
+
+
+started: list = []
+
+
+class CalmRenderTest(unittest.TestCase):
+    def setUp(self):
+        started.clear()
+
+    def test_a_render_started_in_the_background_runs_at_a_low_priority_and_the_others_do_not(self):
+        with patch.object(motion_code.subprocess, "Popen", Renderer), patch.object(motion_code, "_modules", return_value=Path("modules")):
+            motion_code._run_once(["--spec", "a"], 5, "p")
+            with motion_code.background():
+                motion_code._run_once(["--spec", "b"], 5, "p")
+            motion_code._run_once(["--spec", "c"], 5, "p")
+        self.assertEqual([command[0] for command in started], ["node", "nice", "node"])
+        self.assertEqual(started[1][:4], ["nice", "-n", "15", "node"])
+
+
+class WarmUpWaitsTest(unittest.TestCase):
+    def test_the_warm_up_draws_nothing_while_an_export_is_made_and_then_draws_calmly(self):
+        kind = sorted(joins.CAPCUT)[0]
+        project = {"id": "warm-calm", "revision": 7, "join_transitions": [{"id": "j1", "seam": 4.0, "type": kind, "duration": .5}]}
+        working = [True, True, True]
+        drawn = []
+
+        def exporting():
+            return bool(working and working.pop())
+
+        def preview(given, join_id):
+            drawn.append((join_id, bool(working), getattr(motion_code._CALM, "on", False)))
+            return {}
+
+        app.CAPCUT_WARMED.pop("warm-calm", None)
+        with patch.object(app.store, "load_project", return_value=project), patch.object(app, "active_export", return_value=None), \
+                patch.object(app, "exports_working", side_effect=exporting), patch.object(app, "capcut_transition_preview", side_effect=preview), \
+                patch.object(app.time, "sleep", lambda seconds: None), patch.object(app, "UPDATE_RESTARTING", False):
+            app.warm_capcut("warm-calm", project)
+            deadline = time.monotonic() + 5
+            while "warm-calm" in app.CAPCUT_WARMING and time.monotonic() < deadline:
+                time.sleep(.01)
+        self.assertEqual(drawn, [("j1", False, True)])   # after the export's last moment, with the calm mark on
+        self.assertEqual(app.CAPCUT_WARMED.get("warm-calm"), 7)
+        app.CAPCUT_WARMED.pop("warm-calm", None)
+
+    def test_only_an_export_being_made_counts_a_waiting_one_does_not(self):
+        with app.JOBS_LOCK:
+            saved = dict(app.ACTIVE_EXPORTS)
+            app.ACTIVE_EXPORTS.clear()
+            app.ACTIVE_EXPORTS["a"] = {"job": {"status": "queued"}, "cancel": False}
+        try:
+            self.assertFalse(app.exports_working())
+            app.ACTIVE_EXPORTS["b"] = {"job": {"status": "running"}, "cancel": False}
+            self.assertTrue(app.exports_working())
+            app.ACTIVE_EXPORTS["b"] = {"job": {"status": "queued"}, "cancel": False, "preparing": True}
+            self.assertTrue(app.exports_working())
+        finally:
+            with app.JOBS_LOCK:
+                app.ACTIVE_EXPORTS.clear()
+                app.ACTIVE_EXPORTS.update(saved)
+
+
+if __name__ == "__main__":
+    unittest.main()

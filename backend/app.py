@@ -1619,6 +1619,14 @@ WARM_MIN_FREE = 6 * 1024 ** 3
 EXPORT_MIN_FREE = 4 * 1024 ** 3   # the least free space an export starts with
 
 
+def exports_working() -> bool:
+    """An export of any film is being made now (waiting ones in the queue do not count). The warm-up of an opened
+    episode stood aside only for that episode's own export and took the three browsers of the motion code from another
+    film's export (2 December 2026 audit)."""
+    with JOBS_LOCK:
+        return any(entry['job'].get('status') in {'running', 'cancelling'} or entry.get('preparing') for entry in ACTIVE_EXPORTS.values())
+
+
 def warm_capcut(pid: str, project: dict | None = None) -> None:
     """Every CapCut transition of an episode drawn ahead in the background, one at a time and at the lowest priority,
     once the editor has asked for one: a seam the author jumps to played a plain dissolve while its picture was drawn,
@@ -1651,14 +1659,20 @@ def warm_capcut(pid: str, project: dict | None = None) -> None:
                             or shutil.disk_usage(store.DATA_ROOT).free < WARM_MIN_FREE:
                         stopped.set()
                         return
-                    while CAPCUT_DEMAND:   # the editor's own request draws first
+                    if CAPCUT_DEMAND:   # the editor's own request draws first
                         time.sleep(.2)
+                        continue
+                    if exports_working():   # an export has the processor and the browsers to itself
+                        time.sleep(2)
+                        continue
                     try:
                         join = todo.pop(0)
                     except IndexError:
                         return
                     try:
-                        capcut_transition_preview(project, join["id"])
+                        import motion_code
+                        with motion_code.background():
+                            capcut_transition_preview(project, join["id"])
                     except Exception as error:   # noqa: BLE001 - one seam failing never stops the others
                         print(f"CapCut warm-up {pid} {join['id']}: {error}", file=sys.stderr, flush=True)
 
