@@ -111,6 +111,34 @@ class ExportControlTest(unittest.TestCase):
             entry=app.ACTIVE_EXPORTS.pop(job['id'],None)
         if entry and entry.get('project_guard'):entry['project_guard'].close()
 
+    def test_a_prepared_export_stays_active_while_its_manifest_is_built(self):
+        """2 December 2026, Karl Brenner: the job left ACTIVE_EXPORTS before start_export took it, and for the minutes a slow
+        motion-code layer rendered inside the manifest it read «Експорт перервано: студію перезапустили»."""
+        import threading, motion_code
+        project=store.create_project(store.channel_id(self.channel),'Hand over')
+        ready={'stage':'audio_synced','plan_ready':True,'export_ready':True,'reason':''}
+        building,release,started=threading.Event(),threading.Event(),[]
+        def slow_manifest(_project):building.set();release.wait(5);return {'timeline_layers':[]}
+        def queued(job,*args):started.append(job['id'])
+        state={'pending':[{'id':'c'}]}
+        def rendered(_project,*_progress):state['pending']=[]
+        with patch.object(store,'plan_readiness',return_value=ready), \
+             patch.object(motion_code,'pending',side_effect=lambda _p:state['pending']), \
+             patch.object(motion_code,'render_all',side_effect=rendered), \
+             patch.object(app,'normalize_for_engine',side_effect=slow_manifest), \
+             patch.object(app,'_queued_render_worker',side_effect=queued):
+            job=app.start_export(project,True)
+            self.assertTrue(building.wait(2))
+            self.assertEqual(app.active_export(project['id'])['id'],job['id'])   # still an export of this server
+            self.assertEqual(app.load_job(job['id'])['status'],'queued')
+            release.set()
+            deadline=time.monotonic()+5
+            while not started and time.monotonic()<deadline:time.sleep(.02)
+            self.assertEqual(started,[job['id']])
+        with app.JOBS_LOCK:
+            entry=app.ACTIVE_EXPORTS.pop(job['id'],None)
+        if entry and entry.get('project_guard'):entry['project_guard'].close()
+
     def test_export_is_blocked_while_agent_owns_project(self):
         project = store.create_project(store.channel_id(self.channel), 'Agent export lock')
         guard = app.agent_runtime.acquire_project_guard(project['id'], 'agent')

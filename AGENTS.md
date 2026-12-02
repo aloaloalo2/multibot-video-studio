@@ -1674,3 +1674,7 @@ The user: «пише вже завершені проекти, хоча там �
 `motion_code.looks` reads the memo again once it has a browser: fourteen summaries of one film each drew the same clips and the agents' `summary` stood for ten minutes.
 
 The export window of a regular channel offers only the quality: «Підготувати для Stream Studio · H.265» stays a choice of a 24/7 stream channel (`stream_24_7`), where it stands among the export formats (user, 2 December 2026).
+
+## A prepared export stays an export; slow motion code gets its time (2 December 2026)
+
+Karl Brenner's «Kann man unser Universum verlassen?» failed its export four times: the background of a text frame draws a canvas blur over the whole frame, about a frame a second in headless Chromium, and `motion_code._render` cut it after 30 s per second of the clip without counting its pads. `motion_code.render_timeout` now gives 120 s per second of the clip with its pads, at least 300 s. While that layer rendered inside `start_export` the job read «Експорт перервано: студію перезапустили» and the restart guard did not see it, because `_prepare_then_export` had taken it out of `ACTIVE_EXPORTS` before `start_export` put the export in: the job now stays there until `start_export` replaces it (a cancel in between ends it as cancelled). Test: `test_a_prepared_export_stays_active_while_its_manifest_is_built`.

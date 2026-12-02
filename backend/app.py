@@ -1008,7 +1008,13 @@ def start_export(project: dict, confirmation: bool, bitrate=None, prepared: str 
         job.update(razgon_completed=0, razgon_total=len(set(mixed["blocks"].values())))
     with JOBS_LOCK:
         existing = active_export(project['id'])
-        if existing:
+        handed = ACTIVE_EXPORTS.get(jid) if prepared else None   # the job _prepare_then_export still holds for us
+        if handed is not None and not (handed.get('preparing') and existing and existing['id'] == jid):
+            handed = None
+        if handed is not None and handed['cancel']:
+            manifest_path.unlink(missing_ok=True)
+            raise store.StudioError("Експорт скасовано", 409)
+        if existing and handed is None:
             manifest_path.unlink(missing_ok=True)
             return existing
         # what a killed or crashed export of this project left behind: GPU work folders and old manifests
@@ -1085,15 +1091,23 @@ def _prepare_then_export(project: dict, bitrate=None, stream_optimized=False) ->
             motion_code.render_all(store.load_project(pid), prepared)
         except Exception as failure:   # noqa: BLE001 - the export's own call reports a clip that still fails
             print(f"[export] {pid}: motion code not rendered ahead: {failure}", flush=True)
+        # the job stays in ACTIVE_EXPORTS until start_export puts the export itself in its place: taken out here, it read
+        # «Експорт перервано: студію перезапустили» for the minutes the manifest took, and the restart guard did not see
+        # it (2 December 2026, Karl Brenner: a slow motion-code layer rendered inside that gap)
         with JOBS_LOCK:
-            ACTIVE_EXPORTS.pop(job["id"], None)
             cancelled = entry['cancel']
+            if cancelled:
+                ACTIVE_EXPORTS.pop(job["id"], None)
         if not cancelled:
             try:
                 start_export(store.load_project(pid), True, bitrate, prepared=job["id"], stream_optimized=stream_optimized)
                 return
             except Exception as failure:   # noqa: BLE001 - the card shows why
                 error = str(failure)
+            with JOBS_LOCK:
+                if ACTIVE_EXPORTS.get(job["id"]) is entry:
+                    ACTIVE_EXPORTS.pop(job["id"], None)
+                cancelled = entry['cancel']
         job.update(status='cancelled' if cancelled else 'failed', error=None if cancelled else error, queue_position=None)
         save_job(job)
         with EXPORT_CONDITION:

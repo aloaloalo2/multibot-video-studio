@@ -267,10 +267,18 @@ def render(project: dict, clip: dict) -> Path:
             return _render(data, clip, target, project.get("id"))
 
 
+def render_timeout(data: dict) -> int:
+    """Seconds a clip's render may take before it counts as hung. A canvas blur over the whole frame draws about a frame
+    a second in headless Chromium, slower beside other renders: 30 s per second of the clip, its pads not counted, cut
+    Karl Brenner's 6.6 s text background four times and failed the export (2 December 2026)."""
+    seconds = float(data["duration"]) + float(data.get("pad_head") or 0) + float(data.get("pad_tail") or 0)
+    return max(300, int(seconds * 120))
+
+
 def _render(data: dict, clip: dict, target: Path, pid: str | None = None) -> Path:
     spec_file = target.with_suffix(".json")
     store.atomic_json(spec_file, data)
-    answer = _run(["--spec", str(spec_file), "--out", str(target)], timeout=max(120, int(data["duration"] * 30)), pid=pid)
+    answer = _run(["--spec", str(spec_file), "--out", str(target)], timeout=render_timeout(data), pid=pid)
     if not answer.get("ok") or not target.is_file():
         raise store.StudioError(f"Моушн-код «{clip.get('title') or clip.get('id')}»: {answer.get('error') or 'не вдалося відрендерити'}")
     return target
