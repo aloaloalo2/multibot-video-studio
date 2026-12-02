@@ -235,7 +235,7 @@ def apply(pid: str, frames, dry_run: bool = False, lenient: bool = False) -> dic
     duration = float(plan["timing"]["audio"]["duration"])
     try:
         filmed_groups = {tuple(group) for group in keep}
-        insets = [planner.HOST_INSET if kind == "host" and tuple(group) not in filmed_groups else 0 for kind, group in zip(kinds, groups)]
+        insets = [(planner.HOST_INSET, planner.HOST_INSET_END) if kind == "host" and tuple(group) not in filmed_groups else 0 for kind, group in zip(kinds, groups)]
         sentence_groups = [[texts[n - 1] for n in group] for group in groups]
         times = planner.aligned_times(sentence_groups, timings, duration, None, insets)
         spoken_times = planner.aligned_times(sentence_groups, timings, duration, None)   # a host's length is his whole phrase
@@ -314,7 +314,7 @@ def apply(pid: str, frames, dry_run: bool = False, lenient: bool = False) -> dic
         frame = {"number": number, "start": round(start, 3), "end": round(end, 3), "sentences": [texts[n - 1] for n in group],
                  "sentence_timings": [dict(timings[n - 1]) for n in group], "format": kind}
         if inset:
-            frame["host_inset"] = inset   # its edges sit inside the host's speech (planner.aligned_times)
+            frame["host_inset"], frame["host_inset_end"] = inset   # its edges sit inside the host's speech (planner.aligned_times)
         if idea:
             frame["visual"] = idea
         if music:

@@ -102,13 +102,13 @@ def host_inset(ctx, spec: dict) -> None:
         if not timings or i == 0 or i == len(frames) - 1:
             continue
         a, b = float(timings[0]["start"]), float(timings[-1]["end"])
-        cut = max(0.0, min(planner.HOST_INSET, (b - a - planner.HOST_MIN_VISIBLE) / 2))
+        head, tail = planner.host_cuts((planner.HOST_INSET, planner.HOST_INSET_END), a, b)
         host, prev, nxt = groups.get(frame["number"]), groups.get(frames[i - 1]["number"]), groups.get(frames[i + 1]["number"])
         if not (host and prev and nxt):
             skipped.append(frame["number"])
             continue
         s0, e0 = host["start"], host["end"]
-        s1, e1 = (s0, e0) if frame.get("host_inset") else (a + cut, b - cut)
+        s1, e1 = (s0, e0) if frame.get("host_inset") else (a + head, b - tail)
         # and inside the moments he really moves, with room for the transitions on both seams
         video = next((c for c in host["clips"] if c.get("kind") == "video"), None)
         asset = video and next((x for x in ctx.project.get("assets", []) if x.get("id") == video.get("asset_id")), None)
@@ -164,7 +164,7 @@ def host_inset(ctx, spec: dict) -> None:
             length = float(c["duration"])
             patch(c, start=round(float(c["start"]) - dout, 6), duration=round(length + dout, 6),
                   keyframes=_stretched(c.get("keyframes"), length, length + dout))
-        new_frames[i]["host_inset"] = planner.HOST_INSET
+        new_frames[i]["host_inset"], new_frames[i]["host_inset_end"] = planner.HOST_INSET, planner.HOST_INSET_END
         new_frames[i]["host_edges"] = [s1, e1]      # where the montage has him; the plan check reads these
         new_frames[i].update(start=s1, end=e1)
         new_frames[i - 1]["end"] = s1

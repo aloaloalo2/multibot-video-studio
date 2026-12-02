@@ -225,7 +225,24 @@ def snap_frames(plan: dict, fps) -> dict:
 # 0.35 s since 26 November 2026 («підрізай коротше, по 0,35… не по 0,5… Це на майбутнє»); frames placed before keep
 # their own `host_inset`
 HOST_INSET = .35
+# his last moments: 0.2 s since 2 December 2026 («в ведучого в кінці… переходимо до наступного кадра, там 20… замість 30»);
+# frames made before keep one `host_inset` for both sides
+HOST_INSET_END = .2
 HOST_MIN_VISIBLE = 1.5
+
+
+def host_insets(frame: dict):
+    """(seconds cut at the host frame's start, at its end), or 0 for a frame that is not cut."""
+    head = float(frame.get("host_inset") or 0)
+    return (head, float(frame.get("host_inset_end", head) or 0)) if head else 0
+
+
+def host_cuts(want, a: float, b: float) -> tuple:
+    """The two cuts of a host's speech from a to b, both made smaller alike when he would be seen under HOST_MIN_VISIBLE."""
+    head, tail = (float(want[0] or 0), float(want[1] or 0)) if isinstance(want, (tuple, list)) else (float(want or 0),) * 2
+    room = max(0.0, b - a - HOST_MIN_VISIBLE)
+    share = min(1.0, room / (head + tail)) if head + tail > 0 else 0.0
+    return head * share, tail * share
 
 
 def aligned_times(groups, timings, duration, opening_seconds=None, insets=None):
@@ -247,14 +264,14 @@ def aligned_times(groups, timings, duration, opening_seconds=None, insets=None):
     if insets and opening_seconds is None:
         first = 0
         for index, group in enumerate(groups):
-            want = float(insets[index] or 0) if index < len(insets) else 0.0
-            if want > 0 and group:
+            want = (insets[index] or 0) if index < len(insets) else 0
+            if want and group:
                 a, b = float(timings[first]["start"]), float(timings[first + len(group) - 1]["end"])
-                cut = max(0.0, min(want, (b - a - HOST_MIN_VISIBLE) / 2))
+                head, tail = host_cuts(want, a, b)
                 if index > 0:
-                    boundaries[index] = a + cut
+                    boundaries[index] = a + head
                 if index < len(groups) - 1:
-                    boundaries[index + 1] = b - cut
+                    boundaries[index + 1] = b - tail
             first += len(group)
     if any(end <= start for start, end in zip(boundaries, boundaries[1:])):
         raise ValueError("Межі кадрів не узгоджуються з озвучкою")
@@ -306,7 +323,7 @@ def validate_synced_plan(plan, duration):
         crossing = next((item for item in timings if item["start"] < opening_seconds < item["end"]), None)
         if crossing and (len(plan["frames"]) < 2 or plan["frames"][1].get("continuation") != crossing):
             raise ValueError("Продовження фрази після вступу не відповідає озвучці")
-    expected = aligned_times(groups, timings, duration, opening_seconds, [frame.get("host_inset", 0) for frame in plan["frames"]])
+    expected = aligned_times(groups, timings, duration, opening_seconds, [host_insets(frame) for frame in plan["frames"]])
     # a host cut where his video really moves (live_montage.host_inset) keeps those edges, and his neighbours meet them
     for index, frame in enumerate(plan["frames"]):
         edges = frame.get("host_edges")
@@ -596,7 +613,7 @@ def keep_director_frames(plan, previous):
     for frame in previous["frames"]:
         groups.append(sentences[offset:offset + len(frame["sentences"])])
         offset += len(frame["sentences"])
-    times = aligned_times(groups, timings, plan["timing"]["audio"]["duration"], None, [f.get("host_inset", 0) for f in previous["frames"]])
+    times = aligned_times(groups, timings, plan["timing"]["audio"]["duration"], None, [host_insets(f) for f in previous["frames"]])
     frames, offset = [], 0
     for number, (old_frame, group, (start, end)) in enumerate(zip(previous["frames"], groups, times), 1):
         frame = {key: old_frame[key] for key in ("format", "episode", "scene", "visual", "music", "host_inset") if key in old_frame}
