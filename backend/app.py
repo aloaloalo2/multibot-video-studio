@@ -3101,6 +3101,7 @@ STARTUP_TASKS = (
     start_automation,
     director.resume_retimes,
     razgon_kit_at_start,
+    __import__("playwright_browser").at_start,   # the renders' headless Chromium, installed when missing (2 December 2026)
     music_sync.start,                # the channels' music library from its repository on every Mac (27 November 2026)
     topics.update_all,
     keep_sounds,

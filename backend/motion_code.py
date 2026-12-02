@@ -95,7 +95,19 @@ def fingerprint(data: dict) -> str:
     return hashlib.sha256(json.dumps([data, runtime], sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
-def _run(arguments: list, timeout: int) -> dict:
+def _run(arguments: list, timeout: int, retried: bool = False) -> dict:
+    answer = _run_once(arguments, timeout)
+    if not answer.get("ok", True) and not retried:
+        import playwright_browser
+        if playwright_browser.missing(answer.get("error")):
+            # the browser vanished from the cache: install it and draw once more, else say so plainly
+            if playwright_browser.ensure():
+                return _run(arguments, timeout, retried=True)
+            return {"ok": False, "error": playwright_browser.NOTE}
+    return answer
+
+
+def _run_once(arguments: list, timeout: int) -> dict:
     result = subprocess.run(["node", str(RENDERER), "--studio", STUDIO_URL, "--modules", str(_modules()), *arguments],
                             capture_output=True, text=True, timeout=timeout)
     for line in reversed(result.stdout.splitlines()):
