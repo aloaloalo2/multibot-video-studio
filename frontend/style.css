@@ -3865,3 +3865,5 @@ body.export-locked #project-title,body.export-locked #project-title *{user-selec
 .stream-add-row svg{display:block;width:13px;height:13px}
 .project-name[role=button]{cursor:pointer}
 body.export-locked .project-name{cursor:text;user-select:text}
+/* «Публікація» and its cross stay on one line (user, 3 December 2026: «верстка дивна хрестиків») */
+.project-pub-pair{display:inline-flex;align-items:center;white-space:nowrap;flex:none}
