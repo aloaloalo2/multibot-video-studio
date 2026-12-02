@@ -39,7 +39,7 @@ function brandingSections(channel,projectDefaults=''){
   const marginPx=Math.round((logo.margin??3)*MARGIN_PX/2)*2;
   return `<section class="settings-section channel-name-section"><div class="channel-identity-edit"><div class="channel-avatar-edit"><label class="channel-avatar-pick" title="Завантажити іконку каналу"><input id="channel-icon-file" type="file" accept="image/png,image/jpeg,image/webp" hidden><span id="channel-icon-image">${channelIdentityIcon(channel)}</span></label><button id="channel-icon-remove" class="channel-avatar-remove" type="button" aria-label="Видалити іконку каналу" title="Видалити іконку" ${channel.icon_url?'':'hidden'}>${trashIcon}</button></div><div class="channel-identity-name"><label for="channel-name"><h3>Назва каналу</h3></label><input id="channel-name" type="text" maxlength="80" autocomplete="off" value="${esc(channel.name)}"></div></div><p id="channel-icon-state" class="channel-icon-state" role="status" hidden></p></section>
     <section class="settings-section channel-project-defaults"><h3>Налаштування проєктів за замовчуванням</h3>${projectDefaults}<div class="channel-model-setting"><label for="settings-director-model"><h4>Модель режисера</h4></label><select id="settings-director-model">${[["claude-opus-5-5","Opus 5.5"],["claude-fable-5-2","Fable 5.2"]].map(([value,label])=>`<option value="${value}" ${(settings.director_model||"claude-opus-5-5")===value?"selected":""}>${label}</option>`).join('')}</select></div><div class="channel-effort-setting"><label for="settings-claude-effort"><h4>Рівень зусиль Claude Code</h4></label><select id="settings-claude-effort">${[["low","Легкий"],["medium","Середній"],["high","Високий"],["xhigh","Надвисокий"]].map(([value,label])=>`<option value="${value}" ${(settings.claude_effort||"high")===value?"selected":""}>${label}</option>`).join('')}</select></div><div class="channel-kind-section"><h4>Тип проєкту</h4><div class="channel-kind-options" role="radiogroup" aria-label="Тип нових проєктів">${kindCard('regular','Універсальний')}${kindCard('stream_24_7','Трансляції 24/7')}${kind==='animated'?'<input type="radio" name="channel-kind" value="animated" checked hidden>':''}</div>${kind==='animated'?'<p class="channel-kind-legacy">Поточний тип каналу: анімаційний</p>':''}</div></section>
-    <section class="settings-section logo-section"><input type="hidden" id="logo-version" value="${logo.version||0}"><div class="logo-heading"><h3>Плашка каналу</h3><label class="logo-switch" id="logo-switch"><input id="logo-enabled" type="checkbox" role="switch" ${logo.enabled?'checked':''}><span aria-hidden="true"></span>Показувати</label></div><details class="look-row logo-row"><summary><span class="look-row-thumb"><img id="logo-row-thumb" alt="" hidden></span><strong>Плашка</strong><small id="logo-place-summary"></small><svg class="channel-settings-chevron" viewBox="0 0 20 20" aria-hidden="true"><path d="m7 4 6 6-6 6"/></svg></summary>
+    <section class="settings-section logo-section"><input type="hidden" id="logo-version" value="${logo.version||0}"><div class="logo-heading"><h3>Плашка каналу</h3><label class="logo-switch" id="logo-switch"><input id="logo-enabled" type="checkbox" role="switch" ${logo.enabled?'checked':''}><span aria-hidden="true"></span>Показувати</label></div><details class="look-row logo-row"><summary><span class="look-row-thumb"><img id="logo-row-thumb" alt="" hidden></span><strong>Плашка</strong><small id="logo-place-summary"></small><button id="logo-magic" class="logo-magic" type="button" title="Намалювати плашку з даних каналу" aria-label="Намалювати плашку з даних каналу"><svg viewBox="0 0 24 24" aria-hidden="true">${modalActionPaths.magic}</svg></button><svg class="channel-settings-chevron" viewBox="0 0 20 20" aria-hidden="true"><path d="m7 4 6 6-6 6"/></svg></summary>
       <div class="look-row-body">
       <div class="logo-file">
         <div class="logo-tile-wrap"><label class="logo-tile" id="logo-tile" title="Додати або замінити плашку"><input id="logo-file" type="file" accept="image/png,image/jpeg,image/webp" hidden>
@@ -48,7 +48,7 @@ function brandingSections(channel,projectDefaults=''){
         <div class="logo-position-grid" role="group" aria-label="Місце плашки">${cells}</div>
         <div class="logo-file-info"><strong id="logo-file-title">Плашку ще не додано</strong>
           <small id="logo-file-meta">Перетягніть картинку в квадрат або натисніть на нього. Найкраще PNG з прозорим фоном, до 6 МБ.</small>
-          <button id="logo-replace" type="button" hidden>Замінити</button></div>
+          <span class="logo-file-actions"><button id="logo-replace" type="button" hidden>Замінити</button><button id="logo-restore" type="button" hidden>Повернути попередню</button></span></div>
       </div>
       <div class="logo-place" id="logo-place" hidden>
         <div class="logo-place-controls">
@@ -473,6 +473,44 @@ function bindBranding(channel){
   $('logo-remove').addEventListener('click',async()=>{
     try{await api(`/api/channels/${encodeURIComponent(channel.id)}/logo`,'DELETE');version=Date.now();present=false;$('logo-enabled').checked=false;draw();feedback.textContent='';}catch(error){feedback.textContent=error.message;}
   });
+  // the magic button of the row: Codex draws the plate from what the Studio knows about the channel (its name, topics,
+  // look, typeface, host photo or avatar; backend/channel_plate.py). The plate it replaces is kept and comes back with
+  // «Повернути попередню» (user, 2 December 2026: «додай тут магічну кнопку яка згенерує плашку»)
+  const magic=$('logo-magic'),restore=$('logo-restore'),plateUrl=`/api/channels/${encodeURIComponent(channel.id)}/plate`;
+  let platePoll=null,plateWas=null;
+  const plateState=plate=>{
+    const running=plate.status==='running';
+    magic.classList.toggle('is-busy',running);magic.disabled=running;
+    magic.title=running?'Плашка малюється…':'Намалювати плашку з даних каналу';magic.setAttribute('aria-label',magic.title);
+    restore.hidden=!plate.can_restore||running;
+    if(running)feedback.textContent='Codex малює плашку з даних каналу. Зазвичай це одна-дві хвилини.';
+    else if(plateWas==='running'){
+      if(plate.status==='done'){version=Date.now();load();feedback.textContent='';}
+      else feedback.textContent=plate.error||'Не вдалося намалювати плашку.';
+    }
+    plateWas=plate.status;
+    clearTimeout(platePoll);
+    if(running)platePoll=setTimeout(readPlate,3000);
+  };
+  const readPlate=async()=>{
+    if(!magic.isConnected)return;
+    try{plateState((await api(plateUrl)).plate);}
+    catch(error){if(magic.isConnected&&plateWas==='running')platePoll=setTimeout(readPlate,5000);}
+  };
+  magic.addEventListener('click',async event=>{
+    event.preventDefault();event.stopPropagation();   // the button sits in the row's summary: the row stays as it is
+    if(magic.disabled)return;
+    magic.disabled=true;
+    try{const {plate}=await api(plateUrl,'POST',{});plateWas='running';plateState(plate);}
+    // a server started before this button was added does not know the request yet
+    catch(error){magic.disabled=false;feedback.textContent=error.httpStatus===404?'Кнопка запрацює після перезапуску студії: зараз вона зайнята роликами.':error.message;}
+  });
+  restore.addEventListener('click',async()=>{
+    restore.disabled=true;
+    try{const result=await api(plateUrl+'/restore','POST',{});version=Date.now();load();plateWas=null;plateState(result.plate);feedback.textContent='';}
+    catch(error){feedback.textContent=error.message;}finally{restore.disabled=false;}
+  });
+  readPlate();
   let loadedKind=null;
   const applyKind=()=>{$('modal-backdrop').dataset.channelKind=kind();backdrop();if(!styles || loadedKind!==kind())loadStyles();};
   for(const radio of document.querySelectorAll('input[name="channel-kind"]'))radio.addEventListener('change',applyKind);

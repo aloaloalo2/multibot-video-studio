@@ -6,6 +6,7 @@ import agent_storage
 import channel_branding
 import channel_competitors
 import channel_hero
+import channel_plate
 import channel_transfer
 import channel_voice_lab
 import channel_translation_voices
@@ -166,6 +167,11 @@ def get(self, path, query, *, ensure_idle):
             raise store.StudioError("Логотип не додано або вимкнено", 404)
         return self.serve_media(target)
 
+    match = re.fullmatch(r"/api/channels/([0-9a-f]{16})/plate", path)
+    if match:   # the magic button of «Плашка»: how its drawing goes
+        store.get_channel_folder(match.group(1))
+        return self.json_response({"plate": channel_plate.state(match.group(1)), "logo": channel_branding.logo_info(match.group(1))})
+
     match = re.fullmatch(r"/api/channels/([0-9a-f]{16})/(thumbnail-hero|icon|logo)", path)
     if match:
         cid, kind = match.groups()
@@ -307,6 +313,12 @@ def mutate(self, method, path, body, *, ensure_idle, choose_folder):
             return self.json_response({"icon": icon, "channels": store.list_channels()})
         except channel_branding.BrandingError as error:
             raise store.StudioError(str(error)) from None
+
+    match = re.fullmatch(r"/api/channels/([0-9a-f]{16})/plate(/restore)?", path)
+    if match and method == "POST":
+        if match.group(2):
+            return self.json_response(channel_plate.restore(match.group(1)))
+        return self.json_response({"plate": channel_plate.start(match.group(1))}, 202)
 
     match = re.fullmatch(r"/api/channels/([0-9a-f]{16})/logo", path)
     if match and method in {"POST", "DELETE"}:

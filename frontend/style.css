@@ -3314,6 +3314,15 @@ select option{background:#232327;color:#f1f1f2}
 .channel-settings-workspace .look-row[open]>summary .channel-settings-chevron{transform:rotate(90deg)}
 .channel-settings-workspace .look-row-thumb{width:40px;height:26px;border-radius:5px;background:#2a2a30 repeating-conic-gradient(#33333a 0 25%,#2a2a30 0 50%) 0 0/8px 8px;display:grid;place-items:center;overflow:hidden}
 .channel-settings-workspace .look-row-thumb img{width:100%;height:100%;object-fit:contain}
+/* the magic button of the «Плашка» row: Codex draws the plate from the channel's data (backend/channel_plate.py) */
+.channel-settings-workspace .look-row.logo-row>summary{grid-template-columns:40px auto minmax(0,1fr) 30px 14px}
+.logo-magic{width:30px;height:30px;padding:0;border-radius:50%;border:1px solid #3d3d44;background:#26262b;color:#d7d8dd;display:grid;place-items:center;cursor:pointer;transition:color .15s,border-color .15s}
+.logo-magic svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+@media(hover:hover){.logo-magic:not(:disabled):hover{color:var(--ui-accent);border-color:var(--ui-accent)}}
+.logo-magic:disabled{cursor:default;opacity:1}
+.logo-magic.is-busy{color:var(--ui-accent);border-color:var(--ui-accent)}
+.logo-magic.is-busy svg{animation:lang-wand 1.1s ease-in-out infinite}
+@media(prefers-reduced-motion:reduce){.logo-magic.is-busy svg{animation:none}}
 .channel-settings-workspace .look-row-icon{background:none}
 .channel-settings-workspace .look-row-icon svg{width:18px;height:18px;fill:none;stroke:#aeb0b7;stroke-width:1.7;stroke-linecap:round}
 .channel-settings-workspace .look-row-body{padding:6px 12px 12px;border-top:1px solid #2c2c31;display:flex;flex-direction:column;gap:12px}

@@ -286,6 +286,10 @@ def studio_status(active_exports: list[dict], project_jobs, candidates=None) -> 
     for task in upscale_jobs.activities():
         activities.append(task)
         active_channels.add(task.get("channel_id"))
+    import channel_plate   # a channel's name plate being drawn by Codex (2 December 2026)
+    for cid in channel_plate.activities():
+        busy.append(f"плашка каналу: {names.get(cid) or cid}")
+        active_channels.add(cid)
     import published   # an episode waiting for or going through its YouTube publication turns its channel's spinner
     publishing = published.active_channels()
     active_channels |= publishing
