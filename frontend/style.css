@@ -2275,7 +2275,9 @@ select option{background:#232327;color:#f1f1f2}
 
 /* All projects share one plan + montage workspace. */
 .workspace.creation-workspace .inspector-panel{display:none}
-.workspace.creation-workspace.fitted-preview{grid-template-columns:minmax(400px,45%) minmax(0,1fr)}
+/* the left panel gives its width to the preview until the frame fills the height (user, 2 December 2026: «прев'ю знизу і
+   зверху пустота велика… з лівої сторони можна звузити»): 45% at most, 340 px at least */
+.workspace.creation-workspace.fitted-preview{grid-template-columns:clamp(340px,calc(100% - var(--preview-frame-width,55%) - 24px),45%) minmax(0,1fr)}
 .workspace.creation-workspace.fitted-preview .preview-panel{width:min(100%,var(--preview-frame-width));height:auto;aspect-ratio:var(--preview-ratio,16/9);align-self:center;justify-self:center;min-width:0}
 .workspace.creation-workspace.fitted-preview .preview-surface{width:100%;margin:0}
 .creation-workspace .animation-production .narration-generation,.creation-workspace .animation-production .narration-completed{max-width:100%;margin:0}

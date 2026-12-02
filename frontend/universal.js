@@ -585,7 +585,11 @@ function renderUniversalPreview(){
     if(wrapper._styledClip!==clip||wrapper._styledLook!==look){
       wrapper._styledClip=clip;wrapper._styledLook=look;
       wrapper.style.left=(baseX*100)+'%';wrapper.style.top=(baseY*100)+'%';
-      wrapper.style.width=(Number(clip.width ?? 1)*100)+'%';wrapper.style.height=(Number(clip.height ?? 1)*100)+'%';
+      // a fill over the whole frame (a colour, a gradient, a CapCut effect) reaches 2 px past every edge: laid exactly on
+      // the frame, its edge fell between screen pixels and the layer under it showed as a thin line at the frame's side
+      // (user, 2 December 2026: «з лівої сторони лінія… і з правої сторони по кінцях»)
+      const bleed=clip.kind==='animation'&&!['image','text','code'].includes(clip.content_type)&&Number(clip.width ?? 1)>=1&&Number(clip.height ?? 1)>=1;
+      wrapper.style.width=bleed?`calc(${Number(clip.width ?? 1)*100}% + 4px)`:(Number(clip.width ?? 1)*100)+'%';wrapper.style.height=bleed?`calc(${Number(clip.height ?? 1)*100}% + 4px)`:(Number(clip.height ?? 1)*100)+'%';
       if(text && clip.font_size){text.style.fontSize=(Number(clip.font_size)*frameWidth/Number(state.project.width))+'px';text.style.textShadow='none';if(!clip.text_words?.length)text.style.whiteSpace='pre-wrap';}
       applyGraphicStyle(wrapper,clip,frameWidth);
       if(contrast!==1){const media=wrapper.querySelector('img,video,canvas');if(media)media.style.filter=(media.style.filter==='none'?'':media.style.filter+' ')+layerContrastFilter(contrast);}
