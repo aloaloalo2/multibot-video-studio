@@ -440,6 +440,17 @@ class AgentToolsTest(unittest.TestCase):
         status, data = self.request(f"/api/projects/{project['id']}/summary?frames=2-3&issues=1")
         self.assertEqual([row["n"] for row in data["frames"]], [2])
         self.assertEqual(data["fps"], 25)   # a channel without its own format: Full HD at 25
+        # the agents also write a list; a filter that cannot be read says how to write it
+        status, data = self.request(f"/api/projects/{project['id']}/summary?frames=1,3")
+        self.assertEqual([row["n"] for row in data["frames"]], [1, 3])
+        status, data = self.request(f"/api/projects/{project['id']}/summary?frames=first")
+        self.assertEqual(status, 400)
+        self.assertIn("10-20", data["error"])
+        # a request that misses a field names the field and the shape of the call
+        status, data = self.request(f"/api/projects/{project['id']}/actions", "POST", {"actions": []})
+        self.assertEqual(status, 400)
+        self.assertIn("«type»", data["error"])
+        self.assertIn('"batch"', data["error"])
 
     def test_status_and_exports_answer_in_one_request(self):
         project = self.project(frames=1)

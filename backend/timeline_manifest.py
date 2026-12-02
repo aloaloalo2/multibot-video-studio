@@ -91,3 +91,62 @@ def build(project: dict, *, visual_only=False, include_transitions=True, code_st
     if not visual_count:
         raise store.StudioError("Додайте хоча б один візуальний кліп перед експортом")
     return {"width": int(project.get("width", 1920)), "height": int(project.get("height", 1080)), "fps": int(project.get("fps", 30)), "duration": float(project.get("duration", 0)), "layer_mode": "item", "timeline_layers": layers}
+
+
+def _code_free(clip: dict) -> dict:
+    return {k: v for k, v in clip.items() if k not in {'code_clip', 'code_key'}}
+
+
+def code_drawn(project: dict, manifest: dict, moments: list, work: Path) -> list[dict]:
+    """A manifest built with code_stills, once for each moment: every motion-code clip seen at that moment is one picture
+    of it there (one browser pass a clip for all its moments), the other code clips are left out. A still, a frame
+    review or a text check costs seconds this way; rendering every code clip of the film to video first held the studio
+    for hours a day (user, 2 December 2026: «нащо ми рендеримо… рендерити це дуже довго»)."""
+    import motion_code
+    moments = [float(m) for m in moments]
+    pictures = {}
+    for layer in manifest['timeline_layers']:
+        for clip in layer['clips']:
+            code = clip.get('code_clip')
+            if code is None:
+                continue
+            seen = [m for m in moments if clip['start'] <= m < clip['start'] + clip['duration']]
+            if not seen:
+                continue
+            answer = motion_code.stills(project, code, [max(0.0, m - clip['start']) for m in seen], Path(work) / f"code-{clip['id']}")
+            files = answer.get('stills') or []
+            if not answer.get('ok') or len(files) != len(seen):
+                raise store.StudioError(f"Моушн-код «{code.get('title') or code.get('id')}»: {answer.get('error') or 'не намалювався'}")
+            for moment, file in zip(seen, files):
+                pictures[clip['id'], moment] = str(file)
+    out = []
+    for moment in moments:
+        layers = []
+        for layer in manifest['timeline_layers']:
+            clips = []
+            for clip in layer['clips']:
+                if clip.get('code_clip') is None:
+                    clips.append(clip)
+                elif (clip['id'], moment) in pictures:
+                    clips.append({**_code_free(clip), 'type': 'image', 'source': pictures[clip['id'], moment], 'trim_start': 0})
+            layers.append({**layer, 'clips': clips})
+        out.append({**manifest, 'timeline_layers': layers})
+    return out
+
+
+def code_rendered(project: dict, manifest: dict, start: float, end: float) -> dict:
+    """A manifest built with code_stills, for a stretch of the film that has to move (a seam's preview, a run of
+    stills): only the motion-code clips that play between start and end are rendered to video, the rest are left out."""
+    import motion_code
+    layers = []
+    for layer in manifest['timeline_layers']:
+        clips = []
+        for clip in layer['clips']:
+            code = clip.get('code_clip')
+            if code is None:
+                clips.append(clip)
+            elif clip['start'] < end and clip['start'] + clip['duration'] > start:
+                clips.append({**_code_free(clip), 'type': 'video', 'source': str(motion_code.render(project, code).resolve()),
+                              'trim_start': motion_code.PAD})
+        layers.append({**layer, 'clips': clips})
+    return {**manifest, 'timeline_layers': layers}

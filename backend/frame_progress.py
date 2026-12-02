@@ -65,8 +65,10 @@ def library_project(project: dict) -> str:
     return f'"{linked}"' if linked else "<проєкт Razgon>"
 
 
-def drawn(pid: str) -> list[int]:
-    razgon = razgon_project(store.load_project(pid))
+def drawn(pid: str, project: dict | None = None) -> list[int]:
+    # a caller that holds the project passes it: reading megabytes of timeline again only to find the Razgon folder took
+    # three quarters of the time of the channel's project list, asked for every few seconds (2 December 2026)
+    razgon = razgon_project(project if project is not None else store.load_project(pid))
     if not razgon:
         return []
     story, frames = razgon / "story" / "shots.json", razgon / "story" / "studio_frames.json"

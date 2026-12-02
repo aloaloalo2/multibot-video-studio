@@ -45,6 +45,7 @@ FEED_LOCK = threading.Lock()
 CANCELLED: set[str] = set()
 # Bash is limited to the commands direction needs; file edits are accepted inside the YOUTUBE folder.
 # Helpers are disabled to keep frame progress local and avoid multiplying the context.
+TOOLS = ["Bash", "Read", "Write", "Edit", "Glob", "Grep"]
 ALLOWED = ["Read", "Write", "Edit", "Glob", "Grep"] + [f"Bash({cmd}:*)" for cmd in
            ("python3", "node", "ls", "cat", "head", "tail", "wc", "grep", "find", "mkdir", "cp", "mv", "diff", "jq")]
 
@@ -516,6 +517,10 @@ def _claude_once(cli: Path, prompt: str, log: Path, activity: Path, timeout: int
     if model not in store.DIRECTOR_MODELS:
         raise store.StudioError("Невідома модель режисера")
     command = [str(cli), "--model", model, "--effort", effort, "--strict-mcp-config", "--safe-mode", "--setting-sources", "", "--permission-mode", "acceptEdits",
+               # only the six tools the agents use, and no skills or slash commands: Claude Code sent the descriptions of
+               # thirty tools and a list of skills with every turn (about 20 000 tokens a turn the agents never used,
+               # $5–6 a film; 2 December 2026 spend audit). --allowedTools only gives permission, --tools sets the list.
+               "--tools", *TOOLS, "--disable-slash-commands",
                "--disallowedTools", "Agent", "Task",
                "--allowedTools", *ALLOWED, "--output-format", "stream-json", "--verbose", "-p"] + (["--resume", resume] if resume else [])
     for folder in (store.APP_ROOT, store.DATA_ROOT):

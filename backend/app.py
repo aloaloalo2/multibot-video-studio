@@ -146,6 +146,19 @@ def paused_projects() -> list[dict]:
     return out
 
 
+def bad_request_note(path: str, error: Exception) -> str:
+    """What a request missed, in one line an agent can act on: «Невірні параметри запиту» alone cost the frame agents a
+    turn or two of guessing each time (426 such answers in the log of 2 December 2026, 181 of them /actions without
+    «type»)."""
+    note = "Невірні параметри запиту"
+    if isinstance(error, KeyError) and error.args and isinstance(error.args[0], str):
+        note += f": бракує поля «{error.args[0]}»"
+        if path.split("?")[0].endswith("/actions"):
+            note += ('. Одна дія: {"type": "update_clip", "payload": {…}, "expected_revision": N}; кілька одним кроком: '
+                     '{"type": "batch", "payload": {"actions": [{"type": …, "payload": {…}}, …]}, "expected_revision": N}')
+    return note
+
+
 def resume_project(pid: str) -> None:
     """Play of one episode, as its card's round button (production-resume)."""
     if episode_pause.resumable(pid):
@@ -431,10 +444,12 @@ def from_pixabay(project: dict, kind: str, asset_id: int, quality: str | None = 
     return asset
 
 
-def normalize_for_engine(project: dict) -> dict:
-    """Convert UI manifest to deterministic scene/track render manifest."""
+def normalize_for_engine(project: dict, code_stills: bool = False) -> dict:
+    """Convert UI manifest to deterministic scene/track render manifest. code_stills leaves motion code as code
+    (timeline_manifest.code_drawn / code_rendered turn what is needed into pictures or video): only the export itself
+    renders every code clip of the film."""
     if project.get("schema_version") == 2:
-        return timeline_manifest(project)
+        return timeline_manifest(project, code_stills=code_stills)
     if not project.get("scenes"):
         raise store.StudioError("Додайте кадри перед експортом")
     assets = {asset["id"]: asset for asset in store.discover_assets(project)}
@@ -1351,7 +1366,7 @@ def export_still(project: dict, moment: float, frames: int = 1, cpu: bool = Fals
     """A still of the export at `moment` (the first of `frames` frames), drawn by the export's own renderer on a
     window of the render manifest (engine/still.py), to hold against the preview at the same moment. Razgon code
     frames are not rendered here: they stay code until «Експорт MP4» (user, 30 October 2026)."""
-    manifest = normalize_for_engine(project)
+    manifest = normalize_for_engine(project, code_stills=True)
     from render_cache import renderer_version
     key = hashlib.sha256(json.dumps([manifest, round(float(moment), 4), int(frames), bool(cpu), renderer_version(APP_ROOT / "engine")],
                                     sort_keys=True, default=str).encode()).hexdigest()[:20]
@@ -1366,6 +1381,13 @@ def export_still(project: dict, moment: float, frames: int = 1, cpu: bool = Fals
         return {**store.read_json(info_path), "cached": True, "notes": notes}
     with STILL_LOCK:
         manifest_path = folder / f"still-{key}-manifest.json"
+        code_folder = folder / f"still-{key}-code"
+        import timeline_manifest as manifests
+        # motion code is drawn for this moment only (one frame), or rendered for the clips of this stretch (a run of frames)
+        if int(frames) <= 1:
+            manifest = manifests.code_drawn(project, manifest, [float(moment)], code_folder)[0]
+        else:
+            manifest = manifests.code_rendered(project, manifest, float(moment), float(moment) + int(frames) / float(manifest.get("fps", 30)))
         store.atomic_json(manifest_path, manifest)
         try:
             result = subprocess.run(["nice", "-n", "10", sys.executable, str(STILL_SCRIPT), "--project", str(manifest_path), "--time", str(moment),
@@ -1374,6 +1396,7 @@ def export_still(project: dict, moment: float, frames: int = 1, cpu: bool = Fals
                                     env={**os.environ, "MULTIBOT_RENDER_CACHE": str(folder.parent / "render-cache")})
         finally:
             manifest_path.unlink(missing_ok=True)
+            shutil.rmtree(code_folder, ignore_errors=True)
         try:
             info = json.loads(result.stdout.strip().splitlines()[-1])
         except (ValueError, IndexError):
@@ -1604,7 +1627,7 @@ def preview_manifest(project: dict) -> dict:
         hit = _PREVIEW_MANIFESTS.get(project["id"])
     if hit and hit[0] == key:
         return json.loads(hit[1])
-    text = json.dumps(normalize_for_engine(project), ensure_ascii=False)
+    text = json.dumps(normalize_for_engine(project, code_stills=True), ensure_ascii=False)
     with _PREVIEW_MANIFEST_LOCK:
         _PREVIEW_MANIFESTS[project["id"]] = (key, text)
     return json.loads(text)
@@ -1614,7 +1637,9 @@ def _capcut_transition_preview(project: dict, join_id: str) -> dict:
     join = next((j for j in project.get("join_transitions", []) if j.get("id") == join_id), None)
     if not join or join.get("type") not in joins.CAPCUT:
         raise store.StudioError("Перехід CapCut на цьому стику не знайдено", 404)
-    manifest = preview_manifest(project)
+    import timeline_manifest as manifests
+    # the seam's own motion code only: every code clip of the film was rendered for one seam's preview (2 December 2026)
+    manifest = manifests.code_rendered(project, preview_manifest(project), float(join["seam"]) - 3, float(join["seam"]) + 3)
     width = PREVIEW_WIDTH
     height = max(2, round(width * int(manifest.get("height", 1080)) / int(manifest.get("width", 1920)) / 2) * 2)
     if capcut_touches_code(project, join):
@@ -1731,6 +1756,7 @@ def capcut_ready_urls(project: dict, ready: list) -> dict:
 
 _DERIVED = {}
 _SUMMARIES = {}
+_SUMMARY_TURNS = {}
 _DERIVED_LOCK = threading.Lock()
 
 
@@ -1980,7 +2006,7 @@ class Handler(BaseHTTPRequestHandler):
             # mostly a request that misses a field, but a bug looks the same from here: keep its trace in the server log
             sys.stderr.write(f"[video-studio] {self.command} {self.path}: {type(exc).__name__}: {exc}\n")
             traceback.print_exc()
-            return self.json_response({"error": "Невірні параметри запиту"}, 400)
+            return self.json_response({"error": bad_request_note(self.path, exc)}, 400)
         except OSError as exc:
             if exc.errno == 28:   # ENOSPC: say what is wrong instead of «Внутрішня помилка» (17 November 2026 audit)
                 return self.json_response({"error": "На диску Mac закінчилось місце. Звільніть місце (кнопка «Звільнити місце» "
@@ -2235,22 +2261,33 @@ class Handler(BaseHTTPRequestHandler):
             return self.json_response({"active": active_export(match.group(1)), "jobs": recent_exports(match.group(1))})
         match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/summary", path)
         if match:
-            project = store.load_project(match.group(1))
-            key = _derived_key(project)
+            # one summary of a project is worked out at a time: six requests for the same film used to work it out six
+            # times side by side, 120–145 s each, and slowed every other answer of the studio (2 December 2026)
             with _DERIVED_LOCK:
-                hit = _SUMMARIES.get(project["id"])
-            if hit and hit[0] == key:
-                summary = copy.deepcopy(hit[1])
-            else:
-                readiness, gains = derived_state(project)
-                summary = agent_view.project_summary({**project, "audio_gain": gains}, readiness)
+                turn = _SUMMARY_TURNS.setdefault(match.group(1), threading.Lock())
+            with turn:
+                project = store.load_project(match.group(1))
+                key = _derived_key(project)
                 with _DERIVED_LOCK:
-                    _SUMMARIES[project["id"]] = (key, copy.deepcopy(summary))
+                    hit = _SUMMARIES.get(project["id"])
+                if hit and hit[0] == key:
+                    summary = copy.deepcopy(hit[1])
+                else:
+                    readiness, gains = derived_state(project)
+                    summary = agent_view.project_summary({**project, "audio_gain": gains}, readiness)
+                    with _DERIVED_LOCK:
+                        _SUMMARIES[project["id"]] = (key, copy.deepcopy(summary))
             wanted = (query.get("frames") or [""])[0]
             if wanted:
-                low, _, high = wanted.partition("-")
-                low, high = float(low), float(high or low)
-                summary["frames"] = [row for row in summary["frames"] if isinstance(row["n"], int) and low <= row["n"] <= high]
+                # «10-20», «46,49» or «3,10-12»: the agents write all three
+                spans = []
+                for part in wanted.replace(" ", "").split(","):
+                    low, _, high = part.partition("-")
+                    try:
+                        spans.append((float(low), float(high or low)))
+                    except ValueError:
+                        raise store.StudioError("Кадри вкажіть так: 10-20 або 46,49")
+                summary["frames"] = [row for row in summary["frames"] if isinstance(row["n"], int) and any(low <= row["n"] <= high for low, high in spans)]
             if (query.get("issues") or [""])[0] in {"1", "true"}:
                 summary["frames"] = [row for row in summary["frames"] if row["issues"]]
             if (query.get("format") or [""])[0] == "text":
@@ -2326,7 +2363,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.json_response({"assets": [asset for asset in store.discover_assets(project) if store.asset_available(project, asset)]})
         match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/assets/([0-9a-f]{20})/waveform", path)
         if match:
-            project=store.load_project(match.group(1));asset=store.resolve_asset(project,match.group(2))
+            # the project is read once per version of its file for the whole burst: a film opens with some forty of
+            # these at once, and each used to parse the megabyte of its timeline again (2 December 2026)
+            import media_delivery
+            project,asset=media_delivery.resolve(*match.groups())
             if asset.get('kind') not in {'audio','video'}:raise store.StudioError('Waveform requires audio')
             return self.json_response(waveforms.read_peaks(asset['path'],store.project_dir(project['id'])/'waveforms'))
         match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/thumbnail", path)
@@ -2430,7 +2470,7 @@ class Handler(BaseHTTPRequestHandler):
         match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/frames-drawn", path)
         if match:
             project = store.load_project(match.group(1))
-            return self.json_response({"drawn": frame_progress.drawn(match.group(1)),
+            return self.json_response({"drawn": frame_progress.drawn(match.group(1), project),
                                        "made": store.made_frames(project, store.load_project_plan(project["id"]))})
         match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/space", path)
         if match:
@@ -2455,7 +2495,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.serve_media(cover, cache=True)
         match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/assets/([0-9a-f]{20})/thumbnail", path)
         if match:
-            project=store.load_project(match.group(1));asset=store.resolve_asset(project,match.group(2))
+            import media_delivery
+            project,asset=media_delivery.resolve(*match.groups())
             try:path=thumbnails.get(asset['path'],asset['kind'],store.project_dir(project['id'])/'thumbnails')
             except (ValueError,OSError,subprocess.TimeoutExpired):raise store.StudioError('Прев’ю недоступне',404)
             return self.serve_media(path,cache=True)
@@ -2496,7 +2537,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.serve_static("/")
         if re.fullmatch(r"/channels/[0-9a-f]{16}(?:/projects/[0-9a-f]{24}(?:/(?:plan|agent|preview|languages))?)?/?", path):
             return self.serve_static("/")
-        return self.serve_static(path)
+        return self.serve_static(path, (query.get("v") or [None])[0])
 
     def route_mutation(self, method, path, body):
         # prop sheets through OpenRouter for an episode while Codex's limit is out (backend/openrouter_images.py)
@@ -2997,7 +3038,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.json_response({'job': cancel_export(match.group(1))}, 202)
         raise store.StudioError("Дію не знайдено", 404)
 
-    def serve_static(self, raw_path):
+    def serve_static(self, raw_path, version=None):
         rel = raw_path.lstrip("/") or "index.html"
         if rel == "favicon.ico":   # browsers ask for it on their own; the studio's icon is the SVG
             rel = "favicon.svg"
@@ -3008,9 +3049,17 @@ class Handler(BaseHTTPRequestHandler):
         if target == FRONTEND_ROOT / "index.html":
             body = versioned_index(body)
         mime = mimetypes.guess_type(str(target))[0] or "application/octet-stream"
+        # A file asked for by the hash of its own content (index.html stamps every script and stylesheet with it) never
+        # changes under that address, so the browser keeps it: a reload used to fetch all sixty again (2 December 2026).
+        # Small pictures, films and fonts of the interface are kept for an hour; everything else is read fresh.
+        keep = "no-store"
+        if version and re.fullmatch(r"[0-9a-f]{12}", version) and hashlib.sha256(body).hexdigest()[:12] == version:
+            keep = "private, max-age=31536000, immutable"
+        elif target.suffix.lower() in {".jpg", ".png", ".mp4", ".webm", ".woff2", ".woff", ".ttf", ".otf"}:
+            keep = "private, max-age=3600"
         self.send_response(200)
         self.send_header("Content-Type", mime + ("; charset=utf-8" if mime.startswith("text/") or mime == "application/javascript" else ""))
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", keep)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()
@@ -3216,6 +3265,14 @@ def main():
         faulthandler.register(signal.SIGUSR1, file=main.threads_file, all_threads=True)
     except (OSError, AttributeError, ValueError):
         pass
+    # agent sessions a server stopped by force left working are stopped before this one starts any of its own
+    try:
+        import process_cleanup
+        stopped = process_cleanup.reap_orphans()
+        if stopped:
+            print(f"[startup] stopped {stopped} agent sessions an earlier server left running", flush=True)
+    except Exception:
+        traceback.print_exc()
     # every project read of this server is kept per version of its files (backend/project_reads.py)
     import project_reads
     project_reads.install()

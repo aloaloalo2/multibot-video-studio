@@ -217,7 +217,7 @@ def check(pid: str, only: list[str] | None = None, work: Path | None = None) -> 
     import app  # the manifest exactly as the export builds it
     project = store.load_project(pid)
     width, height = int(project.get("width") or 1920), int(project.get("height") or 1080)
-    base = app.normalize_for_engine(project)
+    base = app.normalize_for_engine(project, code_stills=True)   # other code clips are drawn only where a still needs them
     clips = [c for t in project.get("tracks", []) for c in t.get("clips", []) if c.get("content_type") == "code"]
     if only:
         clips = [c for c in clips if any(str(c.get("title", "")).startswith(f"{key} ") or key == c["id"] for key in only)]
@@ -259,7 +259,9 @@ def check(pid: str, only: list[str] | None = None, work: Path | None = None) -> 
         for pair in pairs["pairs"]:
             t = float(pair["t"])
             try:
-                under = _still(manifest, float(clip["start"]) + t, folder)
+                import timeline_manifest
+                at_moment = timeline_manifest.code_drawn(project, manifest, [float(clip["start"]) + t], folder / "under-code")[0]
+                under = _still(at_moment, float(clip["start"]) + t, folder)
             except (RuntimeError, subprocess.TimeoutExpired) as error:
                 errors.append({"clip": title, "error": str(error)[-300:]})
                 continue

@@ -322,7 +322,7 @@ def code_stills(project: dict, work: Path) -> list[Path]:
     """Stills of up to three frames a Razgon episode holds as code, not rendered («Кадр ролику N.png»): the Razgon player
     draws each at the middle of its frame (render.mjs --stills); the video itself stays unrendered."""
     razgon = frame_progress.razgon_project(project)
-    drawn = set(frame_progress.drawn(project["id"])) if razgon else set()
+    drawn = set(frame_progress.drawn(project["id"], project)) if razgon else set()
     frames = [frame for frame in (store.read_json(razgon / "story" / "studio_frames.json", {}) if razgon else {}).get("frames") or []
               if frame["number"] in drawn]
     if not frames:

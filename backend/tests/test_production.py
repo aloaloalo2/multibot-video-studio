@@ -55,7 +55,7 @@ class ProductionTest(unittest.TestCase):
         self.assertEqual(result['production_request']['status'],'done')
         start.assert_not_called()
 
-    def test_stale_native_review_can_resume_but_real_defect_cannot(self):
+    def test_stale_native_review_resumes_with_a_look_and_a_real_defect_with_a_fix(self):
         self.project['production_request'].update(status='failed',quality={'frames':[1,2,3]})
         with patch.object(production.production_quality,'check',return_value={'pending_review':[2]}), \
              patch.object(production,'start') as start:
@@ -64,10 +64,62 @@ class ProductionTest(unittest.TestCase):
         self.assertEqual(self.project['production_request']['continuation_mode'],'handoff')
         self.assertIn('актуальний візуальний огляд',start.call_args.args[1])
         self.project['production_request']['status']='failed'
-        with patch.object(production.production_quality,'check',return_value={'pending_review':[]}), \
-             patch.object(production,'start') as start:
-            with self.assertRaises(store.StudioError):production.resume(self.project['id'])
+        defect={'passed':False,'pending_review':[],'errors':['Не знайдено шарів анімації кадрів: 2']}
+        with patch.object(production.production_quality,'check',return_value=defect), \
+             patch.object(production,'drawn',return_value=True),patch.object(production,'start') as start:
+            production.resume(self.project['id'])
+        self.assertIn('Не знайдено шарів анімації кадрів: 2',start.call_args.args[1])
+
+    def test_frames_all_drawn_whose_check_cannot_run_close_the_run_and_an_edit_is_never_closed_by_its_frames(self):
+        self.project['production_request'].update(status='failed',frames=3,error='Створення кадрів зупинилося через помилку студії')
+        broken={'passed':False,'frames':[],'errors':['Не вдалося перевірити кадри: boom'],'check_failed':True}
+        with patch.object(production.production_quality,'check',return_value=broken), \
+             patch.object(production,'drawn',return_value=True),patch.object(production,'start') as start:
+            result=production.resume(self.project['id'])
         start.assert_not_called()
+        request=result['production_request']
+        self.assertEqual((request['status'],request['quality']['look_later']),('done',[1,2,3]))
+        # a paused edit goes on as an edit: its frames stood before it too
+        self.project['production_request'].update(status='failed',paused=True,repair_frames=[2],task_notes='зміни колір')
+        with patch.object(production.production_quality,'check',return_value={'passed':True,'errors':[]}), \
+             patch.object(production,'drawn',return_value=True),patch.object(production,'start') as start:
+            production.resume(self.project['id'])
+        start.assert_called_once()
+        self.assertEqual(self.project['production_request']['repair_frames'],[2])
+
+    def test_a_run_whose_last_session_failed_with_every_frame_drawn_is_judged_by_the_final_review(self):
+        pid=self.project['id']
+        self.project['tracks']=[{'clips':[{'kind':'animation','title':f'Razgon · кадр {n:03d}'} for n in (1,2,3)]}]
+        calls=[]
+        def check(project,request):
+            calls.append(request.get('review_frames'))
+            # the look inside the session could not run (a clip that cannot be drawn); the final one passes
+            return {'passed':False,'frames':[],'errors':['Не вдалося перевірити кадри: boom'],'check_failed':True} if len(calls)==1 \
+                else {'passed':True,'frames':[1,2,3],'errors':[]}
+        with patch.object(production.director,'claude',return_value=(1,{'result':'exit 1','is_error':True})), \
+                patch.object(production.frame_progress,'drawn',return_value=[1,2,3]), \
+                patch.object(production.production_quality,'check',side_effect=check):
+            production.ACTIVE.add(pid)
+            production.run(pid,Path('claude'))
+        request=self.project['production_request']
+        self.assertEqual((request['status'],request['quality']['passed']),('done',True))
+
+    def test_a_failed_run_with_every_frame_drawn_is_settled_once_and_a_real_fault_shows_the_play(self):
+        pid=self.project['id']
+        self.project['production_request'].update(status='failed',frames=3,error='Створення кадрів зупинилося через помилку студії',finished_at=5)
+        fault={'passed':False,'frames':[1,2,3],'errors':['Не знайдено шарів анімації кадрів: 2'],'pending_review':[]}
+        with patch.object(production,'drawn',return_value=True),patch.object(production.production_quality,'check',return_value=fault) as gate, \
+                patch.object(production.production_quality,'bugs',return_value={}):
+            production.settle(pid);production.settle(pid)
+        gate.assert_called_once()
+        request=self.project['production_request']
+        self.assertEqual((request['status'],request['quality']['passed']),('failed',False))   # the card reads «Зупинено» with its play
+        self.project['production_request'].update(review_settle_tried=False)
+        with patch.object(production,'drawn',return_value=True), \
+                patch.object(production.production_quality,'check',return_value={'passed':True,'frames':[1,2,3],'errors':[]}), \
+                patch.object(production.razgon_sound,'start'),patch.object(production,'ensure_music'),patch.object(production,'film_sounds'):
+            production.settle(pid)
+        self.assertEqual(self.project['production_request']['status'],'done')
 
     def test_a_failed_run_with_frames_left_continues(self):
         self.project['production_request'].update(status='failed',frames=3,error='Поточний пакет кадрів не завершений')
@@ -331,7 +383,7 @@ class ProductionTest(unittest.TestCase):
             phase['finished']=True
             return 0,{'result':'Done'}
         with patch.object(production.director,'claude',side_effect=model), \
-                patch.object(production.frame_progress,'drawn',side_effect=lambda pid:[1,2,3] if phase['finished'] else [1,2]), \
+                patch.object(production.frame_progress,'drawn',side_effect=lambda pid,project=None:[1,2,3] if phase['finished'] else [1,2]), \
                 patch.object(production.production_quality,'check',return_value=rejected) as gate:
             production.run(pid,Path('claude'))
         request=self.project['production_request']
@@ -387,7 +439,13 @@ class ProductionTest(unittest.TestCase):
             production.resume(self.project["id"])
         start.assert_called_once_with(self.project["id"], production.RESUME)    # notes: the run picks its session up
         self.assertEqual(self.project["production_request"]["status"], "requested")
+        # a run that failed any other way goes on too, with what stopped it named for the agent (user, 2 December 2026:
+        # «Продовжити нічого не можна… ролик не дороблюється до кінця»); only a run that is not stopped is refused
         self.project["production_request"].update(status="failed", limit=False, error="Кадри не з'явилися")
+        with patch.object(production, "start") as start:
+            production.resume(self.project["id"])
+        self.assertIn("Кадри не з'явилися", start.call_args.args[1])
+        self.project["production_request"].update(status="done")
         with self.assertRaises(store.StudioError):
             production.resume(self.project["id"])
 

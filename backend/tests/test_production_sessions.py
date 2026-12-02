@@ -62,6 +62,24 @@ class ProductionSessionsTest(unittest.TestCase):
         self.assertEqual(code,0)
         self.assertEqual([call.args[0] for call in launch.call_args_list],[list(range(21,31))])
 
+    def test_continuation_without_a_checkpoint_opens_no_session_for_frames_made_or_waiting_for_a_look(self):
+        # 1-15 are drawn and pass, 16-30 are drawn and wait for a look, 31-40 are not drawn: one session, for 31-40
+        launch=Mock(return_value=(0,{'result':'ready'}))
+        passing,waiting=set(range(1,16)),set(range(16,31))
+        done=set()
+        def work(ns,*_):
+            done.update(ns);return 0,{'result':'ready'}
+        launch.side_effect=work
+        verify=lambda ns:set(ns)<=passing|done
+        code,_=sessions.run(list(range(1,41)),launch,verify,Mock(),lambda:False,lambda _:False,
+                            pending_review=lambda:sorted(waiting),parallel=1,continuation=True,made=lambda ns:set(ns)<=passing)
+        self.assertEqual(code,0)
+        self.assertEqual([call.args[0] for call in launch.call_args_list],[list(range(31,41))])
+        # a first run (no continuation) still opens every session
+        launch=Mock(return_value=(0,{'result':'ready'}))
+        sessions.run(list(range(1,31)),launch,lambda _:True,Mock(),lambda:False,lambda _:False,parallel=1,made=lambda ns:True)
+        self.assertEqual(len(launch.call_args_list),-(-30//sessions.SESSION_FRAMES))
+
     def test_failure_quota_or_incomplete_frames_never_launch_another_session(self):
         for answer,valid in (({'is_error':True},True),({'limit':True},True),({'result':'not complete'},False)):
             launch=Mock(return_value=(0,answer));code,_=self.run_job(launch=launch,verify=lambda _:valid)

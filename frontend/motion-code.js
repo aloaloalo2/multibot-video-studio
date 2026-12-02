@@ -4,7 +4,6 @@
 // /motion-code.html (tools/motion_code_render.mjs), so both draw one picture with the studio's own fonts.
 (function(global){
   const compiled=new Map(),pictures=new Map();
-  let fontsReady=null;
 
   // the clip's pictures (PNG props, photos of the project) by the names its code uses: info.images.<name>
   function loadImage(url){
@@ -19,19 +18,29 @@
     return result;
   }
 
-  // every font of the studio's catalog, under its catalog name, regular (400) and bold (700)
-  function loadFonts(){
-    if(fontsReady)return fontsReady;
-    // a family the page has already (the editor's Inter, its catalog faces) is not added again: a second face of it
-    // made the page re-lay its text with a font not yet loaded
-    fontsReady=fetch('/fonts/catalog.json').then(r=>r.ok?r.json():[]).then(list=>Promise.all(list.flatMap(entry=>[
-      ['regular',400],['bold',700]].filter(([key])=>entry[key]).map(([key,weight])=>{
-        const have=[...document.fonts].find(f=>f.family.replace(/^["']|["']$/g,'')===entry.family&&String(f.weight)===String(weight));
-        if(have)return have.load().catch(()=>{});
-        const face=new FontFace(entry.family,`url(/fonts/${entry[key]})`,{weight:String(weight),display:'block'});
-        return face.load().then(loaded=>{document.fonts.add(loaded);}).catch(()=>{});
-      })))).catch(()=>{});
-    return fontsReady;
+  // The fonts a clip's code names, under their catalog names, regular (400) and bold (700), and Inter always. The whole
+  // catalog used to be loaded for the first code clip of a film: 86 files, 17 MB, ahead of the film's own pictures and
+  // sound on every opening of a project and in every browser the export starts (2 December 2026). A font reaches the
+  // code only by its name in the text, so the names in the text are the fonts it can draw with. Without a text all load.
+  let catalogReady=null;const faceLoads=new Map();
+  function loadFace(entry,key,weight){
+    const id=entry.family+'|'+weight;
+    if(!faceLoads.has(id))faceLoads.set(id,(()=>{
+      // a family the page has already (the editor's Inter, its catalog faces) is not added again: a second face of it
+      // made the page re-lay its text with a font not yet loaded
+      const have=[...document.fonts].find(f=>f.family.replace(/^["']|["']$/g,'')===entry.family&&String(f.weight)===String(weight));
+      if(have)return have.load().catch(()=>{});
+      const face=new FontFace(entry.family,`url(/fonts/${entry[key]})`,{weight:String(weight),display:'block'});
+      return face.load().then(loaded=>{document.fonts.add(loaded);}).catch(()=>{});
+    })());
+    return faceLoads.get(id);
+  }
+  function loadFonts(code){
+    if(!catalogReady)catalogReady=fetch('/fonts/catalog.json').then(r=>r.ok?r.json():[]).catch(()=>[]);
+    const text=typeof code==='string'?code.toLowerCase():null;
+    return catalogReady.then(list=>Promise.all(list
+      .filter(entry=>text===null||entry.family==='Inter'||text.includes(String(entry.family).toLowerCase()))
+      .flatMap(entry=>[['regular',400],['bold',700]].filter(([key])=>entry[key]).map(([key,weight])=>loadFace(entry,key,weight))))).catch(()=>{});
   }
 
   // No rounding where it makes motion jump (user, 29 November 2026, frame 81 of the monopole film: «1 km de rocha… пригають…

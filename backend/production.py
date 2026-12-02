@@ -472,6 +472,7 @@ def run(pid: str, cli: Path, notes: str = "") -> None:
 # asked for waits for the author, as before; the count starts again once a run ends done.
 AUTO_CONTINUES = 2
 AUTO_WINDOW = 6 * 3600
+AUTO_DELAYS = (0, 600)   # seconds before the first and the second continuation
 
 
 def auto_continue(pid: str) -> None:
@@ -485,7 +486,10 @@ def auto_continue(pid: str) -> None:
     if request.get('status') == 'done':
         mark.unlink(missing_ok=True)
         return
-    if (request.get('status') != 'failed' or request.get('paused') or request.get('limit')
+    # a pause is the author's (or a limit's, a full disk's) and waits for them; «incomplete» only marks a run that left
+    # frames undone, which is exactly what goes on by itself
+    held = request.get('paused') and request.get('paused_by') != 'incomplete'
+    if (request.get('status') != 'failed' or held or request.get('limit')
             or director.limit_stop({'result': request.get('error')}) or director.stop_asked(pid, 'production')):
         return
     saved = store.read_json(mark, {}) or {}
@@ -493,10 +497,26 @@ def auto_continue(pid: str) -> None:
     if count >= AUTO_CONTINUES:
         return
     store.atomic_json(mark, {'count': count + 1, 'at': time.time()})
-    try:
-        resume(pid)
-    except store.StudioError as error:   # nothing to go on with (nothing made, a real defect): the author decides
-        print(f"[production] auto continue of {pid}: {error}", flush=True)
+    stamp = (request.get('id'), request.get('finished_at'))
+
+    def go():
+        try:
+            current = store.load_project(pid).get('production_request') or {}
+            # the author went on, paused or started anew meanwhile: their press stands
+            if (current.get('id'), current.get('finished_at')) != stamp or current.get('status') != 'failed' or pid in ACTIVE:
+                return
+            resume(pid)
+        except (OSError, store.StudioError) as error:   # the round play stays on the card
+            print(f"[production] auto continue of {pid}: {error}", flush=True)
+    # The first continuation starts at once: most stops are a session that left frames undone. The second waits: what
+    # failed twice in a row is usually outside the film (the network, a provider's refusal), and two tries within a
+    # minute both met it (2 December 2026 audit).
+    delay = AUTO_DELAYS[min(count, len(AUTO_DELAYS) - 1)]
+    if delay <= 0:
+        return go()
+    timer = threading.Timer(delay, go)
+    timer.daemon = True
+    timer.start()
 
 
 REVIEW_EFFORT = 'low'
@@ -634,6 +654,14 @@ def film_sounds(pid: str) -> None:
         # a text frame whose shown words start later than its voice gets the words said before them first (user, 27
         # November 2026: «текстовий кадр появився, і там на протязі секунди просто пусто»); its own batch, so the
         # layout and the typing sounds below see the new words
+        # the seams the batches could not design get their transition now, by the same channel rule, the ones already
+        # set left as they are: the host's videos come from HeyGen after the agent's batch, a neighbour made by another
+        # session was not on the timeline yet, and films read «done» with a cut on both sides of every host frame
+        # (user, 2 December 2026: «пише вже завершені проекти, хоча там переходів нема між ведучим»)
+        try:
+            montage_ops.run(pid, [{"op": "transitions"}])
+        except Exception as error:   # noqa: BLE001 - the texts and sounds below are laid either way
+            print(f"[production] transitions of {pid}: {error}", flush=True)
         montage_ops.run(pid, [{"op": "lead_text"}])
         montage_ops.run(pid, [{"op": "compose_text"}, {"op": "frame_camera"}, {"op": "transition_sounds"}, {"op": "typing_sounds"},
                               {"op": "drawing_sounds"}])
@@ -719,7 +747,8 @@ def _run(pid: str, cli: Path, notes: str = "") -> None:
                 native_review_frames = sorted(set(native_review_frames) | set(review_frames))
             request.update(quality_version=1, review_frames=review_frames, native_review_frames=native_review_frames)
             set_request(pid, status="in_progress", started_at=started, model=model, effort=effort, error=None,
-                        limit=False, paused=False, quality_version=1, review_frames=review_frames, native_review_frames=native_review_frames)
+                        limit=False, paused=False, paused_by=None, review_settle_tried=False,   # a new run is settled anew at its end
+                        quality_version=1, review_frames=review_frames, native_review_frames=native_review_frames)
         # Every continuation gets a fresh session and a compact disk checkpoint.
         # A cold resume after quota reset must not reload the entire old history.
         signature = production_context.digest({'request':request['id'],'script':request.get('script_sha256'),'frames':(store.load_project_plan(pid) or {}).get('frames',[]),'repair':request.get('repair_frames'),'wishes':request.get('task_notes',request.get('notes',''))})
@@ -750,7 +779,13 @@ def _run(pid: str, cli: Path, notes: str = "") -> None:
             reviews.last = {}
             if not drawn(pid,request['frames'],numbers):
                 return False
-            last_review = reviews.last = production_quality.check(store.load_project(pid),{**request,'review_frames':numbers})
+            found = production_quality.check(store.load_project(pid),{**request,'review_frames':numbers})
+            if found.get('check_failed'):
+                # the frames are drawn and only the check itself could not run: the session is not blamed and the film
+                # does not stop here; the final review decides (and notes the frames for a look if it cannot run either)
+                last_review = reviews.last = {}
+                return True
+            last_review = reviews.last = found
             return last_review['passed']
         def checkpoint(receipt):
             with store.LOCK:
@@ -789,7 +824,10 @@ def _run(pid: str, cli: Path, notes: str = "") -> None:
             numbers = made.intersection(request.get('native_review_frames') or [])
             candidates = [f for f in plan.get('frames',[]) if f['number'] in numbers and f.get('format') != 'razgon_2d']
             if candidates and native_review.folder(current).is_dir():
-                recovered.update({f['number'] for f in candidates} - set(native_review.missing(current,candidates)))
+                try:
+                    recovered.update({f['number'] for f in candidates} - set(native_review.missing(current,candidates)))
+                except Exception as error:   # a clip that cannot be drawn: its frames go to a session as not looked at
+                    print(f"[production] saved looks of {pid}: {error}", flush=True)
             if recovered:
                 previous = {**previous,'completed_frames':sorted(recovered | set(previous.get('completed_frames') or []))}
         targets = [n for n in (request.get('repair_frames') or request.get('review_frames') or []) if n not in heygen_numbers]
@@ -830,7 +868,8 @@ def _run(pid: str, cli: Path, notes: str = "") -> None:
                 with production_sessions.STUDIO_SESSIONS:
                     code, answer = launch([], '', 0)
             else:
-                code, answer = production_sessions.run(targets,launch,verify,checkpoint,cancelled,director.limit_stop,previous=previous, pending_review=lambda:getattr(reviews,'last',{}).get('pending_review',[]))
+                code, answer = production_sessions.run(targets,launch,verify,checkpoint,cancelled,director.limit_stop,previous=previous, pending_review=lambda:getattr(reviews,'last',{}).get('pending_review',[]),
+                                                           continuation=request.get('continuation_mode') == 'handoff' and not request.get('repair_frames') and not request.get('repair_film'), made=verify)
         finally:
             if locked:
                 production_kit.unlock(store.load_project(pid))
@@ -859,7 +898,11 @@ def _run(pid: str, cli: Path, notes: str = "") -> None:
             fields.update(status="failed", limit=True, error=director.limit_stop(answer))
         elif heygen_errors:
             fields.update(status="failed", error=str(heygen_errors[0])[:600])
-        elif code or answer.get("is_error") or not drawn(pid, request["frames"],request.get('repair_frames')):
+        elif not drawn(pid, request["frames"],request.get('repair_frames')) or (
+                (code or answer.get("is_error")) and (request.get('repair_frames') or request.get('repair_film'))):
+            # an edit that failed stays failed; a film whose frames are all drawn is judged by the final review below,
+            # not by its last session's exit code (2 December 2026: such runs read «failed» with every frame made and
+            # no button to go on)
             missing = ("Не всі кадри намальовані й стоять на таймлайні студії блоками-кодом" if store.project_animated(project)
                        else "Не всі вибрані кадри стоять на таймлайні студії")
             fields.update(status="failed", error=(answer.get("result") or missing)[-600:])
@@ -946,10 +989,10 @@ def _run(pid: str, cli: Path, notes: str = "") -> None:
             # the frames are drawn and only the check could not run (the disk was full, a saved layer unreadable): the
             # film is made, its frames wait for a look; never «Кадри 1–134 не вдалися» for a check that did not happen
             # (user, 25 November 2026)
-            unchecked = review.get('check_failed') and not review_failed and not fields.get('limit') and not director.limit_stop(answer) \
+            could_not_check = review.get('check_failed') and not review_failed and not fields.get('limit') and not director.limit_stop(answer) \
                 and drawn(pid, request["frames"], request.get('repair_frames'))
-            if unchecked:
-                review = {**review, 'passed': True, 'look_later': final_request['review_frames'], 'review_unavailable': review['errors'][:1]}
+            if could_not_check:
+                review = unchecked(review, final_request['review_frames'])
             elif look_only:
                 review = {**review, 'passed': True, 'look_later': review['pending_review']}
             elif not review['passed'] and not fields.get('limit') and not director.limit_stop(answer) \
@@ -986,7 +1029,11 @@ def _run(pid: str, cli: Path, notes: str = "") -> None:
         fields.update(status="failed", error="Створення кадрів зупинилося через помилку студії. Спробуйте ще раз")
     finally:
         was_cancelled = director.cancelled(pid, "production")
-        if started is not None and not was_cancelled:
+        try:
+            replaced = (store.load_project(pid).get('production_request') or {}).get('id') != request['id']
+        except Exception:
+            replaced = False
+        if started is not None and not was_cancelled and not replaced:
             try:
                 set_request(pid, finished_at=time.time(), **fields)
             except (OSError, store.StudioError):
@@ -1051,39 +1098,57 @@ def partly_made(pid: str, project: dict, request: dict) -> bool:
     return bool(made) and made != wanted
 
 
+def unchecked(review: dict, frames) -> dict:
+    """Drawn frames whose check could not run (a full disk, a clip that cannot be drawn, a timeout on a busy Mac) are
+    made and wait for a look: never «Кадри 1–134 не вдалися» for a check that did not happen (user, 25 November 2026)."""
+    if review.get('passed') or not review.get('check_failed'):
+        return review
+    return {**review, 'passed': True, 'look_later': list(frames), 'review_unavailable': (review.get('errors') or [])[:1]}
+
+
 def resume(pid: str) -> dict:
-    """Continue saved frames with a compact handoff, preserving completed work and author wishes."""
+    """Continue saved frames with a compact handoff, preserving completed work and author wishes. Every stopped run
+    goes on from here, whatever stopped it (user, 2 December 2026: «Продовжити нічого не можна… ролик не дороблюється
+    до кінця»): a film whose frames are all made and pass is closed, anything else gets a fresh session for what is
+    left. Only a run that is not stopped at all is refused."""
     with LOCK:
         if pid in ACTIVE:
             raise store.StudioError('Ще зупиняємо попередню роботу. Спробуйте за кілька секунд.',409)
     project = store.load_project(pid)
     request = project.get("production_request") or {}
+    if request.get('status') != 'failed':
+        raise store.StudioError("Агент не стоїть на паузі")
     review_pending = False
     saved_review = request.get('quality') or {}
-    failed = request.get('status') == 'failed'
-    if failed and saved_review.get('frames'):
+    if saved_review.get('frames'):
         review_pending = bool(production_quality.check(project, {**request, 'review_frames': saved_review['frames']}).get('pending_review'))
-    if failed and drawn(pid,int(request.get('frames') or 0),request.get('repair_frames')):
-        # every frame is made: the run closes here when they pass, or goes on only to look at the ones waiting for a look
-        final_review=production_quality.check(project,{**request,'review_frames':request.get('repair_frames') or list(range(1,int(request['frames'])+1))})
+    # an edit the author asked for is never closed by its frames being there already: they were before the edit too
+    # (a paused whole-film edit used to read «done» at «Продовжити» with nothing changed)
+    editing = bool(request.get('repair_frames') or request.get('repair_film'))
+    defects = []
+    if not editing and drawn(pid,int(request.get('frames') or 0)):
+        # every frame is made: the run closes here when they pass, or goes on only with the ones that do not
+        everything = list(range(1,int(request['frames'])+1))
+        final_review=unchecked(production_quality.check(project,{**request,'review_frames':everything}), everything)
         if final_review.get('passed'):
             set_request(pid,status='done',error=None,paused=False,limit=False,quality=final_review,finished_at=time.time())
-            if not request.get('repair_frames'):
-                razgon_sound.start(pid, "production")   # the bed a pause stopped is laid now
+            razgon_sound.start(pid, "production")   # the bed a pause stopped is laid now
             return store.load_project(pid)
         review_pending = review_pending or bool(final_review.get('pending_review'))
-    # A run stopped part way with frames made and frames left goes on from its saved files (user, 26 November 2026: the
-    # card stood at «Зупинено · 67 з 72» and «Продовжити» answered «Агент не стоїть на паузі»: «не має вставати
-    # намертво»). A run that made nothing, or whose made frames have a real defect, still waits for the author.
-    unfinished = failed and partly_made(pid, project, request)
-    if not failed or not (review_pending or unfinished or request.get("paused") or request.get("limit") or director.limit_stop({"result": request.get("error")})):
-        raise store.StudioError("Агент не стоїть на паузі")
+        defects = [str(error) for error in final_review.get('errors') or []]
+    unfinished = partly_made(pid, project, request)
+    stopped_by = str(request.get('error') or '').replace('\n', ' ').strip()[:400]
     notes=("Заверши актуальний візуальний огляд готових кадрів і продовж решту зі збережених файлів. "
            "Збережи готові сцени й матеріали, без повторного створення схвалених кадрів і без рендеру відео.") if review_pending else (
            "Автор просить продовжити після паузи. Продовж роботу з того місця, де зупинився. "
            "Збережи готові кадри й матеріали та закінчи решту без рендеру відео.") if request.get('paused') else (
+           RESUME) if request.get('limit') or director.limit_stop({"result": request.get("error")}) else (
            "Попередній запуск зупинився, не довівши всі кадри. Не переробляй готові: доведи до кінця лише незроблені кадри "
-           "зі збережених файлів, з тією ж перевіркою якості, без рендеру відео.") if unfinished and not request.get('limit') else RESUME
+           "зі збережених файлів, з тією ж перевіркою якості, без рендеру відео.") if unfinished else (
+           "Усі кадри намальовані, але перевірка студії знайшла в них вади: " + ' '.join(defects)[:900] +
+           " Виправ лише ці вади в названих кадрах, решту не чіпай, без рендеру відео.") if defects else (
+           "Попередній запуск зупинився" + (f" з помилкою: {stopped_by}." if stopped_by else ".") +
+           " Продовж зі збережених файлів: готове не переробляй, доведи до кінця решту з тією ж перевіркою якості, без рендеру відео.")
     return fix(pid, notes, handoff=True)
 
 
@@ -1245,7 +1310,7 @@ def settle(pid: str, project: dict | None = None) -> dict | None:
     made, otherwise stopped, so the button can be pressed again. Returns the request as it stands."""
     project = project or store.load_project(pid)
     request = project.get("production_request") or {}
-    if (review_only_failure(request) or cut_after_drawing(request)) and pid not in ACTIVE:
+    if (review_only_failure(request) or cut_after_drawing(request) or failed_after_drawing(request)) and pid not in ACTIVE:
         return settle_review_failure(pid, project, request)
     if request.get("status") not in {"requested", "in_progress"} or pid in ACTIVE:
         return request or None
@@ -1261,7 +1326,7 @@ def settle(pid: str, project: dict | None = None) -> dict | None:
         "status": "failed", "paused": True, "paused_by": "restart",
         "error": "Студію перезапущено посеред роботи. Готові кадри збережені, натисніть «Продовжити»."}
     if made and request.get('quality_version') == 1:
-        review = production_quality.check(project, request)
+        review = unchecked(production_quality.check(project, request), range(1, int(request.get('frames') or 0) + 1))
         review = bugs_to_fix(project, request, review) or review
         fields.update(quality=review, status='done' if review['passed'] else 'failed',
                       error=None if review['passed'] else ' '.join(review['errors'])[:1600])
@@ -1292,6 +1357,17 @@ def cut_after_drawing(request: dict) -> bool:
             and not request.get('limit') and not request.get('review_settle_tried'))
 
 
+def failed_after_drawing(request: dict) -> bool:
+    """A first run or a continuation that ended failed for any other reason (a session's exit code, a studio error) is
+    checked once the same way: with every frame drawn the film is done, or its real fault is saved so the card shows
+    «Зупинено» with its round play. Such runs used to read failed with every frame made, no fault named and nothing to
+    press (user, 2 December 2026: «пише план кадрів, галочка і все. Продовжити нічого не можна»). An edit is left to
+    «Продовжити»: its frames stood before it too."""
+    return (request.get('status') == 'failed' and not request.get('paused') and not request.get('limit')
+            and not request.get('review_settle_tried') and not request.get('repair_frames') and not request.get('repair_film')
+            and not director.limit_stop({'result': request.get('error')}))
+
+
 def settle_review_failure(pid: str, project: dict, request: dict) -> dict:
     """Such a run is done now, as the end of a run decides it today (user, 17 November 2026: «у дівчини пише не вдались
     кадри» on a film whose frames were all made): frames waiting for a look and bugs the look still saw stay in the
@@ -1300,7 +1376,7 @@ def settle_review_failure(pid: str, project: dict, request: dict) -> dict:
         if not drawn(pid, int(request.get('frames') or 0), request.get('repair_frames')):
             return set_request(pid, review_settle_tried=True)   # looked at once, not on every read of the project
         final = {**request, 'review_frames': request.get('repair_frames') or list(range(1, int(request['frames']) + 1))}
-        review = production_quality.check(project, final)
+        review = unchecked(production_quality.check(project, final), final['review_frames'])
     except (store.StudioError, OSError, ValueError, KeyError):
         return request
     if not review.get('passed'):

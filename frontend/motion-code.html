@@ -14,7 +14,7 @@ let clip=null;
 window.motionInit=async spec=>{
   clip=spec;
   const canvas=document.getElementById('motion');canvas.width=spec.width;canvas.height=spec.height;
-  await Promise.all([MotionCode.loadFonts(),MotionCode.loadImages(spec.assets)]);
+  await Promise.all([MotionCode.loadFonts(spec.code),MotionCode.loadImages(spec.assets)]);
   const program=MotionCode.compile(spec.code);
   return program.error||null;
 };

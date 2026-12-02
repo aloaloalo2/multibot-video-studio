@@ -12,6 +12,14 @@ from PIL import Image, ImageDraw
 import store
 
 LOCK = threading.RLock()
+_LOCKS: dict = {}
+
+
+def lock_of(pid: str):
+    """One episode's sheets are made one at a time; another episode's never wait for them (the single lock for the
+    whole Studio made every film's review stand behind the slowest one; 2 December 2026 audit)."""
+    with LOCK:
+        return _LOCKS.setdefault(pid, threading.RLock())
 
 
 def prepare(project, frames):
@@ -75,32 +83,6 @@ def missing(project, frames):
     return [n for n,(key,_,_) in prepare(project, frames).items() if not approved(root,n,key)]
 
 
-def _with_code_drawn(project, window, moment, work):
-    """The window with each motion-code clip seen at this moment drawn as one picture (motion_code.stills), the rest of
-    them left out: three stills a frame instead of a render of every clip of the film (user, 2 December 2026)."""
-    import motion_code
-    fps = window['fps']
-    layers = []
-    for layer in window['timeline_layers']:
-        clips = []
-        for clip in layer['clips']:
-            code = clip.get('code_clip')
-            if code is None:
-                clips.append(clip)
-                continue
-            if not clip['start'] <= moment < clip['start'] + clip['duration']:
-                continue
-            folder = work / f"code-{clip['id']}"
-            answer = motion_code.stills(project, code, [max(0.0, moment - clip['start'])], folder)
-            if not answer.get('ok') or not answer.get('stills'):
-                raise store.StudioError(f"Моушн-код «{code.get('title') or code.get('id')}»: {answer.get('error') or 'не намалювався'}")
-            drawn = {k: v for k, v in clip.items() if k not in {'code_clip', 'code_key'}}
-            drawn.update(type='image', source=str(answer['stills'][0]), trim_start=0)
-            clips.append(drawn)
-        layers.append({**layer, 'clips': clips})
-    return {**window, 'timeline_layers': layers}
-
-
 def render_row(target, window, moments, project=None):
     from still import still
     with tempfile.TemporaryDirectory(dir=target.parent) as temp:
@@ -109,8 +91,11 @@ def render_row(target, window, moments, project=None):
         width = min(window['width'], 400)
         height = max(1, round(width*window['height']/window['width']))
         row = Image.new('RGB', (3*width, height))
+        import timeline_manifest
+        # each motion-code clip of the frame is drawn at the three moments in one browser pass
+        windows = timeline_manifest.code_drawn(project, window, moments, work) if project else [window] * len(moments)
         for i, moment in enumerate(moments):
-            store.atomic_json(manifest, _with_code_drawn(project, window, moment, work/f'm{i}') if project else window)
+            store.atomic_json(manifest, windows[i])
             image = work/'moment.png'
             still(manifest, moment, image)
             with Image.open(image) as original:
@@ -122,7 +107,7 @@ def render_row(target, window, moments, project=None):
 def batch(project, numbers, ticket=None):
     if not isinstance(numbers,list) or not 1 <= len(numbers) <= 5 or any(type(n) is not int for n in numbers) or len(set(numbers)) != len(numbers):
         raise store.StudioError('Вкажіть від одного до п’яти різних номерів кадрів.')
-    with LOCK:
+    with lock_of(project['id']):
         plan = store.load_project_plan(project['id']) or {}
         wanted = set(numbers)
         frames = [f for f in plan.get('frames',[]) if f['number'] in wanted]

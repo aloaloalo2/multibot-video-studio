@@ -163,9 +163,9 @@ class AiLimitsTest(unittest.TestCase):
              patch.object(ai_limits,'claude_usage',return_value=account) as asked:
             self.assertEqual(ai_limits.cached(self.data)['claude']['left'],40)
             for step in (16,60,60):
-                clock[0]+=step;ai_limits.cached(self.data)
+                clock[0]+=step;ai_limits.cached(self.data);ai_limits.settle()
             self.assertEqual(asked.call_count,1)
-            clock[0]+=60;ai_limits.cached(self.data)
+            clock[0]+=60;ai_limits.cached(self.data);ai_limits.settle()
             self.assertEqual(asked.call_count,2)
 
     def test_a_429_waits_as_long_as_the_server_says(self):
@@ -175,9 +175,9 @@ class AiLimitsTest(unittest.TestCase):
              patch.object(ai_limits,'read',return_value={'claude':{'known':False},'codex':{}}), \
              patch.object(ai_limits,'claude_usage',return_value={'retry_after':600}) as asked:
             ai_limits.cached(self.data)
-            clock[0]+=500;ai_limits.cached(self.data)
+            clock[0]+=500;ai_limits.cached(self.data);ai_limits.settle()
             self.assertEqual(asked.call_count,1)
-            clock[0]+=120;ai_limits.cached(self.data)
+            clock[0]+=120;ai_limits.cached(self.data);ai_limits.settle()
             self.assertEqual(asked.call_count,2)
 
     def test_429_from_the_server_becomes_a_wait(self):

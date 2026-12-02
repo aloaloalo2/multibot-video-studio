@@ -271,7 +271,39 @@ def _merge(account, logs, now: float) -> dict:
     return {**account, 'stale': now - (account.get('seen_at') or 0) > ACCOUNT_EVERY + 60}
 
 
+_REFRESHING = threading.Event()
+_REFRESH: list = []   # the thread reading a newer value, for settle()
+
+
+def settle() -> None:
+    """Wait for the reading started behind an answer (tests)."""
+    for thread in list(_REFRESH):
+        thread.join()
+
+
 def cached(data_root: Path) -> dict:
+    """The limits panel's reading. Once there is one, the page gets it at once and a newer one is read behind the answer:
+    the reading walks every run's log and asks two accounts over the network, and the page's request used to wait for all
+    of it, up to 74 s on a busy Mac (2 December 2026)."""
+    now = time.time()
+    held = _CACHE.get('value') if _CACHE.get('root') == str(data_root) else None
+    if held is not None:
+        if _CACHE.get("at", 0) <= now - CACHE_SECONDS and not _REFRESHING.is_set():
+            _REFRESHING.set()
+
+            def again():
+                try:
+                    _read_now(data_root)
+                finally:
+                    _REFRESHING.clear()
+            thread = threading.Thread(target=again, daemon=True)
+            _REFRESH[:] = [thread]
+            thread.start()
+        return held
+    return _read_now(data_root)
+
+
+def _read_now(data_root: Path) -> dict:
     with _LOCK:
         now = time.time()
         if _CACHE.get('root') == str(data_root) and _CACHE.get("at", 0) > now - CACHE_SECONDS:

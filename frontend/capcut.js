@@ -167,9 +167,13 @@ if(typeof initEffectLibrary==='function'){const plainEffectLibrary=initEffectLib
 const CAPCUT_DEFAULT_POOL=['crossfade','slide_left','slide_right','zoom_in','zoom_out','cin_pearl_mist','cin_blue_moon','cin_arctic_mist'];
 function capcutPreviewVideo(type){
   const entry=capcutCatalog.transitions[type],video=document.createElement('video');
-  video.muted=true;video.loop=true;video.playsInline=true;video.preload='none';video.poster='/'+entry.thumb;video.src='/'+entry.thumb.replace(/\.jpg$/,'.mp4');
+  video.muted=true;video.loop=true;video.playsInline=true;video.preload='none';video.src='/'+entry.thumb.replace(/\.jpg$/,'.mp4');
+  // the poster is asked for only when the card comes on screen: forty of them were loaded with every channel page,
+  // inside a closed settings section, ahead of the page's own requests (2 December 2026)
+  if(capcutPosterWatch){video.dataset.poster='/'+entry.thumb;capcutPosterWatch.observe(video);}else video.poster='/'+entry.thumb;
   return video;
 }
+const capcutPosterWatch=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{for(const entry of entries){if(!entry.isIntersecting)continue;const video=entry.target;capcutPosterWatch.unobserve(video);if(video.dataset.poster){video.poster=video.dataset.poster;delete video.dataset.poster;}}},{rootMargin:'300px'}):null;
 function transitionPreviewCard(type){
   // a live look at the transition: CapCut ones play their small film, the studio's own are drawn as in the library
   const frame=document.createElement('span');frame.className='transition-card-preview';let stop=()=>{},play=()=>{};

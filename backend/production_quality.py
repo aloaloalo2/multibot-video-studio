@@ -61,8 +61,10 @@ def refresh_stills(project: dict, numbers) -> None:
 def check(project, request):
     try:
         return _check(project, request)
-    except (OSError, ValueError, TypeError, KeyError, store.StudioError) as error:
-        # Recovery and project-list reads must survive malformed saved layer data.
+    except Exception as error:
+        # Recovery and project-list reads must survive malformed saved layer data. Whatever stops the check itself (a
+        # broken motion-code clip, a busy Mac that let Razgon's status time out, a renderer error) is «could not
+        # check»: the callers treat drawn frames as made and waiting for a look, never as frames that failed.
         return {'passed': False, 'frames': [], 'errors': ['Не вдалося перевірити кадри: ' + str(error)[:400]], 'check_failed': True,
                 'disk_full': 'No space left on device' in str(error) or getattr(error, 'errno', None) == 28}
 
@@ -107,27 +109,25 @@ def _check(project, request):
         if linked is None:
             errors.append('Не знайдено сцени Razgon для перевірки.')
         else:
-            try:
-                result = subprocess.run([sys.executable, str(root / 'tools/frame_review.py'), '--project', str(linked),
-                    'status', '--frames', ','.join(map(str, razgon_numbers))], cwd=root,
-                    capture_output=True, text=True, timeout=30)
-                if result.returncode:
-                    errors.append('Перевірка кадрів Razgon не підтверджена: ' + (result.stdout + result.stderr).strip()[-1200:])
-                    lines=(result.stdout+result.stderr).strip().splitlines()
-                    pending_lines=[line.strip() for line in lines if line.strip().startswith((
-                        'changed frames needing fresh stills:','not reviewed:','missing cached stills:'))]
-                    # a marked bug of one frame does not hide the others that wait for a look: each frame stands
-                    # alone (bugs go to the fix round through bugs(); 17 November 2026 audit)
-                    clean=bool(pending_lines) and all(line.startswith('Frames reviewed ok:') or line.strip() in pending_lines
-                                                      or line.strip().startswith('BUG ') for line in lines)
-                    if clean:
-                        found={int(n) for line in pending_lines for n in re.findall(r'\d+',line)}
-                        if found.issubset(wanted):pending_review.update(found)
-                        else:review_only=False
+            # a status that cannot be read (a timeout on a loaded Mac) raises: check() reports it as «could not check»
+            result = subprocess.run([sys.executable, str(root / 'tools/frame_review.py'), '--project', str(linked),
+                'status', '--frames', ','.join(map(str, razgon_numbers))], cwd=root,
+                capture_output=True, text=True, timeout=90)
+            if result.returncode:
+                errors.append('Перевірка кадрів Razgon не підтверджена: ' + (result.stdout + result.stderr).strip()[-1200:])
+                lines=(result.stdout+result.stderr).strip().splitlines()
+                pending_lines=[line.strip() for line in lines if line.strip().startswith((
+                    'changed frames needing fresh stills:','not reviewed:','missing cached stills:'))]
+                # a marked bug of one frame does not hide the others that wait for a look: each frame stands
+                # alone (bugs go to the fix round through bugs(); 17 November 2026 audit)
+                clean=bool(pending_lines) and all(line.startswith('Frames reviewed ok:') or line.strip() in pending_lines
+                                                  or line.strip().startswith('BUG ') for line in lines)
+                if clean:
+                    found={int(n) for line in pending_lines for n in re.findall(r'\d+',line)}
+                    if found.issubset(wanted):pending_review.update(found)
                     else:review_only=False
+                else:review_only=False
 
-            except (OSError, subprocess.TimeoutExpired) as error:
-                errors.append('Не вдалося прочитати перевірку кадрів Razgon: ' + str(error)[:200])
     retryable=bool(pending_review) and review_only and all(error.startswith(('Перевірка кадрів Razgon не підтверджена:', 'Потрібен огляд готової композиції кадрів Studio:')) for error in errors)
     return {'passed': not errors, 'frames': sorted(wanted), 'errors': errors,
             'pending_review':sorted(pending_review) if retryable else [],

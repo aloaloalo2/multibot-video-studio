@@ -27,7 +27,7 @@ STUDIO_SESSIONS = threading.BoundedSemaphore(30)
 STAGGER = .5   # seconds between the starts of an episode's sessions
 
 
-def run(targets, launch, verify, checkpoint, cancelled, stop, *, previous=None, pending_review=None, parallel=None):
+def run(targets, launch, verify, checkpoint, cancelled, stop, *, previous=None, pending_review=None, parallel=None, continuation=False, made=None):
     from concurrent.futures import ThreadPoolExecutor, FIRST_COMPLETED, wait
     targets = sorted(set(targets))
     previous = previous or {}
@@ -70,10 +70,19 @@ def run(targets, launch, verify, checkpoint, cancelled, stop, *, previous=None, 
             summary = totals['summary']
         if not frames:
             return None
-        if previous and pending_review and not verify(frames) and set(frames) <= set(pending_review() or []):
+        if continuation and made:
+            done = frames if made(frames) else [n for n in frames if made([n])]
+            with lock:   # drawn and passing already: nothing for a session to do
+                completed.update(done)
+            frames = [n for n in frames if n not in done]
+            if not frames:
+                return None
+        if (previous or continuation) and pending_review and not verify(frames) and set(frames) <= set(pending_review() or []):
             # A continuation after a pause or a limit found this chunk already drawn; its frames only need a fresh look.
             # Opening a working session for that cost 5-15 turns per chunk (user, 15 November 2026: «ліміти витрачаються
-            # швидко»); the final review looks at all such frames together instead.
+            # швидко»); the final review looks at all such frames together instead. The same without a saved checkpoint
+            # and for a chunk that is drawn and passes already: 7 of 12 continuation sessions of 2 December 2026 opened,
+            # read the handoff, found nothing to do and closed, $0.54–0.69 each.
             with lock:
                 completed.update(frames)
             return None

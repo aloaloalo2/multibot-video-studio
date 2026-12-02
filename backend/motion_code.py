@@ -290,23 +290,67 @@ def looks(project: dict, clip: dict) -> dict | None:
     """The clip's drawing at each of ONSET_STEPS: how much of the frame it covers and a tiny grey picture of it, from
     one Chromium pass of a few stills, remembered by the clip's fingerprint. None when it cannot be drawn now."""
     data = spec(project, clip)
-    key = fingerprint(data)[:32]
+    key = _look_key(data)
     folder = store.cache_dir(project) / "motion-code"
     memo_file = folder / "looks.json"
     memo = store.read_json(memo_file, {}) if memo_file.is_file() else {}
     if not isinstance(memo.get(key), dict):
         moments = [t for t in ONSET_STEPS if t < float(data["duration"])] or [0.0]
         with tempfile.TemporaryDirectory() as work, _SLOTS:
+            # another request may have looked at this clip while this one waited for a browser: fourteen summaries of
+            # one film each drew the same clips, and the agents stood for ten minutes (2 December 2026)
+            memo = store.read_json(memo_file, {}) if memo_file.is_file() else {}
+            if isinstance(memo.get(key), dict):
+                return memo[key]
             answer = stills(project, clip, moments, Path(work))
             files = answer.get("stills") or []
             if not answer.get("ok") or len(files) != len(moments):
                 return None
             look = {"steps": moments, "shares": [round(coverage(f), 6) for f in files], "thumbs": [_thumb(f) for f in files]}
-        memo = store.read_json(memo_file, {}) if memo_file.is_file() else {}
-        memo[key] = look
-        folder.mkdir(parents=True, exist_ok=True)
-        store.atomic_json(memo_file, memo)
+        with _LOOKS_LOCK:   # several clips are looked at at once (warm_looks): one file, one writer at a time
+            memo = store.read_json(memo_file, {}) if memo_file.is_file() else {}
+            memo[key] = look
+            folder.mkdir(parents=True, exist_ok=True)
+            store.atomic_json(memo_file, memo)
     return memo[key]
+
+
+_LOOKS_LOCK = threading.Lock()
+
+
+def _look_key(data: dict) -> str:
+    """The look belongs to the clip's own code, size and length, not to the version of the studio's runtime: every change
+    to the runtime made the summary look at every clip of the film again, one browser after another, and the agent's
+    «summary» stood for minutes (up to 517 s, 2 December 2026)."""
+    return "look-" + hashlib.sha256(json.dumps(data, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:32]
+
+
+def warm_looks(project: dict) -> None:
+    """The looks the summary is about to ask for, RENDER_AT_ONCE clips at a time instead of one after another."""
+    from concurrent.futures import ThreadPoolExecutor
+    folder = store.cache_dir(project) / "motion-code"
+    memo_file = folder / "looks.json"
+    try:
+        memo = store.read_json(memo_file, {}) if memo_file.is_file() else {}
+    except (OSError, ValueError, store.StudioError):
+        memo = {}
+    todo = []
+    for clip in (c for t in project.get("tracks", []) for c in t.get("clips", []) if c.get("content_type") == "code"):
+        try:
+            if not isinstance(memo.get(_look_key(spec(project, clip))), dict):
+                todo.append(clip)
+        except (store.StudioError, ValueError, KeyError):
+            continue
+    if len(todo) < 2:
+        return
+
+    def one(clip):
+        try:
+            looks(project, clip)
+        except (store.StudioError, OSError, ValueError, subprocess.SubprocessError):
+            pass
+    with ThreadPoolExecutor(RENDER_AT_ONCE) as pool:
+        list(pool.map(one, todo))
 
 
 CHANGE = 12   # grey levels (of 255) some spot of the drawing changes by to count as moving or changing (a planet coming in

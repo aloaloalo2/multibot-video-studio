@@ -29,10 +29,20 @@ class NoStopsTest(unittest.TestCase):
 
     def test_a_stopped_frame_run_continues_twice_then_waits(self):
         self.request.update(status='failed', error='Поточний пакет кадрів не завершений')
-        with patch.object(production, 'resume') as resume:
+        with patch.object(production, 'resume') as resume, patch.object(production.threading, 'Timer') as timer:
             for _ in range(4):
                 production.auto_continue('p' * 24)
-        self.assertEqual(resume.call_count, 2)
+            self.assertEqual(resume.call_count, 1)                       # the first at once
+            self.assertEqual(timer.call_args.args[0], production.AUTO_DELAYS[1])   # the second after a wait
+            timer.call_args.args[1]()
+            self.assertEqual(resume.call_count, 2)
+            self.assertEqual(timer.call_count, 1)                        # and no third
+            # a waiting continuation steps back when the author pressed something meanwhile
+            (self.dir / 'production-auto.json').unlink()
+            production.auto_continue('p' * 24); production.auto_continue('p' * 24)
+            self.request.update(finished_at=77)
+            timer.call_args.args[1]()
+            self.assertEqual(resume.call_count, 3)
         self.request.update(status='done')
         production.auto_continue('p' * 24)
         self.assertFalse((self.dir / 'production-auto.json').exists())   # a run that ends done starts the count again
@@ -43,6 +53,12 @@ class NoStopsTest(unittest.TestCase):
                 self.request.clear(); self.request.update(fields)
                 production.auto_continue('p' * 24)
         resume.assert_not_called()
+
+    def test_a_run_that_left_frames_undone_goes_on_by_itself(self):
+        self.request.update(status='failed', paused=True, paused_by='incomplete')
+        with patch.object(production, 'resume') as resume:
+            production.auto_continue('p' * 24)
+        resume.assert_called_once()
 
     def test_a_failed_direction_runs_again_once(self):
         self.direction.update(status='failed', error='Режисура не записала план кадрів у студію', create_video=True)

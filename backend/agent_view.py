@@ -117,6 +117,11 @@ def project_summary(project: dict, readiness: dict | None = None, plan: dict | N
     """{"head": [...lines], "frames": [{"n", "line", "issues"}], "issues": [...]} — the text an agent reads."""
     if plan is None:
         plan = montage_ops.project_plan(project)
+    try:
+        import motion_code
+        motion_code.warm_looks(project)   # the code clips not looked at yet, several at once (first_shown asks for each)
+    except Exception:   # noqa: BLE001 - the summary itself asks again, clip by clip
+        pass
     fps = float(project.get("fps", 30))
     tolerance = 1 / fps + 1e-3
     assets = {a["id"]: a for a in project.get("assets", [])}

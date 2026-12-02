@@ -886,7 +886,7 @@ def picture_count(project: dict) -> int:
     if not razgon_link(project):
         return pictures
     import frame_progress   # it reads the project through this module
-    return max(pictures, len(frame_progress.drawn(project["id"])))
+    return max(pictures, len(frame_progress.drawn(project["id"], project)))
 
 
 def film_clips(project: dict) -> list[dict]:
@@ -923,7 +923,7 @@ def made_frames(project: dict, plan: dict | None) -> list[int]:
     frames = (plan or {}).get("frames") or []
     if project_animated(project):
         import frame_progress   # it reads the project through this module
-        return sorted(set(frame_progress.drawn(project["id"])))
+        return sorted(set(frame_progress.drawn(project["id"], project)))
     # clips sorted by start with the furthest end so far: a frame looks only at the clips that can cover its middle
     # (a film of 500 frames and 3000 clips was 70 ms a project on every read of the list)
     clips = sorted((clip for clip in film_clips(project) if not clip.get("frame_background")),
@@ -947,7 +947,7 @@ def made_frames(project: dict, plan: dict | None) -> list[int]:
             if clip.get("kind") == "animation" and re.fullmatch(r"Razgon · кадр \d{3}", clip.get("title") or ""):
                 if drawn is None:
                     import frame_progress
-                    drawn = set(frame_progress.drawn(project["id"]))
+                    drawn = set(frame_progress.drawn(project["id"], project))
                 if number not in drawn:
                     continue
             made.append(number)
