@@ -267,6 +267,8 @@ def pause(pid: str, parts=None) -> dict:
         import episode_ideas
         episode_ideas.start_project(pid, {"action": "cancel"})
     if "production" in work:
+        import motion_code
+        motion_code.stop(pid)   # a render of the frame review would hold the episode (and a restart) for minutes
         production.pause(pid)   # at most a couple of seconds; a play right after finds the request paused
     if "director" in work:
         threading.Thread(target=_settle_director, args=(pid, data), daemon=True).start()

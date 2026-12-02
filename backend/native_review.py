@@ -19,7 +19,7 @@ def prepare(project, frames):
     import timeline_manifest
     import render
     from render_cache import RenderCache, renderer_version, visual_key
-    content = timeline_manifest.build(project, visual_only=True, include_transitions=False)
+    content = timeline_manifest.build(project, visual_only=True, include_transitions=False, code_stills=True)
     manifest = copy.deepcopy(content)
     # Display the finished join, but keep its envelope and neighbouring tails out
     # of the content approval identity. The export manifest still includes joins.
@@ -75,16 +75,42 @@ def missing(project, frames):
     return [n for n,(key,_,_) in prepare(project, frames).items() if not approved(root,n,key)]
 
 
-def render_row(target, window, moments):
+def _with_code_drawn(project, window, moment, work):
+    """The window with each motion-code clip seen at this moment drawn as one picture (motion_code.stills), the rest of
+    them left out: three stills a frame instead of a render of every clip of the film (user, 2 December 2026)."""
+    import motion_code
+    fps = window['fps']
+    layers = []
+    for layer in window['timeline_layers']:
+        clips = []
+        for clip in layer['clips']:
+            code = clip.get('code_clip')
+            if code is None:
+                clips.append(clip)
+                continue
+            if not clip['start'] <= moment < clip['start'] + clip['duration']:
+                continue
+            folder = work / f"code-{clip['id']}"
+            answer = motion_code.stills(project, code, [max(0.0, moment - clip['start'])], folder)
+            if not answer.get('ok') or not answer.get('stills'):
+                raise store.StudioError(f"Моушн-код «{code.get('title') or code.get('id')}»: {answer.get('error') or 'не намалювався'}")
+            drawn = {k: v for k, v in clip.items() if k not in {'code_clip', 'code_key'}}
+            drawn.update(type='image', source=str(answer['stills'][0]), trim_start=0)
+            clips.append(drawn)
+        layers.append({**layer, 'clips': clips})
+    return {**window, 'timeline_layers': layers}
+
+
+def render_row(target, window, moments, project=None):
     from still import still
     with tempfile.TemporaryDirectory(dir=target.parent) as temp:
         work = Path(temp)
         manifest = work/'manifest.json'
-        store.atomic_json(manifest, window)
         width = min(window['width'], 400)
         height = max(1, round(width*window['height']/window['width']))
         row = Image.new('RGB', (3*width, height))
         for i, moment in enumerate(moments):
+            store.atomic_json(manifest, _with_code_drawn(project, window, moment, work/f'm{i}') if project else window)
             image = work/'moment.png'
             still(manifest, moment, image)
             with Image.open(image) as original:
@@ -128,7 +154,7 @@ def batch(project, numbers, ticket=None):
                 continue
             path = root/f'{n}-{key}.png'
             if not path.exists():
-                render_row(path,window,moments)
+                render_row(path,window,moments,project)
             rows.append([n,key])
         if not rows:
             return {'frames':[], 'sheet':None}

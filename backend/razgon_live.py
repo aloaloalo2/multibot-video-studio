@@ -7,6 +7,7 @@ returns its URL. The server keeps running for quick re-opens and reloads the pag
 from __future__ import annotations
 
 import hashlib
+import http.client
 import json
 import shutil
 import socket
@@ -71,7 +72,7 @@ def _health(port: int) -> dict | None:
     try:
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/__health", timeout=0.6) as response:
             return json.loads(response.read())
-    except (OSError, ValueError):
+    except (OSError, ValueError, http.client.HTTPException):   # a server still starting answers an empty line
         return None
 
 

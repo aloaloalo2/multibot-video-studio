@@ -95,21 +95,50 @@ def fingerprint(data: dict) -> str:
     return hashlib.sha256(json.dumps([data, runtime], sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
-def _run(arguments: list, timeout: int, retried: bool = False) -> dict:
-    answer = _run_once(arguments, timeout)
+def _run(arguments: list, timeout: int, retried: bool = False, pid: str | None = None) -> dict:
+    answer = _run_once(arguments, timeout, pid)
     if not answer.get("ok", True) and not retried:
         import playwright_browser
         if playwright_browser.missing(answer.get("error")):
             # the browser vanished from the cache: install it and draw once more, else say so plainly
             if playwright_browser.ensure():
-                return _run(arguments, timeout, retried=True)
+                return _run(arguments, timeout, retried=True, pid=pid)
             return {"ok": False, "error": playwright_browser.NOTE}
     return answer
 
 
-def _run_once(arguments: list, timeout: int) -> dict:
-    result = subprocess.run(["node", str(RENDERER), "--studio", STUDIO_URL, "--modules", str(_modules()), *arguments],
-                            capture_output=True, text=True, timeout=timeout)
+RUNNING: dict = {}   # project id -> the renderer processes drawing its code now
+_RUNNING_LOCK = threading.Lock()
+
+
+def stop(pid: str) -> int:
+    """Stop every renderer drawing this project's code: the episode's pause stops them too (user, 2 December 2026: a
+    render of the frame review kept running under «пауза» and held the studio's restart). Returns how many."""
+    with _RUNNING_LOCK:
+        processes = list(RUNNING.get(pid, ()))
+    for process in processes:
+        try:
+            process.kill()
+        except OSError:
+            pass
+    return len(processes)
+
+
+def _run_once(arguments: list, timeout: int, pid: str | None = None) -> dict:
+    process = subprocess.Popen(["node", str(RENDERER), "--studio", STUDIO_URL, "--modules", str(_modules()), *arguments],
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    with _RUNNING_LOCK:
+        RUNNING.setdefault(pid, set()).add(process)
+    try:
+        stdout, stderr = process.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.communicate()
+        raise
+    finally:
+        with _RUNNING_LOCK:
+            RUNNING.get(pid, set()).discard(process)
+    result = subprocess.CompletedProcess(process.args, process.returncode, stdout, stderr)
     for line in reversed(result.stdout.splitlines()):
         try:
             answer = json.loads(line)
@@ -218,13 +247,13 @@ def render(project: dict, clip: dict) -> Path:
         if target.is_file() and target.stat().st_size:
             return target
         with _SLOTS:
-            return _render(data, clip, target)
+            return _render(data, clip, target, project.get("id"))
 
 
-def _render(data: dict, clip: dict, target: Path) -> Path:
+def _render(data: dict, clip: dict, target: Path, pid: str | None = None) -> Path:
     spec_file = target.with_suffix(".json")
     store.atomic_json(spec_file, data)
-    answer = _run(["--spec", str(spec_file), "--out", str(target)], timeout=max(120, int(data["duration"] * 30)))
+    answer = _run(["--spec", str(spec_file), "--out", str(target)], timeout=max(120, int(data["duration"] * 30)), pid=pid)
     if not answer.get("ok") or not target.is_file():
         raise store.StudioError(f"Моушн-код «{clip.get('title') or clip.get('id')}»: {answer.get('error') or 'не вдалося відрендерити'}")
     return target
@@ -238,7 +267,8 @@ def stills(project: dict, clip: dict, moments: list, folder: Path) -> dict:
     folder.mkdir(parents=True, exist_ok=True)
     spec_file = folder / "spec.json"
     store.atomic_json(spec_file, data)
-    answer = _run(["--spec", str(spec_file), "--stills", ",".join(f"{float(t):.3f}" for t in moments), "--out-dir", str(folder)], timeout=120)
+    answer = _run(["--spec", str(spec_file), "--stills", ",".join(f"{float(t):.3f}" for t in moments), "--out-dir", str(folder)], timeout=120,
+                  pid=project.get("id"))
     if answer.get("ok") and fades_out(answer.get("stills") or []):
         answer["warning"] = FADES_OUT
     return answer

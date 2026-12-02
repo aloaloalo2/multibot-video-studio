@@ -28,7 +28,7 @@ class NativeReviewTest(unittest.TestCase):
                      patch('render_cache.renderer_version',return_value='test')]:
             stub.start();self.addCleanup(stub.stop)
         self.renders=[]
-        def render(path,window,times):
+        def render(path,window,times,project=None):
             self.renders.append(times)
             Image.new('RGB',(240,45),'green').save(path)
         stub=patch.object(review,'render_row',side_effect=render);stub.start();self.addCleanup(stub.stop)

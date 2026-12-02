@@ -14,7 +14,10 @@ def valid_local_source(path: Path, project: dict) -> bool:
     return path.is_file() and (branding or any(store.under(path, root) for root in store.media_roots(project)) or store.under(path, Path(project["episode_path"])))
 
 
-def build(project: dict, *, visual_only=False, include_transitions=True) -> dict:
+def build(project: dict, *, visual_only=False, include_transitions=True, code_stills=False) -> dict:
+    """code_stills: motion-code clips stay code ({"code_clip", "code_key"}) for the frame review to draw at its three
+    moments only (native_review), instead of rendering every clip of the film to video first (user, 2 December 2026:
+    «нащо ми рендеримо… рендерити це дуже довго»)."""
     layers = []
     assets = {asset["id"]: asset for asset in store.discover_assets(project)}
     # the voice at 100% is the Studio's standard level (audio_level.py): the export plays its leveled copy, made now
@@ -27,7 +30,7 @@ def build(project: dict, *, visual_only=False, include_transitions=True) -> dict
     # the channel plate stays sharp over a CapCut effect: an effect that changes the picture draws what lies under it
     # without the plate (engine/capcut_fx.py)
     overlay_ids = {cid for group in project.get("scene_groups", []) if group.get("role") == "overlay" for cid in group.get("clip_ids", [])}
-    if any(c.get("content_type") == "code" for t in project.get("tracks", []) for c in t.get("clips", [])):
+    if not code_stills and any(c.get("content_type") == "code" for t in project.get("tracks", []) for c in t.get("clips", [])):
         import motion_code
         motion_code.render_all(project)   # the clips not rendered yet, several at once, before the loop asks for each
     for z, layer in enumerate(project.get("tracks", [])):
@@ -61,8 +64,12 @@ def build(project: dict, *, visual_only=False, include_transitions=True) -> dict
             if clip.get("content_type") == "code":
                 # motion design written as code: the same runtime as the preview renders it to a video with alpha
                 import motion_code
-                rendered_clips[-1].update(type="video", source=str(motion_code.render(project, clip).resolve()), content_type=None,
-                                          volume=0.0, trim_start=motion_code.PAD)   # the file starts PAD before the clip
+                if code_stills:
+                    rendered_clips[-1].update(type="image", source=None, content_type=None, volume=0.0, code_clip=copy.deepcopy(clip),
+                                              code_key=motion_code.fingerprint(motion_code.spec(project, clip)))
+                else:
+                    rendered_clips[-1].update(type="video", source=str(motion_code.render(project, clip).resolve()), content_type=None,
+                                              volume=0.0, trim_start=motion_code.PAD)   # the file starts PAD before the clip
             if clip.get("content_type") == "capcut_effect":
                 rendered_clips[-1]["capcut_effect"] = clip.get("capcut_effect")
                 rendered_clips[-1]["capcut_exclude"] = sorted(overlay_ids)
@@ -73,7 +80,7 @@ def build(project: dict, *, visual_only=False, include_transitions=True) -> dict
                 rendered_clips[-1].pop("preset")
                 rendered_clips[-1].pop("preset_duration")
         layers.append({"id": layer["id"], "z": z, "clips": rendered_clips})
-    if any(c.get("content_type") == "code" for layer in project.get("tracks", []) for c in layer.get("clips", [])):
+    if not code_stills and any(c.get("content_type") == "code" for layer in project.get("tracks", []) for c in layer.get("clips", [])):
         import motion_code
         try:
             motion_code.prune(project)   # renders of older code go once the current ones are in
