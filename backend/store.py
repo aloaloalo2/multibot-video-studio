@@ -182,7 +182,6 @@ PLAN_CONFIG = "video-plan.json"
 MEDIA_EXTENSIONS = {".mp4": "video", ".mov": "video", ".webm": "video", ".mkv": "video", ".m4v": "video", ".jpg": "image", ".jpeg": "image", ".png": "image", ".webp": "image", ".bmp": "image", ".tif": "image", ".tiff": "image", ".wav": "audio", ".aiff": "audio", ".aif": "audio", ".mp3": "audio", ".m4a": "audio", ".aac": "audio", ".flac": "audio", ".ogg": "audio", ".opus": "audio"}
 LOCK = threading.RLock()
 _DURATION_CACHE = {}
-_DURATIONS_LOADED = False
 _AUDIO_HASH_CACHE = {}
 
 
@@ -1390,15 +1389,76 @@ def plan_settings_match(pid: str, plan: dict | None) -> bool | None:
     return plan["settings_signature"] == planner.settings_signature(settings)
 
 
+_MEMOS_LOADED = set()
+_MEMOS_DIRTY = {}   # file name → its cache, waiting to be written
+_MEMOS_LOCK = threading.Lock()
+_MEMOS_AT_EXIT = False
+
+
+def _memo_load(name: str, cache: dict) -> None:
+    """What earlier runs of the studio measured (rows of a three-part key and its value), read once a process."""
+    if name in _MEMOS_LOADED:
+        return
+    _MEMOS_LOADED.add(name)
+    try:
+        for row in json.loads((DATA_ROOT / name).read_text()):
+            cache.setdefault(tuple(row[:3]), row[3])
+    except (OSError, ValueError, TypeError, IndexError):
+        pass
+
+
+def _memo_save(name: str, cache: dict) -> None:
+    """The measurements saved for the next start: a moment later and once for all that was measured meanwhile (the
+    first opening of a film measures some seventy files in a row), and at the process's end."""
+    global _MEMOS_AT_EXIT
+    with _MEMOS_LOCK:
+        first = not _MEMOS_DIRTY
+        _MEMOS_DIRTY[name] = (DATA_ROOT / name, cache)
+        if not first:
+            return
+        if not _MEMOS_AT_EXIT:
+            _MEMOS_AT_EXIT = True
+            import atexit
+            atexit.register(_memo_flush)
+    import _thread   # a bare thread: it must not hold the process open, and the tests stand in for threading.Thread
+    _thread.start_new_thread(lambda: (time.sleep(1.0), _memo_flush()), ())
+
+
+def _memo_flush(limit: int = 20000) -> None:
+    """Written together with what other processes saved meanwhile: each process used to write only its own view over
+    the file, so the server's start found 1024 durations of some 170 episodes and the first opening of an episode ran
+    ffprobe 23-74 times again, 1.5-3 s (2 December 2026)."""
+    with _MEMOS_LOCK:
+        waiting = dict(_MEMOS_DIRTY)
+        _MEMOS_DIRTY.clear()
+    for target, cache in waiting.values():
+        try:
+            for row in json.loads(target.read_text()):
+                cache.setdefault(tuple(row[:3]), row[3])
+        except (OSError, ValueError, TypeError, IndexError):
+            pass
+        try:
+            part = target.with_name(f"{target.stem}.{os.getpid()}.{threading.get_ident()}.part")
+            part.write_text(json.dumps([[*key, value] for key, value in list(cache.items())[-limit:]]))
+            os.replace(part, target)
+        except OSError:
+            pass
+
+
 def audio_fingerprint(path):
     stat = path.stat()
     key = (str(path.resolve()), stat.st_size, stat.st_mtime_ns)
+    if key not in _AUDIO_HASH_CACHE:
+        # kept on disk like the durations: the first opening of an episode after a start read every sound file whole
+        # again, 0.3-0.5 s of a long film (2 December 2026)
+        _memo_load("audio-hash-cache.json", _AUDIO_HASH_CACHE)
     if key not in _AUDIO_HASH_CACHE:
         digest = hashlib.sha256()
         with path.open("rb") as source:
             for chunk in iter(lambda: source.read(1024 * 1024), b""):
                 digest.update(chunk)
         _AUDIO_HASH_CACHE[key] = digest.hexdigest()
+        _memo_save("audio-hash-cache.json", _AUDIO_HASH_CACHE)
     return _AUDIO_HASH_CACHE[key]
 
 
@@ -1784,27 +1844,15 @@ def media_duration(path: Path) -> float | None:
             return None
         # kept on disk too: after a restart the first read of a project asked ffprobe again for each of its videos,
         # 2 s before the episode opened (25 November 2026)
-        global _DURATIONS_LOADED
-        if not _DURATIONS_LOADED:
-            _DURATIONS_LOADED = True
-            try:
-                for row in json.loads((DATA_ROOT / "duration-cache.json").read_text()):
-                    _DURATION_CACHE.setdefault(tuple(row[:3]), row[3])
-            except (OSError, ValueError, TypeError, IndexError):
-                pass
+        if "duration-cache.json" not in _MEMOS_LOADED:
+            _memo_load("duration-cache.json", _DURATION_CACHE)
             if key in _DURATION_CACHE:
                 return _DURATION_CACHE[key]
         result = subprocess.run([ffprobe, "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", str(path)], capture_output=True, text=True, timeout=8)
         duration = float(result.stdout.strip()) if result.returncode == 0 else 0
         value = round(duration, 3) if math.isfinite(duration) and duration > 0 else None
         _DURATION_CACHE[key] = value
-        try:
-            target = DATA_ROOT / "duration-cache.json"
-            part = target.with_name(f"duration-cache.{os.getpid()}.{threading.get_ident()}.part")
-            part.write_text(json.dumps([[*k, v] for k, v in list(_DURATION_CACHE.items())[-5000:]]))
-            os.replace(part, target)
-        except OSError:
-            pass
+        _memo_save("duration-cache.json", _DURATION_CACHE)
         return value
     except (OSError, ValueError, subprocess.TimeoutExpired):
         return None

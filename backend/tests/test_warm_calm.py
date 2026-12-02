@@ -65,6 +65,37 @@ class WarmUpWaitsTest(unittest.TestCase):
         self.assertEqual(app.CAPCUT_WARMED.get("warm-calm"), 7)
         app.CAPCUT_WARMED.pop("warm-calm", None)
 
+    def test_the_warm_up_stops_once_the_editor_no_longer_asks_and_the_next_question_starts_it_again(self):
+        kind = sorted(joins.CAPCUT)[0]
+        seams = [{"id": f"j{n}", "seam": float(n), "type": kind, "duration": .5} for n in range(1, 5)]
+        project = {"id": "warm-left", "revision": 3, "join_transitions": seams}
+        drawn = []
+
+        def preview(given, join_id):
+            drawn.append(join_id)
+            app.CAPCUT_ASKED["warm-left"] = time.monotonic() - app.CAPCUT_LEFT - 1   # the author leaves the episode
+            return {}
+
+        def finished():
+            deadline = time.monotonic() + 5
+            while "warm-left" in app.CAPCUT_WARMING and time.monotonic() < deadline:
+                time.sleep(.01)
+
+        app.CAPCUT_WARMED.pop("warm-left", None)
+        with patch.object(app.store, "load_project", return_value=project), patch.object(app, "active_export", return_value=None), \
+                patch.object(app, "exports_working", return_value=False), patch.object(app, "capcut_transition_preview", side_effect=preview), \
+                patch.object(app, "UPDATE_RESTARTING", False):
+            app.warm_capcut("warm-left", project)
+            finished()
+            first = len(drawn)
+            self.assertLess(first, len(seams))   # the seams already taken are finished, the rest wait
+            self.assertNotIn("warm-left", app.CAPCUT_WARMED)
+            app.warm_capcut("warm-left", project)   # the editor asks again: the pass starts again
+            finished()
+        self.assertGreater(len(drawn), first)
+        app.CAPCUT_WARMED.pop("warm-left", None)
+        app.CAPCUT_ASKED.pop("warm-left", None)
+
     def test_only_an_export_being_made_counts_a_waiting_one_does_not(self):
         with app.JOBS_LOCK:
             saved = dict(app.ACTIVE_EXPORTS)

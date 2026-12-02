@@ -1614,6 +1614,8 @@ CAPCUT_DEMAND = 0   # previews the editor is waiting for right now
 
 
 CAPCUT_WARMED: dict = {}   # project → the revision whose seams are all drawn
+CAPCUT_ASKED: dict = {}   # project → when its editor last asked which seams are drawn (it asks every 4 s while open)
+CAPCUT_LEFT = 20   # seconds without that question: the author left the episode and its pass stops
 # the warm-up filled the Mac's disk (25 November 2026): it waits while less than this is free
 WARM_MIN_FREE = 6 * 1024 ** 3
 EXPORT_MIN_FREE = 4 * 1024 ** 3   # the least free space an export starts with
@@ -1631,7 +1633,11 @@ def warm_capcut(pid: str, project: dict | None = None) -> None:
     """Every CapCut transition of an episode drawn ahead in the background, one at a time and at the lowest priority,
     once the editor has asked for one: a seam the author jumps to played a plain dissolve while its picture was drawn,
     and its sound already glitched (user, 25 November 2026: «звук… гліч. Хоча переход просто прозорість»). Drawn ones come
-    from the cache; an export or a change of the project stops the pass and the next request starts it again."""
+    from the cache; an export or a change of the project stops the pass and the next request starts it again.
+    The pass belongs to the episode on the author's screen and stops soon after its editor stops asking: an episode
+    opened and left kept its two workers drawing until its last seam, and three opened in a row loaded the Mac beside
+    a frame run and a queue of exports (2 December 2026; user: «деколи щось грузить дуже сильно»)."""
+    CAPCUT_ASKED[pid] = time.monotonic()
     if project is not None and CAPCUT_WARMED.get(pid) == project.get("revision"):
         return
     try:   # drawing ahead takes space; with a little left the editor draws a seam only when it is played
@@ -1656,7 +1662,8 @@ def warm_capcut(pid: str, project: dict | None = None) -> None:
             def worker():
                 while todo and not stopped.is_set():
                     if UPDATE_RESTARTING or active_export(pid) or store.load_project(pid).get("revision") != revision \
-                            or shutil.disk_usage(store.DATA_ROOT).free < WARM_MIN_FREE:
+                            or shutil.disk_usage(store.DATA_ROOT).free < WARM_MIN_FREE \
+                            or time.monotonic() - CAPCUT_ASKED.get(pid, 0) > CAPCUT_LEFT:
                         stopped.set()
                         return
                     if CAPCUT_DEMAND:   # the editor's own request draws first
@@ -3330,6 +3337,11 @@ def main():
     args = parser.parse_args()
     if args.host not in {"127.0.0.1", "localhost"}:
         parser.error("Only local loopback is supported")
+    # A request reads hundreds of small files, and each read lets another thread run. With the interpreter's default
+    # 5 ms a thread that computes (a frame check, a manifest) made every such read wait those 5 ms: the list of
+    # projects took 0.1 s on an idle server and 4-36 s beside one to three busy threads, an episode opened in 2-16 s
+    # (measured 2 December 2026; user: «відкривається дуже довго… завісає»). At 0.5 ms the same list takes about 1 s.
+    sys.setswitchinterval(0.0005)
     # `kill -USR1 <pid>` writes where every thread stands, without stopping anything: a job hung for half an hour
     # (17 November 2026, a sentence revision) could not be read from outside, and only a forced restart ended it.
     # An ordinary Python handler: it runs in the main thread between two instructions, holding the interpreter's lock.

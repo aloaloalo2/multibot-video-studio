@@ -552,6 +552,24 @@ function loadAnalysis(id,details=false){
   return analysisLoads.get(key);
 }
 
+// The four reads an episode opens with. A card under the pointer is the likely next click, so they start then and the
+// click finds the answers here or on their way (user, 2 December 2026: «нажимаю на карточку… відкривається дуже довго»).
+// An answer is used once and only while fresh: an edit made meanwhile must not open an old revision.
+const projectOpenings=new Map();
+function projectOpening(id,{take=false}={}){
+  const known=projectOpenings.get(id),fresh=known&&performance.now()-known.at<4000;
+  if(take)projectOpenings.delete(id);
+  if(fresh)return known.reads;
+  const path=`/api/projects/${encodeURIComponent(id)}`;
+  const reads=Promise.all([api(path),api(`${path}/plan`),api(`${path}/export/active`),api(`${path}/episode-draft`)]);
+  if(!take){
+    projectOpenings.set(id,{at:performance.now(),reads});
+    while(projectOpenings.size>4)projectOpenings.delete(projectOpenings.keys().next().value);
+    reads.catch(()=>{if(projectOpenings.get(id)?.reads===reads)projectOpenings.delete(id);});
+  }
+  return reads;
+}
+
 async function selectProject(id,{updateUrl=true,view='editor'}={}) {
   if(updateUrl)cancelLocationRestore();
   const navigation=++state.navigation;
@@ -559,7 +577,7 @@ async function selectProject(id,{updateUrl=true,view='editor'}={}) {
   if (state.exportWatch) {clearInterval(state.exportWatch);state.exportWatch=null;}
   stopPlayback();
   const projectPath=`/api/projects/${encodeURIComponent(id)}`;
-  const [data,plan,exportState,draft]=await Promise.all([api(projectPath),api(`${projectPath}/plan`),api(`${projectPath}/export/active`),api(`${projectPath}/episode-draft`)]);
+  const [data,plan,exportState,draft]=await projectOpening(id,{take:true});
   if(navigation!==state.navigation)return false;
   if(data.project?.channel_id!==state.channel?.id)throw new Error('Випуск належить іншому каналу.');
   state.project=data.project;state.episodeDraft=draft;

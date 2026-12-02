@@ -38,8 +38,16 @@ function createProjectCard(project){
     if(event.target.closest('.project-publish')){event.stopPropagation();openYoutubePublish(current());return;}
     if(event.target.closest('.project-export-go')){event.stopPropagation();startCardExport(current());return;}
     const latest=current(),count=latest.scene_count??latest.scenes?.length??0;
-    selectProject(latest.id,{view:directMontage(latest)||count?'editor':'plan'}).catch(error=>status(error.message,true));
+    // the card answers the click at once; the episode itself comes as soon as the server has read it
+    card.classList.add('opening');
+    selectProject(latest.id,{view:directMontage(latest)||count?'editor':'plan'}).catch(error=>status(error.message,true)).finally(()=>card.classList.remove('opening'));
   });
+  // the pointer on a card: its episode is read already, so the click that follows opens it without the wait
+  let intent=null;
+  const ask=()=>{if(typeof projectOpening==='function'&&current()?.id)projectOpening(current().id).catch(()=>{});};
+  open.addEventListener('pointerenter',()=>{clearTimeout(intent);intent=setTimeout(ask,90);});
+  open.addEventListener('pointerleave',()=>clearTimeout(intent));
+  open.addEventListener('pointerdown',event=>{if(event.button===0&&!event.target.closest('.project-publish,.project-publish-cancel,.project-stream-publish,.project-export-go')){clearTimeout(intent);ask();}});
   // the outline is its own top layer: the card's border went thinner on the rounded corners, where the clipped cover
   // and header covered its inner half (user, 26 November 2026: «бордер на загругленнях тоньший»)
   const ring=document.createElement('span');ring.className='project-card-ring';ring.setAttribute('aria-hidden','true');

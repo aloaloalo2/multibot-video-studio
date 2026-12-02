@@ -181,6 +181,10 @@ button.danger:hover:not(:disabled){background:#523034}
 .project-card.has-cover{background:#0c0c0f}
 .project-cover{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none;opacity:0;transition:opacity .35s ease,transform .6s cubic-bezier(.2,.7,.2,1)}
 .project-card.cover-ready .project-cover{opacity:1}
+.project-card.opening{cursor:progress;border-color:#6bf2ae80}
+.project-card.opening .project-open{cursor:progress}
+.project-card.opening::after{content:"";position:absolute;left:0;top:0;z-index:7;height:2px;width:38%;border-radius:2px;background:#6bf2ae;pointer-events:none;animation:project-opening .85s ease-in-out infinite}
+@keyframes project-opening{from{transform:translateX(-100%)}to{transform:translateX(265%)}}
 .project-card.cover-instant .project-cover{transition:transform .6s cubic-bezier(.2,.7,.2,1)}   /* a picture already loaded stands at once */
 .project-card.has-cover:hover .project-cover,.project-card.has-cover:focus-within .project-cover{transform:scale(1.045)}
 /* A card whose montage has no picture yet gets a calm backdrop with a faint film frame instead of a black box. */
