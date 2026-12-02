@@ -405,7 +405,7 @@ def resume(pid: str, parts=None) -> dict:
         later.append(lambda: director.after_voice(pid, create_video=bool(pending["after_voice"].get("create_video"))))
     if "production" in stopped:
         request = store.load_project(pid).get("production_request") or {}
-        if request.get("paused"):
+        if request.get("status") == "failed":   # paused, or stopped by itself meanwhile: play continues either
             step(lambda: production.resume(pid))
     elif "production" in pending:
         step(lambda: production.start_from_plan(pid))

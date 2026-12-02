@@ -676,9 +676,11 @@ async function resumeFrames(id,button){
   button.disabled=true;
   try{
     const result=await api(`/api/projects/${encodeURIComponent(id)}/production-resume`,'POST',{});
-    if(state.project?.id!==id)return;
-    if(button.closest('#editor-production')){state.project={...state.project,production_request:result.project.production_request,production:result.project.production};renderMontageMake();return;}
-    showProjectList();status('Агент продовжує створювати кадри. Хід видно на картці випуску.');
+    const refused=result.errors?.length?result.errors.join(' · '):'';   // a step of the pause that could not go on
+    if(state.project?.id!==id){if(refused)status(refused,true);return;}
+    if(button.closest('#editor-production')){state.project={...state.project,production_request:result.project.production_request,production:result.project.production};renderMontageMake();if(refused)status(refused,true);return;}
+    showProjectList();
+    if(refused)status(refused,true);else status('Агент продовжує створювати кадри. Хід видно на картці випуску.');
   }catch(error){button.disabled=false;status(error.message,true);}
 }
 

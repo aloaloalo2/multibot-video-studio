@@ -168,12 +168,15 @@ def bad_request_note(path: str, error: Exception) -> str:
     return note
 
 
-def resume_project(pid: str) -> None:
-    """Play of one episode, as its card's round button (production-resume)."""
+def resume_project(pid: str, part=None) -> list:
+    """Play of one episode, as its card's round button (production-resume). Returns what could not go on: the pause is
+    lifted before its steps start, so a step that refused must be said, not lost (2 December 2026 audit)."""
+    if part and part != "production":
+        return episode_pause.resume(pid, {part}).get("errors") or []
     if episode_pause.resumable(pid):
-        episode_pause.resume(pid)
-    else:
-        production.resume(pid)
+        return episode_pause.resume(pid).get("errors") or []
+    production.resume(pid)
+    return []
 
 
 def busy_words(busy: list[str]) -> str:
@@ -2833,7 +2836,7 @@ class Handler(BaseHTTPRequestHandler):
             resumed, errors = [], []
             for item in paused_projects():
                 try:
-                    resume_project(item['id'])
+                    errors.extend(f"{item.get('name')}: {note}" for note in resume_project(item['id']))
                     resumed.append(item['id'])
                 except store.StudioError as failure:
                     errors.append(f"{item.get('name')}: {failure}")
@@ -2841,13 +2844,8 @@ class Handler(BaseHTTPRequestHandler):
         match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/production-resume", path)
         if match and method == "POST":
             part = body.get("part") if isinstance(body, dict) and body.get("part") in episode_pause.PARTS else None
-            if part and part != "production":
-                episode_pause.resume(match.group(1), {part})
-            elif episode_pause.resumable(match.group(1)):
-                episode_pause.resume(match.group(1))
-            else:
-                production.resume(match.group(1))
-            return self.json_response({"project": paused_view(match.group(1))})
+            errors = resume_project(match.group(1), part)
+            return self.json_response({"project": paused_view(match.group(1)), "errors": errors})
         # one pause for the whole episode: narration, director, «Підготовка» and frames (backend/episode_pause.py)
         match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/(pause|resume)", path)
         if match and method == "POST":

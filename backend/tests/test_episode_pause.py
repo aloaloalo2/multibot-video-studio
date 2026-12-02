@@ -255,3 +255,21 @@ class StoppedNarrationTest(unittest.TestCase):
             self.assertTrue(episode_pause.resumable("p"))
             episode_pause.resume("p")
         start.assert_called_once_with(project, "Текст.", resume=True)
+
+    def test_play_goes_on_with_frames_that_stopped_by_themselves_and_says_what_refused(self):
+        import app
+        import director
+        import production
+        import project_narration
+        folder = Path(tempfile.mkdtemp())
+        episode_pause.store.atomic_json(folder / "episode-pause.json", {"stopped": {"production": {}}, "pending": {}})
+        project = {"id": "p", "production_request": {"status": "failed", "error": "Сесія впала"}}   # failed, not paused
+        with patch.object(episode_pause.store, "project_dir", return_value=folder), \
+             patch.object(project_narration, "root", return_value=folder), \
+             patch.object(episode_pause.store, "load_project", return_value=project), \
+             patch.object(episode_pause.store, "load_project_plan", return_value={}), \
+             patch.object(director, "state", return_value={}), patch.object(project_narration, "ACTIVE", set()), \
+             patch.object(production, "resume", side_effect=episode_pause.store.StudioError("Немає доступу до Claude", 503)) as resume:
+            errors = app.resume_project("p")
+        resume.assert_called_once_with("p")
+        self.assertEqual(errors, ["Немає доступу до Claude"])   # the page shows it: the pause itself is already lifted

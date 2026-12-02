@@ -38,6 +38,10 @@ TIMEOUT = 6 * 3600
 EFFORT = "high"
 ACTIVE: set[str] = set()
 LOCK = threading.Lock()
+# Films closed outside a run's own thread (at «Продовжити», or when a read settles a run a restart cut) whose music and
+# sounds are still being laid: the automatic export waits for them. `done` wakes that loop at once, and it could freeze
+# its picture of the timeline a moment before the music stood on it (2 December 2026 audit).
+FINISHING: set[str] = set()
 
 
 def run_log(pid: str, request: dict) -> Path:
@@ -463,6 +467,8 @@ def run(pid: str, cli: Path, notes: str = "") -> None:
     finally:
         with LOCK:
             ACTIVE.discard(pid)
+        import auto_pipeline
+        auto_pipeline.kick()   # `done` woke the export loop while this run still held the project: wake it again
     auto_continue(pid)
 
 
@@ -619,6 +625,29 @@ def host_graphics_task(pid: str) -> str:
             + motion_direction.HOST_GRAPHICS + "\n" + motion_direction.MOTION_CODE.format(tools=tools, pid=pid)
             + "\nКартинку предмета малюй прозорим PNG і передай через --asset. Саме відео ведучого, його зум і час не змінюй."
             + "\n" + CLOSING_NOTE.format(tools=tools, pid=pid))
+
+
+class closing:
+    """`with closing(pid):` around the `done` of a film closed outside its run and the sounds that follow it."""
+    def __init__(self, pid: str):
+        self.pid = pid
+
+    def __enter__(self):
+        with LOCK:
+            FINISHING.add(self.pid)
+
+    def __exit__(self, *failure):
+        with LOCK:
+            FINISHING.discard(self.pid)
+        import auto_pipeline
+        auto_pipeline.kick()   # the export it held back may start now
+
+
+def lay_sounds(pid: str) -> None:
+    """What the end of a run lays on a finished film: the animated film's bed, the channel's music, the sounds."""
+    razgon_sound.start(pid, "production")
+    ensure_music(pid)
+    film_sounds(pid)
 
 
 def ensure_music(pid: str) -> None:
@@ -1131,8 +1160,11 @@ def resume(pid: str) -> dict:
         everything = list(range(1,int(request['frames'])+1))
         final_review=unchecked(production_quality.check(project,{**request,'review_frames':everything}), everything)
         if final_review.get('passed'):
-            set_request(pid,status='done',error=None,paused=False,limit=False,quality=final_review,finished_at=time.time())
-            razgon_sound.start(pid, "production")   # the bed a pause stopped is laid now
+            with closing(pid):
+                set_request(pid,status='done',error=None,paused=False,limit=False,quality=final_review,finished_at=time.time())
+                # the bed a pause stopped, and the music and sounds the cut run never reached (a regular film closed
+                # here used to stay without them)
+                lay_sounds(pid)
             return store.load_project(pid)
         review_pending = review_pending or bool(final_review.get('pending_review'))
         defects = [str(error) for error in final_review.get('errors') or []]
@@ -1186,8 +1218,15 @@ def pause(pid: str, note: str | None = None) -> dict:
     director.stop(pid,'production')
     import razgon_sound   # the music and effects of this film stop too; they are laid again after the frames
     razgon_sound.stop(pid)
-    set_request(pid,status='failed',paused=True,paused_by='user' if note is None else 'limit',limit=False,finished_at=time.time(),session_id=session,
-                error=note or 'Призупинено на ваше прохання. Готові кадри збережені.')
+    with store.LOCK:
+        # the run may have ended between the check above and the stop: a finished film stays finished, and a newer
+        # request is not this pause's to mark (a pause pressed as the last frame landed turned «done» into a paused
+        # failure with nothing to continue; 2 December 2026 audit)
+        now=store.load_project(pid).get('production_request') or {}
+        if now.get('id')!=request.get('id') or now.get('status')=='done':
+            return store.load_project(pid)
+        set_request(pid,status='failed',paused=True,paused_by='user' if note is None else 'limit',limit=False,finished_at=time.time(),session_id=session,
+                    error=note or 'Призупинено на ваше прохання. Готові кадри збережені.')
     # Usually SIGTERM finishes immediately. Never let a quick Play silently lose
     # the request while the old worker still owns the project's active slot.
     until=time.monotonic()+2
@@ -1330,10 +1369,11 @@ def settle(pid: str, project: dict | None = None) -> dict | None:
         review = bugs_to_fix(project, request, review) or review
         fields.update(quality=review, status='done' if review['passed'] else 'failed',
                       error=None if review['passed'] else ' '.join(review['errors'])[:1600])
-    saved = set_request(pid, finished_at=time.time(), **fields)
-    if fields.get('status') == 'done':
-        razgon_sound.start(pid, "production")
-        film_sounds(pid)
+    if fields.get('status') != 'done':
+        return set_request(pid, finished_at=time.time(), **fields)
+    with closing(pid):
+        saved = set_request(pid, finished_at=time.time(), **fields)
+        lay_sounds(pid)
     return saved
 
 
@@ -1384,13 +1424,12 @@ def settle_review_failure(pid: str, project: dict, request: dict) -> dict:
     if not review.get('passed'):
         # a real fault the check found stays on the card as stopped, with its round play
         return set_request(pid, review_settle_tried=True, quality=review)
-    saved = set_request(pid, status='done', error=None, quality=review, paused=False)
-    if not request.get('repair_frames'):
-        # what the end of a run lays: a restart cut the Karl film before its music (user, 28 November 2026: «музика не
-        # додалась і пише кадри готові»)
-        razgon_sound.start(pid, "production")
-        ensure_music(pid)
-        film_sounds(pid)
+    with closing(pid):
+        saved = set_request(pid, status='done', error=None, quality=review, paused=False)
+        if not request.get('repair_frames'):
+            # what the end of a run lays: a restart cut the Karl film before its music (user, 28 November 2026: «музика
+            # не додалась і пише кадри готові»)
+            lay_sounds(pid)
     return saved
 
 

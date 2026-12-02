@@ -972,9 +972,17 @@ def after_voice(pid: str, create_video=False) -> None:
     try:
         if store.project_plan_mode(store.load_project(pid)) == "direct":
             return
-        if create_video and pid in ACTIVE:
-            start(pid, 'create_video')
-            return
+        if create_video:
+            # checked and marked under one lock: a director that ended between an unlocked check and start() was started
+            # again, a second paid direction of a plan just made (2 December 2026 audit)
+            with LOCK:
+                running = pid in ACTIVE
+                if running:
+                    data = state(pid) or {}
+                    data['create_video'] = True
+                    save(pid, data)
+            if running:
+                return
         plan = store.load_project_plan(pid) or {}
         # a new recognition of the same sentences keeps the director's frames; only a fresh or changed text needs a pass
         if plan.get("frame_source") == "razgon-direction" and not plan.get("director_stale"):

@@ -117,6 +117,15 @@ class DirectorTest(unittest.TestCase):
             director.after_voice(PROJECT["id"])
             start.assert_called_once_with(PROJECT["id"], "voice")
 
+    def test_the_whole_video_asked_while_the_director_works_marks_his_run_and_starts_no_second_one(self):
+        saved = {}
+        with patch.object(director, "start") as start, patch.object(director, "state", return_value={"status": "running"}), \
+             patch.object(director, "save", side_effect=lambda pid, data: saved.update(data)), \
+             patch.object(director, "ACTIVE", {PROJECT["id"]}):
+            director.after_voice(PROJECT["id"], create_video=True)
+        start.assert_not_called()                 # an unlocked check then start() bought a second direction when he had just ended
+        self.assertTrue(saved["create_video"])
+
     def test_stopping_a_run_stops_a_render_in_a_process_group_of_its_own(self):
         # the way Claude Code runs a command: the render sits in its own group under the run
         code = ("import subprocess, sys, time; subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'], "

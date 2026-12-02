@@ -146,6 +146,33 @@ class ProductionTest(unittest.TestCase):
         self.assertEqual(self.project['production_request']['session_id'],'existing-session')
         self.assertFalse(self.project['production_request']['paused'])
 
+    def test_a_pause_that_arrives_as_the_run_ends_leaves_the_finished_film_finished(self):
+        pid=self.project['id']
+        self.project['production_request']['status']='in_progress'
+        def ended(*_):   # the last frame landed between the pause's check and its stop
+            self.project['production_request'].update(status='done',error=None)
+        with patch.object(production.director,'stop',side_effect=ended), patch.object(production.razgon_sound,'stop'):
+            result=production.pause(pid)
+        self.assertEqual(result['production_request']['status'],'done')
+        self.assertFalse(result['production_request'].get('paused'))
+
+    def test_the_automatic_export_waits_while_a_film_closed_at_play_gets_its_sounds(self):
+        import auto_pipeline
+        pid=self.project['id'];seen=[]
+        self.project['production_request'].update(status='failed',paused=True,paused_by='restart')
+        busy=lambda: auto_pipeline._busy(pid,lambda _:None)
+        with patch.object(production,'drawn',return_value=True), \
+             patch.object(production.production_quality,'check',return_value={'passed':True,'errors':[]}), \
+             patch.object(production.razgon_sound,'start'), patch.object(production.razgon_sound,'state',return_value={}), \
+             patch.object(production,'ensure_music',side_effect=lambda _:seen.append(('music',busy()))), \
+             patch.object(production,'film_sounds',side_effect=lambda _:seen.append(('sounds',busy()))):
+            auto_pipeline.WAKE.clear()
+            production.resume(pid)
+            self.assertEqual(seen,[('music',True),('sounds',True)])   # a regular film gets them here too, and the export waits
+            self.assertFalse(busy())
+            self.assertTrue(auto_pipeline.WAKE.is_set())              # and is woken once they stand
+        self.assertEqual(self.project['production_request']['status'],'done')
+
     def test_ready_frames_skip_model_but_still_require_current_quality(self):
         for passed in (False, True):
             with self.subTest(passed=passed):

@@ -79,6 +79,27 @@ class HeyGenFramesTest(unittest.TestCase):
             self.assertEqual(api.call_count, 1)
 
 
+    def test_a_refused_request_waits_out_the_limit_and_a_pause_ends_the_wait(self):
+        limited = heygen_frames.heygen_voice.RateLimited(30)
+        calls = iter([limited, limited, 'video'])
+        def call():
+            item = next(calls)
+            if isinstance(item, Exception):
+                raise item
+            return item
+        with patch.object(heygen_frames, '_cancelled', return_value=False), patch.object(heygen_frames.time, 'sleep') as sleep, \
+             patch.object(heygen_frames.time, 'monotonic', side_effect=iter(range(0, 100000, 10))):
+            self.assertEqual(heygen_frames._past_limit('p', {'id': 'r'}, call), 'video')
+            self.assertTrue(sleep.called)
+        always = lambda: (_ for _ in ()).throw(heygen_frames.heygen_voice.RateLimited(1))
+        with patch.object(heygen_frames, '_cancelled', return_value=False), patch.object(heygen_frames.time, 'sleep'), \
+             patch.object(heygen_frames.time, 'monotonic', side_effect=iter(range(0, 1000000, 10))):
+            with self.assertRaises(heygen_frames.heygen_voice.RateLimited):   # a limit that never lifts is still reported
+                heygen_frames._past_limit('p', {'id': 'r'}, always)
+        with patch.object(heygen_frames, '_cancelled', return_value=True), patch.object(heygen_frames.time, 'sleep'):
+            with self.assertRaises(InterruptedError):
+                heygen_frames._past_limit('p', {'id': 'r'}, always)
+
     def test_all_host_frames_are_sent_before_waiting_and_placed_as_they_come(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

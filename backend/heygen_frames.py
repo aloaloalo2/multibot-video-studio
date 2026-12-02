@@ -81,6 +81,12 @@ def _upload(path):
         with urllib.request.urlopen(request, timeout=120) as response:
             result = json.load(response)
     except urllib.error.HTTPError as error:
+        if error.code == 429:   # too many requests: the same bytes go again under the same Idempotency-Key
+            try:
+                seconds = float(error.headers.get('Retry-After') or 0)
+            except (TypeError, ValueError):
+                seconds = 0
+            raise heygen_voice.RateLimited(seconds or 20) from None
         # HeyGen names the reason (25 November 2026: «Content type not match audio/wav != audio/x-wav»)
         try:
             reason = json.load(error).get('message') or ''
@@ -300,12 +306,32 @@ def _cut_voice(source, start, end, wav, tail=0.0):
         raise store.StudioError('Не вдалося вирізати фрагмент озвучки для HeyGen.')
 
 
+LIMIT_WAITS = 4   # how many times a refused request waits out HeyGen's limit before the run reports it
+
+
+def _past_limit(pid, request, call):
+    """`call()`, waiting out HeyGen's «too many requests» (429). Such a request was refused, so nothing is bought and
+    asking again is safe; the wait is HeyGen's own Retry-After, between 20 s and 5 min, and a pause ends it at once.
+    A limit used to fail the whole frame run on its first refusal (2 December 2026 audit)."""
+    for attempt in range(LIMIT_WAITS + 1):
+        try:
+            return call()
+        except heygen_voice.RateLimited as limited:
+            if attempt == LIMIT_WAITS:
+                raise
+            until = time.monotonic() + min(300, max(20, float(limited.seconds or 0)))
+            while time.monotonic() < until:
+                if _cancelled(pid, request['id']):
+                    raise InterruptedError('Створення HeyGen відео на паузі.') from None
+                time.sleep(1)
+
+
 def _send(pid, request, wav, receipt, identity, look, last_submit):
     """Upload the voice and start one Avatar III video; the receipt is written before the paid request."""
     wait = last_submit + SUBMIT_GAP - time.monotonic()
     if wait > 0:
         time.sleep(wait)
-    audio_id = _upload(wav)
+    audio_id = _past_limit(pid, request, lambda: _upload(wav))
     if _cancelled(pid, request['id']):
         raise InterruptedError('Створення HeyGen відео на паузі.')
     record = {'state': 'submitting', 'identity': identity, 'audio_asset_id': audio_id}
@@ -320,7 +346,7 @@ def _send(pid, request, wav, receipt, identity, look, last_submit):
     if engine == 'avatar_iv':
         payload.update(motion_prompt=identity.get('motion_prompt') or DEFAULT_MOTION, expressiveness=identity.get('expressiveness') or 'medium')
     try:
-        response = heygen_voice._call('/v3/videos', payload, timeout=90)
+        response = _past_limit(pid, request, lambda: heygen_voice._call('/v3/videos', payload, timeout=90))
     except heygen_voice.NotSent:
         record['state'] = 'not_sent'
         store.atomic_json(receipt, record)

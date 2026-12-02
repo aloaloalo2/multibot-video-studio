@@ -792,6 +792,7 @@ function productionControl(id,working,part){
       for(let i=0;i<40&&channelActivityPending;i++)await new Promise(resolve=>setTimeout(resolve,100));
       if(typeof pollChannelActivity==='function')await pollChannelActivity();
       if(button.isConnected){button.disabled=false;button.removeAttribute('aria-busy');}
+      if(result.errors?.length)status(result.errors.join(' · '),true);   // a step of the pause that could not go on
     }catch(error){status(error.message,true);button.disabled=false;button.removeAttribute('aria-busy');}
   });
   return button;

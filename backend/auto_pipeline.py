@@ -88,7 +88,8 @@ def _busy(pid: str, active_export) -> bool:
     import production
     import razgon_sound
     sound = (razgon_sound.state(pid) or {}).get("status") in {"queued", "running"}
-    return bool(active_export(pid)) or pid in production.ACTIVE or pid in director.ACTIVE or pid in razgon_sound.ACTIVE or sound
+    return (bool(active_export(pid)) or pid in production.ACTIVE or pid in production.FINISHING or pid in director.ACTIVE
+            or pid in razgon_sound.ACTIVE or sound)
 
 
 def tick(start_export, active_export) -> list[str]:
