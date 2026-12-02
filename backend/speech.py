@@ -48,7 +48,12 @@ BLOCKING_ISSUES = {"missing_boundary", "uncertain_boundary", "missing_speech", "
 
 
 def blocking_issues(sequence_verified=False, *, order_only=False):
-    return BLOCKING_ISSUES - {'low_phrase_match', 'number_difference'} if sequence_verified or order_only else BLOCKING_ISSUES
+    # A voice the studio assembled from its own takes has every sentence in order by construction (sequence proof):
+    # a sentence Whisper did not hear at all is Whisper's miss, and its estimated times between the neighbours stand
+    # (user, 2 December 2026: «не збігтись не може такого бути»; ASTÉROÏDE stopped at 91.8% on one unheard sentence).
+    if sequence_verified:
+        return {"missing_boundary"}
+    return BLOCKING_ISSUES - {'low_phrase_match', 'number_difference'} if order_only else BLOCKING_ISSUES
 
 
 def transcript_script(words):
