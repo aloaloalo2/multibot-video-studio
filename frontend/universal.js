@@ -210,11 +210,6 @@ function renderUniversalTimeline(){
   const ruler=$('time-ruler'),tracks=$('timeline-tracks');ruler.replaceChildren();tracks.replaceChildren();
   const total=timelineSpan(),width=timelineWidth();ruler.className='time-ruler universal-ruler';
   const label=document.createElement('div');label.className='track-label';ruler.append(label);
-  if(typeof streamWorkspaceMode==='function'&&streamWorkspaceMode()){
-    // the empty corner left of the ruler adds a row: sound (music, generated, a file) or video (user, 2 December 2026)
-    const plus=document.createElement('button');plus.type='button';plus.className='stream-add-row';plus.textContent='＋';plus.title='Додати доріжку';plus.setAttribute('aria-label','Додати доріжку');
-    plus.onclick=event=>{event.stopPropagation();openStreamRowMenu(plus);};label.append(plus);
-  }
   const marks=document.createElement('div');marks.className='time-ruler-marks';marks.style.width=width+'px';
   renderTimelineRulerMarks(marks,total,width);ruler.append(marks);
   const soundRows=state.expandedGroup?[]:compactSoundRows(layers().filter(layer=>layer.clips?.length===1)

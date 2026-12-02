@@ -3847,8 +3847,8 @@ button.stream-media-placeholder:hover:not(:disabled){border-color:#777b87;backgr
 
 /* «＋» in the empty corner left of the stream ruler adds a row */
 .universal-ruler .track-label{display:flex;align-items:center;justify-content:center}
-.stream-add-row{width:24px;height:24px;border-radius:7px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.05);color:#d6d8de;font-size:16px;line-height:1;padding:0;cursor:pointer}
-.stream-add-row:hover{background:rgba(255,255,255,.12);color:#fff}
+.timeline-toolbar .stream-add-row,.stream-add-row{width:24px;height:24px;min-width:24px;min-height:0;padding:0;border:0;border-radius:7px;background:transparent;box-shadow:none;color:#8d909a;font-size:17px;font-weight:400;line-height:1;display:inline-flex;align-items:center;justify-content:center;align-self:center;cursor:pointer;transition:color .15s}
+.timeline-toolbar .stream-add-row:hover,.stream-add-row:hover{background:#ffffff0d;border:0;color:#fff}
 .stream-sound-note{margin:4px 10px 6px;color:#8d909a;font-size:12px}
 /* episodes waiting for play, above the sidebar's round buttons (user, 2 December 2026) */
 #channel-sidebar .paused-pills{display:flex;flex-direction:column;gap:6px;margin:auto 11px 0;padding-top:12px;flex-shrink:0}
