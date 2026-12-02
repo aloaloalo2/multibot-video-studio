@@ -3856,3 +3856,6 @@ button.stream-media-placeholder:hover:not(:disabled){border-color:#777b87;backgr
 #channel-sidebar .paused-pills:not([hidden]) + .sidebar-bottom{margin-top:0}
 #channel-sidebar .paused-pill{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:5px 5px 5px 14px;border:1px solid var(--ui-outline-border);border-radius:999px;color:#e8eaf0;font-size:13px}
 #channel-sidebar .paused-pill-text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* five round buttons at the foot of the sidebar (the YouTube one opens the competitors): a closer row that still fits */
+@media(min-width:561px){#channel-sidebar .sidebar-bottom{gap:9px}}
+#channel-sidebar .sidebar-bottom #competitors-open:hover{color:#ff3b30}

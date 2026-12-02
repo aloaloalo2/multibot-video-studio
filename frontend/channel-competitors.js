@@ -10,7 +10,7 @@ function competitorAddress(item){
     return {label:path&&!path.startsWith('channel/')?path:'YouTube',title};
   }catch{return {label:'YouTube',title};}
 }
-function bindChannelCompetitors(channel,panel=document.querySelector('[data-settings-panel="competitors"]'),endpoint=channel?`/api/channels/${channel.id}/competitors`:'/api/competitors'){
+function bindChannelCompetitors(channel,panel=document.querySelector('[data-settings-panel="competitors"]'),endpoint=channel?`/api/channels/${channel.id}/competitors`:'/api/competitors',focus=false){
   if(!panel)return;
   const root=document.createElement('section');root.className='settings-section channel-competitors';
   root.innerHTML='<p>Збережіть канали конкурентів для майбутнього пошуку ідей.</p><form class="competitor-add"><label><span class="sr-only">Посилання на канал конкурента</span><input type="text" inputmode="url" autocomplete="off" placeholder="https://www.youtube.com/@channel" aria-label="Посилання на канал конкурента" required></label><button type="submit" class="secondary">Додати</button></form><p class="competitor-feedback muted" role="status" aria-live="polite">Завантажуємо список…</p><div class="competitor-list"></div>';
@@ -36,12 +36,12 @@ function bindChannelCompetitors(channel,panel=document.querySelector('[data-sett
       items=result.competitors||[];feedback.textContent=items.length?'Збережено':'Додайте перший канал конкурента';
       if(method==='POST')input.value='';
     }catch(error){if(root.isConnected)feedback.textContent=error.message;}
-    finally{busy=false;if(root.isConnected){add.disabled=false;input.disabled=false;render();}}
+    finally{busy=false;if(root.isConnected){add.disabled=false;input.disabled=false;render();if(focus&&method==='POST')input.focus();}}
   }
   form.onsubmit=event=>{event.preventDefault();const url=input.value.trim();if(url)mutate('POST',endpoint,{url});};
   add.disabled=true;input.disabled=true;
   // the list loads when its panel is first shown: its 77 pictures are not needed on every opening of the settings
-  const load=()=>api(endpoint).then(result=>{if(!root.isConnected)return;items=result.competitors||[];feedback.textContent=items.length?'':'Додайте перший канал конкурента';render();}).catch(error=>{if(root.isConnected)feedback.textContent=error.message;}).finally(()=>{if(root.isConnected){add.disabled=false;input.disabled=false;}});
+  const load=()=>api(endpoint).then(result=>{if(!root.isConnected)return;items=result.competitors||[];feedback.textContent=items.length?'':'Додайте перший канал конкурента';render();}).catch(error=>{if(root.isConnected)feedback.textContent=error.message;}).finally(()=>{if(root.isConnected){add.disabled=false;input.disabled=false;if(focus)input.focus();}});
   if(!panel.hidden)load();else panel.addEventListener('settings-panel-shown',load,{once:true});
 }
 
@@ -49,5 +49,9 @@ function bindChannelCompetitors(channel,panel=document.querySelector('[data-sett
 // без текста»), one list for the whole studio («конкуренти має бути загальним полем»): backend/channel_competitors.read_shared
 function openCompetitorsWindow(){
   modal('Конкуренти','<div class="competitors-window"><div class="competitors-window-list"></div></div>',[]);
-  bindChannelCompetitors(null,$('modal-body').querySelector('.competitors-window-list'),'/api/competitors');
+  // the cursor stands in the link field at once and after each added channel: paste, Enter, paste the next one
+  bindChannelCompetitors(null,$('modal-body').querySelector('.competitors-window-list'),'/api/competitors',true);
 }
+// The same window from the main page: a round YouTube button at the foot of the sidebar (user, 2 December 2026: «на
+// головній додай кнопку ютуба в конкуренти… щоб занести легко»)
+if(typeof document!=='undefined')document.getElementById('competitors-open')?.addEventListener('click',()=>openCompetitorsWindow());

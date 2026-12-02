@@ -19,3 +19,15 @@ test('canonical IDs and malformed addresses have a compact safe fallback',()=>{
     assert.equal(context.competitorAddress({url:source}).label,'YouTube');
   }
 });
+test('the main page has a YouTube button that opens the shared competitors with the cursor in the link field',()=>{
+  const html=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
+  assert.match(html,/<div class="sidebar-bottom">.*<button id="competitors-open" class="outline sidebar-round" type="button"/s);
+  let click=null;const opened=[];
+  const page=vm.createContext({URL,document:{getElementById:id=>id==='competitors-open'?{addEventListener:(type,run)=>{if(type==='click')click=run;}}:null}});
+  vm.runInContext(fs.readFileSync(path.join(__dirname,'../channel-competitors.js'),'utf8'),page);
+  const body={querySelector:()=>'list'};
+  page.modal=title=>opened.push(title);page.$=()=>body;
+  page.bindChannelCompetitors=(channel,panel,endpoint,focus)=>opened.push([channel,panel,endpoint,focus]);
+  click();
+  assert.deepEqual(opened,['Конкуренти',[null,'list','/api/competitors',true]]);
+});
