@@ -9,7 +9,7 @@ vm.runInContext(fs.readFileSync(path.join(__dirname,'..','channel-voice-lab.js')
 const settings={provider:'elevenlabs',language:'ru',text:'A sample.',model:'eleven_v4_turbo',delivery:'conversational',stability:.5,similarity_boost:.75};
 const ready={settings,cached_sample:true,sample_matches_settings:true};
 test('a matching ready sample replaces the action, changed synthesis settings restore it, and reverting reuses it',()=>{
-  const s={...settings,provider:'heygen',heygen_model:'heygen-voice-1-turbo-free',heygen_voice_id:'voice',heygen_expressiveness:.85};
+  const s={...settings,provider:'heygen',heygen_model:'heygen-voice-1-turbo',heygen_voice_id:'voice',heygen_expressiveness:.85};
   const saved={...ready,settings:s,job:{status:'done'}};
   assert.equal(context.voiceLabSampleState(s,saved).ready,true);
   for(const [field,value] of [['text','Different text.'],['heygen_expressiveness',.7],['heygen_model','heygen-voice-1'],['heygen_voice_id','different-voice']]){
@@ -144,7 +144,7 @@ test('reference cleanup, Fish chunk length and Eleven delivery instructions sele
   assert.equal(context.voiceLabSampleState({...fish,chunk_length:300},{...data,settings:fish}).cached,false);
 });
 test('HeyGen expression change invalidates the ready sample while unrelated sliders do not',()=>{
-  const heygen={...settings,provider:'heygen',heygen_model:'heygen-voice-1-turbo-free',heygen_voice_id:'voice',speed:1,heygen_expressiveness:.5};
+  const heygen={...settings,provider:'heygen',heygen_model:'heygen-voice-1-turbo',heygen_voice_id:'voice',speed:1,heygen_expressiveness:.5};
   const saved={...ready,settings:heygen};
   assert.equal(context.voiceLabSampleState({...heygen,heygen_expressiveness:.85},saved).cached,false);
   assert.equal(context.voiceLabSampleState({...heygen,stability:.85},saved).cached,true);

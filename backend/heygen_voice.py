@@ -12,7 +12,7 @@ import store
 import job_timing
 
 API='https://api.heygen.com'
-DEFAULT_MODEL='heygen-voice-1-turbo-free'
+DEFAULT_MODEL='heygen-voice-1-turbo'
 # One phrase at a time again: two at once made HeyGen answer 429 until two narrations stopped (16 November 2026,
 # user: «хейген не сильно любить багато запросів»). The worker pool stays, sized by SLOTS.
 SLOTS=1
@@ -20,7 +20,18 @@ _SYNTHESIS_SLOT=threading.BoundedSemaphore(SLOTS)
 SLOT_WAIT=600   # longest wait in the queue for HeyGen before a phrase gives up with a clear note
 
 
-FREE_MODEL='heygen-voice-1-turbo-free'
+# Turbo Free is gone (2 December 2026): HeyGen gave each workspace only 3 free generations and then answered 402
+# «insufficient_credit» while the wallet held money. A channel or language still saved on it is voiced with paid Turbo
+# ($4 a million characters, same key and voices), on every computer that updates from git (user: «уберем фры хейген…
+# канали були на фры перейдуть на турбо автоматично»).
+RETIRED={'heygen-voice-1-turbo-free':'heygen-voice-1-turbo'}
+FREE_MODEL=None
+
+
+def model_id(model):
+    """The model a saved choice means today: a retired one becomes its replacement, an empty one the default."""
+    model=model or DEFAULT_MODEL
+    return RETIRED.get(model,model)
 # Paid models are not queued, so their phrases go to HeyGen several at a time; the shared minute (speech_turn) keeps
 # every narration together under HeyGen's 30 requests a minute. One at a time a paid phrase took about 2 s of HeyGen and
 # the rest of its turn waiting for the download and the cache write (25 November 2026 audit).
@@ -31,13 +42,13 @@ def queued(model):
     """Only Turbo Free shares HeyGen's capacity with every free user and answers 429 under load, so only it takes HeyGen
     one phrase and one narration at a time. A paid model is voiced at once, beside the others (user, 18 November 2026:
     «фрі ми… стаємо в чергу хайген. А турбо… не потрібно ставити в чергу»)."""
-    return (model or DEFAULT_MODEL)==FREE_MODEL
+    return FREE_MODEL is not None and model_id(model)==FREE_MODEL
 
 
 def workers(model):
     """How many phrases of one narration go to HeyGen at once: one for Turbo Free and Starfish (both take the phrase
     slot), PAID_SLOTS for a paid Turbo or Voice 1."""
-    return SLOTS if queued(model) or model=='starfish' else PAID_SLOTS
+    return SLOTS if queued(model) or model_id(model)=='starfish' else PAID_SLOTS
 
 
 class synthesis_slot:
@@ -94,16 +105,17 @@ def queue_ahead(owner):
 
 
 VOICE_READY_TIMEOUT=120
-MODELS={'heygen-voice-1':'HeyGen Voice 1','heygen-voice-1-turbo':'HeyGen Voice Turbo','heygen-voice-1-turbo-free':'HeyGen Voice Turbo Free','starfish':'Starfish'}
+MODELS={'heygen-voice-1':'HeyGen Voice 1','heygen-voice-1-turbo':'HeyGen Voice Turbo','starfish':'Starfish'}
 # HeyGen's API price list (help.heygen.com «HeyGen API Pricing Explained», checked 18 November 2026): Turbo $4 and the
 # instant Voice 1 $15 a million characters. The wallet agreed: about 60 thousand Turbo characters took $0.25 from it the
 # same day, while the old $15 for Turbo had shown $0.90 (user: «якбудто студія не правильно рахує»).
-RATES={'heygen-voice-1':15/1000000,'heygen-voice-1-turbo':4/1000000,'heygen-voice-1-turbo-free':0}
+RATES={'heygen-voice-1':15/1000000,'heygen-voice-1-turbo':4/1000000}
 STARFISH_PER_MINUTE=.12
 # Duration estimate only: actual Starfish charges depend on generated audio length.
 RATES['starfish']=STARFISH_PER_MINUTE/900
 
 def estimate(settings):
+    settings={**settings,'heygen_model':model_id(settings.get('heygen_model'))}
     text=settings['text']
     if settings['heygen_model']=='starfish':
         import re, html
@@ -272,7 +284,7 @@ def _call(path,body=None,*,idempotency_key=None,timeout=90):
                 detail=(' ('+param+')' if param else '')+(': '+reason if reason else '')
         except (ValueError,TypeError,AttributeError):pass
         messages={401:'Перевірте ключ HeyGen',402:'Недостатньо коштів HeyGen',403:'Ключ HeyGen не має доступу',429:'Ліміт HeyGen. Спробуйте пізніше; платного повтору не буде'}
-        raise store.StudioError(messages.get(error.code,f'HeyGen: помилка {error.code}{detail}. Автоматичного повтору немає')) from None
+        raise store.StudioError((messages[error.code]+detail) if error.code in messages else f'HeyGen: помилка {error.code}{detail}. Автоматичного повтору немає') from None
     except (urllib.error.URLError,OSError) as error:   # no HTTP answer at all: see NotSent and Lost
         raise network_failure(error) from None
 
@@ -357,6 +369,7 @@ def _ready_voice(path,status_optional):
 @job_timing.measure('service')
 def synthesize(settings):
     if not settings.get('heygen_voice_id'):raise store.StudioError('Виберіть голос HeyGen')
+    settings={**settings,'heygen_model':model_id(settings.get('heygen_model'))}
     if settings['heygen_model']=='starfish':return synthesize_starfish(settings)
     voice=ready_voice('/v3/models/audio/voices/'+urllib.parse.quote(settings['heygen_voice_id'],safe=''))
     if settings['heygen_model']!='heygen-voice-1' and voice.get('mode')=='professional':

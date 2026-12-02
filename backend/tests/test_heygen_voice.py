@@ -85,7 +85,7 @@ class HeyGenTests(unittest.TestCase):
         with patch.object(hg,'call',side_effect=[{'data':{'status':'ACTIVE','mode':'instant'}},{'data':{'audio_url':'https://audio.example/test.mp3'}}]) as call,patch.object(hg.urllib.request,'urlopen',return_value=io.BytesIO(b'audio')):
             self.assertEqual(hg.synthesize(settings),b'audio')
         payload=call.call_args.args[1]
-        self.assertEqual(payload['model'],'heygen-voice-1-turbo-free')
+        self.assertEqual(payload['model'],'heygen-voice-1-turbo')
         self.assertNotIn('speed',payload)
         self.assertEqual(payload['expressiveness_boost'],.85)
         self.assertEqual(call.call_count,2)
@@ -117,10 +117,10 @@ class HeyGenTests(unittest.TestCase):
         error=urllib.error.HTTPError('https://api.heygen.com',429,'Too Many',{'Retry-After':'95'},io.BytesIO(body))
         with tempfile.TemporaryDirectory() as tmp,patch.object(store,'DATA_ROOT',Path(tmp)),patch.object(hg,'key',return_value='test-secret'),\
              patch.object(hg.urllib.request,'urlopen',side_effect=error):
-            with self.assertRaises(hg.RateLimited) as caught:hg._call('/v3/models/audio/tts',{'model':'heygen-voice-1-turbo-free','text':'Привіт'})
+            with self.assertRaises(hg.RateLimited) as caught:hg._call('/v3/models/audio/tts',{'model':'heygen-voice-1-turbo','text':'Привіт'})
             line=json.loads((Path(tmp)/'heygen-limits.jsonl').read_text())
         self.assertEqual(caught.exception.seconds,95)
-        self.assertEqual((line['model'],line['code'],line['retry_after'],line['path']),('heygen-voice-1-turbo-free','rate_limit_exceeded',95,'/v3/models/audio/tts'))
+        self.assertEqual((line['model'],line['code'],line['retry_after'],line['path']),('heygen-voice-1-turbo','rate_limit_exceeded',95,'/v3/models/audio/tts'))
         self.assertNotIn('Привіт',json.dumps(line))   # the text and the key stay out of the log
     def test_clone_is_explicit_instant_with_stable_idempotency(self):
         with tempfile.TemporaryDirectory() as tmp:

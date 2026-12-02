@@ -28,7 +28,7 @@ class SilencePlanTest(unittest.TestCase):
 
     def test_requests_are_automatic(self):
         self.assertEqual(channel_voice_lab.sentences_per_request({'provider': 'elevenlabs', 'eleven_sentences': 20}), 3)
-        self.assertEqual(channel_voice_lab.sentences_per_request({'provider': 'heygen', 'heygen_model': 'heygen-voice-1-turbo-free', 'heygen_sentences': 2}),
+        self.assertEqual(channel_voice_lab.sentences_per_request({'provider': 'heygen', 'heygen_model': 'heygen-voice-1-turbo', 'heygen_sentences': 2}),
                          channel_voice_lab.PARAGRAPH)
         self.assertFalse(channel_voice_lab.joins_paragraphs({'provider': 'heygen', 'heygen_join_paragraphs': True}))
 

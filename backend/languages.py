@@ -319,7 +319,7 @@ def price(provider: str, text: str, engine: str | None = None) -> float | None:
     """What voicing the text costs; None when the provider names no price for the engine."""
     spec = PROVIDERS[provider]
     if provider == "heygen":
-        return heygen_voice.estimate({'text':text,'heygen_model':engine or heygen_voice.DEFAULT_MODEL})['amount']
+        return heygen_voice.estimate({'text':text,'heygen_model':heygen_voice.model_id(engine)})['amount']
     if provider == "elevenlabs":
         rate = eleven_api.estimate_rate(engine or ELEVEN_MODEL)
         return round(len(text) * rate, 2) if rate is not None else None
@@ -393,7 +393,7 @@ def _narration_settings(pid: str, code: str | None = None) -> dict:
 
 def provider_engine(pid: str, provider: str, code: str | None = None) -> str:
     if provider == 'heygen':
-        return narration_settings(pid,code).get('heygen_model') or heygen_voice.DEFAULT_MODEL
+        return heygen_voice.model_id(narration_settings(pid,code).get('heygen_model'))
     return eleven_engine(pid,code) if provider == "elevenlabs" else fish_engine(pid,code)
 
 
@@ -401,7 +401,7 @@ def narration_choices(pid: str, code: str | None = None) -> dict:
     data=narration_settings(pid,code)
     return {'provider':data.get('provider') if data.get('provider') in PROVIDERS else 'fishaudio',
             'eleven_engine':eleven_engine(pid,code),'fish_engine':fish_engine(pid,code),
-            'heygen_model':data.get('heygen_model') or heygen_voice.DEFAULT_MODEL,'heygen_voice_id':data.get('heygen_voice_id') or '',
+            'heygen_model':heygen_voice.model_id(data.get('heygen_model')),'heygen_voice_id':data.get('heygen_voice_id') or '',
             'fish_style':fish_style(pid,code),'fish_styles':dict(data.get('fish_styles') or {})}
 
 
@@ -1961,7 +1961,7 @@ def channel_voices(cid: str) -> dict:
         engine = (saved.get("eleven_engine") or ELEVEN_MODEL) if provider == "elevenlabs" else (saved.get("fish_engine") or FISH_ENGINE)
         models = {item["id"]: item for item in eleven_api.FALLBACK} if provider == "elevenlabs" else FISH_ENGINES
         if provider=='heygen':
-            engine=saved.get('heygen_model') or heygen_voice.DEFAULT_MODEL
+            engine=heygen_voice.model_id(saved.get('heygen_model'))
             models={row['id']:row for row in heygen_models()}
         style = (saved.get("fish_styles") or {}).get(engine, saved.get("fish_style")) if provider == "fishaudio" else None
         narration = {"provider": provider, "provider_name": PROVIDERS[provider]["name"],
@@ -3464,6 +3464,7 @@ def set_provider(pid: str, provider: str, engine: str | None = None, style: str 
         check_code(code)
     if provider not in PROVIDERS:
         raise store.StudioError("Невідомий сервіс озвучки")
+    if provider == 'heygen' and engine:engine=heygen_voice.model_id(engine)
     if engine is not None and ((provider == "fishaudio" and engine not in FISH_ENGINES)
                                or (provider == 'heygen' and engine not in heygen_voice.MODELS)
                                or (provider == "elevenlabs" and not eleven_api.model(engine))):

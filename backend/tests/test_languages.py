@@ -241,7 +241,7 @@ class LanguagesTest(unittest.TestCase):
         work=languages.work_dir(self.pid,'ru');work.mkdir(parents=True)
         (work/'text.txt').write_text('Сегодня мы разберём этот вопрос и рассмотрим простой пример.',encoding='utf-8')
         languages.save_state(self.pid,{'languages':{'ru':{}}})
-        languages.set_provider(self.pid,'heygen','heygen-voice-1-turbo-free',code='ru',voice_id='ru-narrator')
+        languages.set_provider(self.pid,'heygen','heygen-voice-1-turbo',code='ru',voice_id='ru-narrator')
         audio=tone(self.studio/'response.mp3',3).read_bytes()
         with patch.object(languages.heygen_voice,'key',return_value='test'),patch.object(languages.heygen_voice,'synthesize',return_value=audio) as tts:
             for kind in ('sample','voice'):

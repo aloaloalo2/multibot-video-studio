@@ -51,7 +51,7 @@ class SettingTest(unittest.TestCase):
     def test_requests_are_a_paragraph_on_heygen_and_three_sentences_on_elevenlabs(self):
         # the old per-request settings are ignored: automatic groups (user, 26 November 2026: «прибрати цю настройку…
         # одні настройки автоматичні», «для Eleven Labs… меншими партіями… по три речення»)
-        free = lab.validated({'provider': 'heygen', 'heygen_model': 'heygen-voice-1-turbo-free'})
+        free = lab.validated({'provider': 'heygen', 'heygen_model': 'heygen-voice-1-turbo'})
         paid = lab.validated({'provider': 'heygen', 'heygen_model': 'heygen-voice-1-turbo'})
         self.assertEqual(lab.sentences_per_request(free), lab.PARAGRAPH)
         self.assertEqual(lab.sentences_per_request({**paid, 'heygen_sentences': 4}), lab.PARAGRAPH)
@@ -82,7 +82,7 @@ class SpecTest(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.folder = Path(self.tmp.name) / 'narration'
         self.folder.mkdir()
-        self.settings = lab.validated({'provider': 'heygen', 'heygen_voice_id': 'voice', 'heygen_model': 'heygen-voice-1-turbo-free'})
+        self.settings = lab.validated({'provider': 'heygen', 'heygen_voice_id': 'voice', 'heygen_model': 'heygen-voice-1-turbo'})
         for item in (patch.object(narration, 'root', return_value=self.folder),
                      patch.object(lab, 'snapshot', return_value={'settings': self.settings, 'reference': None}),
                      patch.object(lab, 'effective_reference', return_value={'sha256': 'ref'}),

@@ -57,9 +57,9 @@ class ChannelTranslationVoicesTest(unittest.TestCase):
         settings={'provider':'heygen','heygen_voice_id':'uk-channel-voice'}
         result=voices.describe(self.cid,'uk',settings)
         self.assertTrue(result['available'])
-        self.assertEqual(result['estimate']['amount'],0)
+        self.assertGreater(result['estimate']['amount'],0)   # paid Turbo since Turbo Free was retired
         choices=result['settings']
-        self.assertEqual(choices['heygen_model'],'heygen-voice-1-turbo-free')
+        self.assertEqual(choices['heygen_model'],'heygen-voice-1-turbo')
         voice=voices._voice(self.cid,'uk',choices,None,{})
         voices.save(self.cid,{'uk':settings})
         with patch.object(store,'load_project',return_value={'channel_id':self.cid}),patch.object(languages,'load_state',return_value={}),patch.object(languages,'remote_voice_ids',return_value={}):

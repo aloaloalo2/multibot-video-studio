@@ -26,7 +26,7 @@ MIN_SPEED, MAX_SPEED = .87, 1.05
 MODELS = {'eleven_v4_turbo': 'Eleven v4 Turbo', 'eleven_v4': 'Eleven v4'}
 DELIVERY = {'neutral': '', 'conversational': '[Warm, conversational tone] ', 'calm': '[Calm, relaxed voice] '}
 DEFAULT_TEXT = 'Давайте спокойно разберёмся, что здесь происходит. На первый взгляд всё кажется довольно простым. Но есть одна деталь, на которую стоит обратить внимание. Сейчас я объясню её на обычном примере.'
-DEFAULTS = {'heygen_starfish_speed':1., 'heygen_starfish_ssml':False, 'heygen_starfish_locale':'', 'heygen_expressiveness':.5, 'heygen_model':'heygen-voice-1-turbo-free', 'heygen_voice_id':'', 'provider': 'elevenlabs', 'language': 'ru', 'model': 'eleven_v4_turbo', 'delivery': 'conversational',
+DEFAULTS = {'heygen_starfish_speed':1., 'heygen_starfish_ssml':False, 'heygen_starfish_locale':'', 'heygen_expressiveness':.5, 'heygen_model':'heygen-voice-1-turbo', 'heygen_voice_id':'', 'provider': 'elevenlabs', 'language': 'ru', 'model': 'eleven_v4_turbo', 'delivery': 'conversational',
             'stability': .5, 'similarity_boost': .75, 'fish_engine': languages.FISH_ENGINE,
             'temperature': .7, 'top_p': .7, 'speed': 1., 'reverb': narration_effects.DEFAULT, 'room_noise': narration_effects.NOISE_DEFAULT, 'chunk_length': 200, 'direction': '', 'noise_cleanup': True, 'text': DEFAULT_TEXT}
 PREPARATION_VERSION = 1
@@ -149,6 +149,7 @@ def validated(raw):
     if type(data['eleven_sentences']) is not int or not 0 <= data['eleven_sentences'] <= ELEVEN_SENTENCES_MAX:
         raise store.StudioError(f'Речень за один запит ElevenLabs: від 1 до {ELEVEN_SENTENCES_MAX}')
     if type(data['heygen_join_paragraphs']) is not bool:raise store.StudioError('Склеювання абзаців має бути увімкнене або вимкнене')
+    data['heygen_model']=heygen_voice.model_id(data['heygen_model'])
     if data['heygen_model'] not in heygen_voice.MODELS or not isinstance(data['heygen_voice_id'],str) or (data['heygen_voice_id'] and not re.fullmatch(r'[a-zA-Z0-9_-]{1,128}',data['heygen_voice_id'])):raise store.StudioError('Невірна модель або голос HeyGen')
     speed=data['speed']
     if isinstance(speed,bool) or not isinstance(speed,(int,float)) or not math.isfinite(speed) or not MIN_SPEED <= speed <= MAX_SPEED:

@@ -106,9 +106,10 @@ class NarrationConcurrencyTests(unittest.TestCase):
         self.assertEqual([j['status'] for j in jobs],['done','done'])
         self.assertEqual(narration.HEYGEN_QUEUE,[])
 
+    @unittest.skip('Turbo Free, the only queued HeyGen model, was retired on 2 December 2026')
     def test_heygen_projects_wait_their_turn_with_isolated_settings(self):
         # One Turbo Free narration at a time, first come first served, the next one «у черзі» (user, 16 November 2026)
-        self.settings['heygen_model']='heygen-voice-1-turbo-free'
+        self.settings['heygen_model']='heygen-voice-1-turbo'
         entered=threading.Event();order=[]
         def synthesize(settings):
             order.append(settings['text']);entered.set()

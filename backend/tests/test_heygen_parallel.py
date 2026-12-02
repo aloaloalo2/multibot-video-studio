@@ -16,8 +16,9 @@ class WorkersTest(unittest.TestCase):
     """Paid HeyGen models voice several phrases at once; Turbo Free and Starfish keep one (25 November 2026)."""
 
     def test_only_paid_models_take_several_phrases_at_once(self):
-        self.assertEqual(hg.workers('heygen-voice-1-turbo-free'), hg.SLOTS)
-        self.assertEqual(hg.workers(None), hg.SLOTS)
+        # Turbo Free was retired on 2 December 2026: a saved choice of it is paid Turbo with paid Turbo's workers
+        self.assertEqual(hg.workers('heygen-voice-1-turbo-free'), hg.PAID_SLOTS)
+        self.assertEqual(hg.workers(None), hg.PAID_SLOTS)
         self.assertEqual(hg.workers('starfish'), hg.SLOTS)
         self.assertEqual(hg.workers('heygen-voice-1-turbo'), hg.PAID_SLOTS)
         self.assertEqual(hg.workers('heygen-voice-1'), hg.PAID_SLOTS)
@@ -45,7 +46,7 @@ class WorkersTest(unittest.TestCase):
             return entry['key']
         entries = [{'key': str(i), 'text': str(i), 'cached': False} for i in range(5)]
         with tempfile.TemporaryDirectory() as folder, patch.object(narration, 'phrase_audio', side_effect=phrase):
-            narration.voice_all({}, {'provider': 'heygen', 'heygen_model': 'heygen-voice-1-turbo-free'}, {}, entries,
+            narration.voice_all({}, {'provider': 'heygen', 'heygen_model': 'heygen-voice-1-turbo'}, {}, entries,
                                 None, None, Path(folder), lambda: None, lambda entry: None)
         self.assertEqual(peak[0], 1)
 
