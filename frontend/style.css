@@ -3814,3 +3814,17 @@ button.stream-media-placeholder:hover:not(:disabled){border-color:#777b87;backgr
 .stream-music-list [hidden]{display:none!important}
 
 .drop-ready{outline:2px dashed var(--accent,#6aa9ff);outline-offset:-3px;}
+
+/* «Зробити в 4K» on the stream video, shown on hover (2 December 2026) */
+.stream-video-frame{position:relative;display:block;width:100%}
+.stream-video-frame .stream-upscale-button{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);margin:0;opacity:0;pointer-events:none;transition:opacity .15s;background:rgba(0,0,0,.78);color:#fff;border-color:rgba(255,255,255,.35)}
+.stream-video-frame:hover .stream-upscale-button:not([hidden]){opacity:1;pointer-events:auto}
+
+/* script length: − 14 хв + in one capsule, the words beside it (2 December 2026) */
+.script-length{display:flex;align-items:center;gap:12px;margin-top:8px;flex-wrap:wrap}
+.script-length-box{display:inline-flex;align-items:center;height:40px;border:1px solid rgba(255,255,255,.14);border-radius:12px;background:rgba(255,255,255,.04);overflow:hidden}
+.script-length-box input{width:56px;height:100%;border:0!important;background:transparent!important;text-align:right;padding:0 4px 0 0;font-size:16px;font-variant-numeric:tabular-nums;color:inherit;box-shadow:none!important}
+.script-length-unit{padding-right:6px;color:#aeb1ba;font-size:15px}
+.script-length-step{width:38px;height:100%;border:0;border-radius:0;background:transparent;color:#d6d8de;font-size:20px;line-height:1;cursor:pointer;padding:0}
+.script-length-step:hover{background:rgba(255,255,255,.08);color:#fff}
+.script-length-words{color:#aeb1ba;font-size:13px;font-variant-numeric:tabular-nums}
