@@ -117,6 +117,34 @@ class GPUExportTest(unittest.TestCase):
         manifest.write_text(json.dumps(project), encoding='utf-8')
         return manifest
 
+    def test_a_slice_inside_the_last_frame_of_a_video_shows_that_frame(self):
+        """A video is shown one frame past its last picture's time. A layer that comes in during that last frame begins
+        a slice there, and the seek passed every picture: both renderers failed the export (PARALAXE, 2 December 2026)."""
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp); source = root / 'host.mp4'
+            subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=320x180:r=25:d=2',
+                            '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-y', str(source)], check=True)
+            video = {'type':'video', 'source':str(source), 'start':0, 'duration':2.0, 'trim_start':.03,
+                     'x':.5, 'y':.5, 'width':1., 'height':1., 'volume':0}
+            late = {'type':'animation', 'content_type':'shape', 'shape':'rectangle', 'color':'#ff0000', 'start':1.96,
+                    'duration':.04, 'x':.2, 'y':.2, 'width':.1, 'height':.1}
+            project = {'width':320, 'height':180, 'fps':25, 'duration':2.0, 'layer_mode':'item',
+                       'timeline_layers':[{'clips':[video]}, {'clips':[late]}]}
+            manifest = root / 'project.json'
+            manifest.write_text(json.dumps(project), encoding='utf-8')
+            for mode in ('0', '1'):
+                output = root / (mode+'.mp4')
+                result = subprocess.run([sys.executable, str(ROOT/'render.py'), '--project', str(manifest),
+                                         '--output', str(output)], env={**os.environ, 'MULTIBOT_GPU_EXPORT':mode},
+                                        capture_output=True, text=True, timeout=120)
+                self.assertEqual(result.returncode, 0, result.stdout[-2000:]+result.stderr[-2000:])
+                self.assertNotIn('"stage": "gpu_fallback"', result.stdout)
+                raw = subprocess.check_output(['ffmpeg', '-v', 'error', '-i', str(output), '-map', '0:v',
+                                               '-pix_fmt', 'rgb24', '-f', 'rawvideo', 'pipe:1'])
+                frames = np.frombuffer(raw, dtype=np.uint8).reshape(-1,180,320,3)
+                self.assertEqual(len(frames), 50)
+                self.assertGreater(int(frames[-1][90:, 160:].max()), 60)   # the video's picture, not a black frame
+
     def test_gpu_cli_keeps_timing_with_vfr_and_gradient_transition(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp); manifest = self.fixture(root)

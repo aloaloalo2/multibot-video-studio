@@ -264,6 +264,23 @@ def media_duration(path: Path) -> float:
         return 0.0
 
 
+def last_frame_time(path: Path) -> float | None:
+    """When the video's last picture begins, or None when the file does not say. A video is shown until its duration,
+    one frame longer than its last picture's time: a slice that begins inside that last frame used to seek past every
+    picture, FFmpeg and the GPU reader got none and the whole export failed (PARALAXE, 2 December 2026: a host clip of
+    131 frames asked for 5.21 s, its last picture is at 5.20 s). Such a slice now starts from the last picture."""
+    try:
+        video = next(s for s in probe(path).get("streams", []) if s.get("codec_type") == "video")
+        frames = int(video["nb_frames"])
+        rate, _, base = str(video.get("avg_frame_rate") or video.get("r_frame_rate") or "").partition("/")
+        fps = float(rate) / float(base or 1)
+        if frames < 1 or fps <= 0:
+            return None
+        return max(0.0, float(video.get("start_time") or 0) + (frames - 1) / fps - .25 / fps)
+    except (StopIteration, KeyError, ValueError, TypeError, ZeroDivisionError, RuntimeError, OSError):
+        return None
+
+
 @lru_cache(maxsize=4096)
 def is_static_image(path: Path) -> bool:
     try:
@@ -1629,6 +1646,9 @@ def timeline_scene(start: float, end: float, active: list[dict], work: Path, wid
             layer["source"] = str(clip.get('prepared_source') or transition_graphics.video(clip['graphic_style'],clip['duration'],clip.get('fps',30),width,height,work)) if graphic else str(gradient_background.video(clip.get('gradient') or DEFAULT_GRADIENT,clip['duration'],clip.get('fps',30),work)) if gradient else clip.get("source") or str(make_shape(clip, work))
             if kind == "video":
                 layer["trim_start"] = clip["trim_start"] + elapsed
+                last = last_frame_time(Path(str(layer["source"]))) if Path(str(layer["source"])).is_absolute() else None
+                if last is not None and layer["trim_start"] > last:
+                    layer["trim_start"] = last   # inside the last frame: show it, there is no later picture
         if kind == "text" and clip.get("text_words"):
             motion = [point for point in layer["keyframes"] if any(axis in point for axis in ("x", "y", "scale"))]
             moving = len(motion) > 1

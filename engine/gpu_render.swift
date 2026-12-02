@@ -85,7 +85,14 @@ final class SequentialVideo {
         reader.timeRange = CMTimeRange(start: CMTime(seconds: max(0,start-2/max(1,sourceFPS)), preferredTimescale: 60000), duration: CMTime(seconds: duration + 2, preferredTimescale: 60000))
         guard reader.startReading() else { throw reader.error ?? NSError(domain:"GPUPrototype", code:3) }
         next = output.copyNextSampleBuffer()
-        while let sample = next, CMSampleBufferGetPresentationTimeStamp(sample).seconds < start - 0.000001 { next = output.copyNextSampleBuffer() }
+        // A start inside the video's last frame leaves no sample at or after it: the last one skipped is that frame, and
+        // it is held (PARALAXE, 2 December 2026: «Cannot read a visual source» failed the export for 0.01 s).
+        var skipped: CVImageBuffer? = nil
+        while let sample = next, CMSampleBufferGetPresentationTimeStamp(sample).seconds < start - 0.000001 {
+            skipped = CMSampleBufferGetImageBuffer(sample) ?? skipped
+            next = output.copyNextSampleBuffer()
+        }
+        if next == nil { current = skipped }
         if let first = next {
             let firstTime = CMSampleBufferGetPresentationTimeStamp(first).seconds
             alphaFrameOffset = max(0,Int(((firstTime - max(0,start))*outputFPS).rounded()))
