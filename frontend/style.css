@@ -3867,3 +3867,11 @@ body.export-locked #project-title,body.export-locked #project-title *{user-selec
 body.export-locked .project-name{cursor:text;user-select:text}
 /* «Публікація» and its cross stay on one line (user, 3 December 2026: «верстка дивна хрестиків») */
 .project-pub-pair{display:inline-flex;align-items:center;white-space:nowrap;flex:none}
+/* beside the stream upload the card has no room: «Публікація» shows as its spinner only, the word is in the title */
+.project-stream-publish ~ .project-pub-pair .project-publishing>span:last-child{display:none}
+.project-stream-publish ~ .project-pub-pair .project-publishing{margin-left:6px}
+.project-created-group:has(.project-pub-pair):has(.project-stream-publish){flex-wrap:nowrap}
+/* the pause sits in the pill in place of the broadcast icon */
+.project-stream-pause-in{display:inline-grid;place-items:center;width:18px;height:18px;margin:-2px 0 -2px -3px;border-radius:50%;cursor:pointer}
+.project-stream-pause-in:hover{background:#ffffff26}
+.project-stream-pause-in svg{width:14px;height:14px}
