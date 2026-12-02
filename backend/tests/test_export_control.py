@@ -13,6 +13,21 @@ class ExportControlTest(unittest.TestCase):
     tearDownClass = classmethod(support.BackendTest.tearDownClass.__func__)
     request = support.BackendTest.request
 
+    def test_ready_stream_copy_can_be_uploaded_during_an_export(self):
+        project = store.create_project(store.channel_id(self.channel), 'Ready short copy')
+        pid = project['id']
+        source = str(Path(project['episode_path']) / 'short.mp4')
+        base = f'/api/projects/{pid}'
+        with patch.object(app, 'active_export', return_value={'status': 'running'}), \
+             patch.object(app, 'recent_exports', return_value=[{'status': 'running', 'export_target': 'both', 'stream_output_path': source}]), \
+             patch.object(app.stream_publish.Path, 'is_file', return_value=True), \
+             patch.object(app.stream_publish, 'start', return_value={'status': 'running'}) as start, \
+             patch.object(app.stream_publish, 'pause', return_value={'status': 'pausing'}) as pause:
+            self.assertEqual(self.request(base + '/stream-publish', 'POST', {})[0], 202)
+            self.assertEqual(start.call_args.args[1], source)
+            self.assertEqual(self.request(base + '/stream-publish/pause', 'POST', {})[0], 200)
+            pause.assert_called_once_with(pid)
+
     def test_exports_wait_fifo_cancel_without_starting_and_continue_after_failure(self):
         self.assertTrue(self.request('/api/health')[1]['export_queue'])
         projects=[store.create_project(store.channel_id(self.channel),'Queue '+str(n)) for n in range(4)]

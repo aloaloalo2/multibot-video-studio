@@ -650,7 +650,7 @@ function completionMark(project){
   const canYoutube=!project.stream_project||project.publication_targets?.includes('youtube');
   const upload=project.stream_upload || {};
   const uploadBusy=['running','pausing'].includes(upload.status),uploadComplete=upload.status==='complete';
-  const uploadLabel=uploadBusy?`Завантаження ${upload.progress || 0}%`:['failed','paused'].includes(upload.status)?`Продовжити ${upload.progress || 0}%`:'Stream Studio';
+  const uploadLabel=uploadBusy?`Завантаження ${upload.progress || 0}%`:['failed','paused'].includes(upload.status)?`Продовжити ${upload.progress || 0}%`:'Опублікувати';
   const streamPublish=project.publication_targets?.includes('stream')
     ? uploadComplete
       ? '<span class="project-publish project-stream-publish is-in-library"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m4 10 4 4 8-8"/></svg><span>У відеотеці</span></span>'
@@ -810,12 +810,30 @@ function updateOverviewExports(){
     let stop=card.querySelector('.project-export-stop');
     if(!active||job.status==='cancelling'||job.pending){stop?.remove();}
     else if(!stop||stop.dataset.job!==job.id){stop?.remove();stop=exportStopControl(job.id,updated=>{if(updated)state.projectExports.set(updated.project_id,updated);updateOverviewExports();pollOverviewExports(true);});stop.classList.add('project-export-stop');stop.dataset.job=job.id;card.append(stop);}
-    if(!active){if(box._exportMarkup){box.replaceChildren();delete box._exportMarkup;}continue;}
+    if(!active){if(box._exportMarkup){box.replaceChildren();delete box._exportMarkup;delete box._exportPaintMarkup;}continue;}
     const progress=Math.max(0,Math.min(100,Math.round(job.progress||0)));
     const label=job.status==='cancelling'?'Зупиняємо експорт':job.status==='queued'?exportQueueLabel(job):'Експорт';
     const markup=`<span class="project-export-label">${exportSpinner}<span>${label}</span><strong>${progress}%</strong></span><span class="project-export-progress" role="progressbar" aria-label="Експорт" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${progress}"><span style="width:${progress}%"></span></span>`;
-    if(box._exportMarkup!==markup){box.innerHTML=markup;box._exportMarkup=markup;}
+    if(box._exportMarkup!==markup){paintExportProgress(box,markup,job.id);box._exportMarkup=markup;}
   }
+}
+function paintExportProgress(box,markup,jobId){
+  if(box._exportPaintJob===jobId&&box._exportPaintMarkup===markup)return;
+  const selector='.render-progress > span, .project-export-progress > span';
+  const previous=box._exportPaintJob===jobId?[...(box.querySelectorAll?.(selector)||[])].map(bar=>{
+    const width=bar.parentElement.clientWidth;
+    return width?bar.getBoundingClientRect().width*100/width:0;
+  }):[];
+  box.innerHTML=markup;
+  box._exportPaintJob=jobId;
+  box._exportPaintMarkup=markup;
+  if(!previous.length||globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return;
+  [...box.querySelectorAll(selector)].forEach((bar,index)=>{
+    const from=previous[index],to=parseFloat(bar.style.width);
+    if(Number.isFinite(from)&&Number.isFinite(to)&&Math.abs(to-from)>.1){
+      bar.animate?.([{width:from+'%'},{width:to+'%'}],{duration:Math.min(650,160+Math.abs(to-from)*13),easing:'ease-out'});
+    }
+  });
 }
 let overviewExportRequest=false,overviewBatchExports=true;
 async function pollOverviewExports(force=false){
@@ -844,8 +862,8 @@ async function pollOverviewExports(force=false){
   }catch(error){console.warn('Не вдалося оновити стан експорту',error);}
   finally{overviewExportRequest=false;}
 }
-// every 3 s while an episode of the channel exports, otherwise every 15 s (an export started by an agent shows up too)
-(function overviewExportLoop(){setTimeout(async()=>{await pollOverviewExports();overviewExportLoop();},state.projectExports?.size?3000:15000);})();
+// every second while an episode of the channel exports, otherwise every 15 s (an export started by an agent shows up too)
+(function overviewExportLoop(){setTimeout(async()=>{await pollOverviewExports();overviewExportLoop();},state.projectExports?.size?1000:15000);})();
 // While the agent makes frames of an episode of this channel, or one waits for or goes through its publication on YouTube,
 // its card is read again now and then.
 setInterval(()=>{
@@ -2091,7 +2109,7 @@ function revealTimelineTime(time){
 // One request at a time, the next one 1.5 s after the answer: a busy export no longer piles requests up, and a lost
 // answer retries (slower each time) instead of freezing the progress with the episode locked.
 let jobPollInFlight=false,jobPollFailures=0;
-function scheduleJobPoll(delay=1500){if(delay>0&&document.hidden)delay=Math.max(delay,5000);if(state.poll)clearTimeout(state.poll);state.poll=setTimeout(()=>{state.poll=null;pollJob();},delay);}
+function scheduleJobPoll(delay=700){if(delay>0&&document.hidden)delay=Math.max(delay,5000);if(state.poll)clearTimeout(state.poll);state.poll=setTimeout(()=>{state.poll=null;pollJob();},delay);}
 async function pollJob(){
   if(!state.job || jobPollInFlight)return;
   const jobId=state.job.id;jobPollInFlight=true;
@@ -2109,7 +2127,7 @@ async function pollJob(){
       const detail=cancelled?'Випуск знову доступний для редагування.':jobStatus==='cancelling'?'Зачекайте, доки студія завершить зупинку.':failed?'Перевірте повідомлення нижче.':complete?'Готовий файл збережено у папці випуску.':jobStatus==='queued'?'Студія запустить цей експорт автоматично, коли надійде його черга.':state.job.stage==='razgon_frames'?`Готово ${Number(state.job.razgon_completed)||0} із ${Number(state.job.razgon_total)||0} кадрів.`:state.job.stage==='preparing_cloud'?`Завантажено ${Number(state.job.cloud_completed)||0} із ${Number(state.job.cloud_total)||0} матеріалів.`:state.job.gpu_fallback?'Швидкий режим недоступний, студія продовжує звичайний експорт.':progress===0?'Студія готує матеріали. На початку це може зайняти деякий час.':'';
       const remaining=exportTimeRemaining(state.job.remaining_seconds);
       const estimate=remaining&&!complete&&!failed&&!cancelled&&!['cancelling','queued'].includes(jobStatus)?`<p>${remaining}</p>`:'';
-      target.innerHTML=`<p class="export-status-line">${!complete&&!failed&&!cancelled?exportSpinner:''}<span>${label}</span></p>${exportFormatProgress(state.job,progress,complete)||`<div class="render-progress"><span style="width:${progress}%"></span></div><p>${progress}%</p>`}${estimate}${detail?`<p>${detail}</p>`:''}${state.job.output_path?`<p>Файл: ${esc(state.job.output_path)}</p>`:''}${state.job.error?`<p class="render-error">${esc(state.job.error)}</p>`:''}`;
+      paintExportProgress(target,`<p class="export-status-line">${!complete&&!failed&&!cancelled?exportSpinner:''}<span>${label}</span></p>${exportFormatProgress(state.job,progress,complete)||`<div class="render-progress"><span style="width:${progress}%"></span></div><p>${progress}%</p>`}${estimate}${detail?`<p>${detail}</p>`:''}${state.job.output_path?`<p>Файл: ${esc(state.job.output_path)}</p>`:''}${state.job.error?`<p class="render-error">${esc(state.job.error)}</p>`:''}`, jobId);
     }
     jobPollFailures=0;
     if(complete||failed||cancelled){if(state.poll)clearTimeout(state.poll);state.poll=null;if(ownsTarget){const box=$('modal-actions');box.replaceChildren();box.hidden=true;}if(!state.project||state.project.id===state.job.project_id)status(cancelled?'Експорт скасовано.':failed?'Експорт не завершився.':'Експорт завершено.',failed);if(state.project?.id===state.job.project_id)refreshFailedExport();return;}

@@ -11,7 +11,8 @@ from stream_media import LIVE_BITRATE, LIVE_X265, live_rate_options
 
 
 def run_progress(command, duration, start, end):
-    process = subprocess.Popen(command + ['-progress', 'pipe:1'], stdout=subprocess.PIPE, text=True)
+    process = subprocess.Popen(command + ['-stats_period', '0.2', '-progress', 'pipe:1'], stdout=subprocess.PIPE, text=True)
+    previous = None
     for line in process.stdout:
         key, _, value = line.strip().partition('=')
         if key == 'out_time_us':
@@ -19,7 +20,10 @@ def run_progress(command, duration, start, end):
                 fraction = min(1, max(0, int(value) / 1_000_000 / duration))
             except ValueError:
                 continue
-            print(json.dumps({'stage': 'stream_fast', 'progress': round(start + (end - start) * fraction)}), flush=True)
+            progress = round(start + (end - start) * fraction)
+            if progress != previous:
+                print(json.dumps({'stage': 'stream_fast', 'progress': progress}), flush=True)
+                previous = progress
     process.stdout.close()
     if process.wait():
         raise subprocess.CalledProcessError(process.returncode, command)
@@ -51,7 +55,7 @@ def plan(manifest):
     return first, audio, total, period
 
 
-def run(manifest, output, *, steps=(1, 30, 98)):
+def run(manifest, output, *, steps=(1, 74, 98)):
     start, encoded, finished = steps
     clip, music, total, period = plan(manifest)
     fps = manifest['fps']

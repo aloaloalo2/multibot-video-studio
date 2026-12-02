@@ -119,7 +119,9 @@ function primeLoopVideo(video,clip){
   Promise.resolve(video.play()).then(()=>{
     video._streamPrimed=true;
     if(!state.playing||state.playhead<seconds(clip.start)||state.playhead>=seconds(clip.start)+seconds(clip.duration)){
-      video.pause();if(Number.isFinite(video.duration))video.currentTime=Math.min(seconds(clip.trim_start),video.duration);
+      video.pause();
+      const start=Math.min(seconds(clip.trim_start),video.duration);
+      if(Number.isFinite(start)&&Math.abs(video.currentTime-start)>.02)video.currentTime=start;
     }
   }).catch(()=>{}).finally(()=>video._streamPriming=false);
 }
@@ -468,7 +470,9 @@ function renderUniversalPreview(){
   const foregroundZ=Math.max(0,...prepared.filter(clip=>!brandIds.has(clip.id)).map(clip=>order.get(clip.id)*4))+2;
   for(const [id,node] of state.previewNodes)if(!needed.has(id)){removePreviewNode(node);state.previewNodes.delete(id);}
   for(const clip of prepared){
-      const asset=assetById(clip.asset_id),url=asset?.preview_url || asset?.media_url || asset?.url;
+      const asset=assetById(clip.asset_id);
+      let url=asset?.preview_url || asset?.media_url || asset?.url;
+      if(streamBufferedVideo(clip)&&seconds(clip.duration)<=20&&url?.startsWith('/api/projects/')&&url.endsWith('/file'))url+='?loop_preview=1';
       const sourceSignature=previewSourceSignature(clip,url);
       let existing=state.previewNodes.get(clip.id);
       if(existing&&existing._sourceSignature!==sourceSignature){removePreviewNode(existing);state.previewNodes.delete(clip.id);existing=null;}
@@ -584,13 +588,28 @@ function renderUniversalPreview(){
     const video=wrapper._video;
     // past the end of its file (a transition going out of the host's HeyGen clip) the video holds its last frame paused:
     // play() on an ended video starts it from the top, and the seek back made the host blink (user, 25 November 2026)
-    if(video&&Number.isFinite(video.duration)&&seconds(clip.trim_start)+local>=video.duration-.05){
-      if(!video.paused)video.pause();
-      if(!video.seeking&&Math.abs(video.currentTime-(video.duration-.04))>.06)video.currentTime=Math.max(0,video.duration-.04);
-      video.muted=true;
-    // dragged by hand, the picture follows the playhead to the video frame (it used to wait for 0.2 s of difference, and
-    // a 0.35 s transition showed one frozen frame while the CapCut film beside it moved; user, 26 November 2026)
-    }else if(video){const target=seconds(clip.trim_start)+local,drift=target-video.currentTime,running=state.playing&&!video.paused;if(running&&Math.abs(drift)<=.75)video.playbackRate=Math.abs(drift)<.04?1:Math.max(.8,Math.min(1.25,1+drift));else{video.playbackRate=1;if(!video.seeking&&Number.isFinite(video.duration)&&Math.abs(drift)>(running?.75:.6/(Number(state.project?.fps)||25)))video.currentTime=Math.min(Math.max(0,target),video.duration);}video.muted=streamBufferedVideo(clip)||state.monitorMuted || clipIsMuted(clip) || Number(clip.volume ?? 0)===0;video.volume=Math.max(0,Math.min(1,Number(clip.volume ?? 0)*state.monitorVolume));if(state.playing&&video.paused&&!video.seeking)video.play().catch(()=>{});if(!state.playing&&!video.paused)video.pause();}
+    if(video){
+      const target=seconds(clip.trim_start)+local;
+      const loop=streamBufferedVideo(clip),hasDuration=Number.isFinite(video.duration);
+      if(hasDuration&&(loop?target>=video.duration:target>=video.duration-.05)){
+        if(!video.paused)video.pause();
+        if(!loop&&!video.seeking&&Math.abs(video.currentTime-(video.duration-.04))>.06)video.currentTime=Math.max(0,video.duration-.04);
+        video.muted=true;
+      }else{
+        const drift=target-video.currentTime,running=state.playing&&!video.paused;
+        const tolerance=state.playing&&loop ? .08 : .6/(Number(state.project?.fps)||25);
+        if(running&&Math.abs(drift)<=.75){
+          video.playbackRate=Math.abs(drift)<(loop ? .08 : .04)?1:Math.max(.8,Math.min(1.25,1+drift));
+        }else{
+          video.playbackRate=1;
+          if(!video.seeking&&hasDuration&&Math.abs(drift)>(running ? .75 : tolerance))video.currentTime=Math.min(Math.max(0,target),video.duration);
+        }
+        video.muted=loop||state.monitorMuted||clipIsMuted(clip)||Number(clip.volume??0)===0;
+        video.volume=Math.max(0,Math.min(1,Number(clip.volume??0)*state.monitorVolume));
+        if(state.playing&&video.paused&&!video.seeking)video.play().catch(()=>{});
+        if(!state.playing&&!video.paused)video.pause();
+      }
+    }
   }
   $('time-current').textContent=clockMs(Math.max(0,state.playhead-timelineOrigin()));$('time-total').textContent=clock(timelineSpan());$('seek').value=timelineSpan()?Math.round((state.playhead-timelineOrigin())/timelineSpan()*1000):0;
   updateTimelinePlayhead();

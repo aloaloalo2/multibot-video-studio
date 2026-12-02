@@ -1887,9 +1887,10 @@ class Handler(BaseHTTPRequestHandler):
                 # Original covers also live separately from the frozen export manifest and media.
                 thumbnail_only = method == 'POST' and re.fullmatch(r'/api/projects/[0-9a-f]{24}/thumbnail(?:/choose|/logo)?', path)   # a logo laid on a cover too (17 November 2026)
                 notice_only = method == 'POST' and path.endswith('/completion/seen')
-                if project_match and not (thumbnail_only or notice_only) and not path.endswith(('/export', '/razgon-live', '/still')) and '/languages' not in path and active_export(project_match.group(1)):
+                stream_upload_only = method == 'POST' and re.fullmatch(r'/api/projects/[0-9a-f]{24}/stream-publish(?:/pause)?', path)
+                if project_match and not (thumbnail_only or notice_only or stream_upload_only) and not path.endswith(('/export', '/razgon-live', '/still')) and '/languages' not in path and active_export(project_match.group(1)):
                     raise store.StudioError('Проєкт заблоковано під час експорту. Дочекайтеся завершення або скасуйте експорт.', 423)
-                if project_match and not notice_only and not path.endswith(('/agent/cancel', '/still')) and agent_runtime.active(project_match.group(1)):
+                if project_match and not (notice_only or stream_upload_only) and not path.endswith(('/agent/cancel', '/still')) and agent_runtime.active(project_match.group(1)):
                     raise store.StudioError('Дочекайтеся завершення агента або зупиніть його перед зміною проєкту.', 423)
                 transfer = re.fullmatch(r'/api/channels/([0-9a-f]{16})/settings-import', path)
                 if method == 'POST' and transfer:
@@ -2415,6 +2416,8 @@ class Handler(BaseHTTPRequestHandler):
         if match:
             import media_delivery
             project, asset = media_delivery.resolve(*match.groups())
+            if query.get('loop_preview') == ['1'] and asset['kind'] == 'video':
+                return self.serve_media(media_delivery.loop_preview(project, asset))
             # the voice plays its copy at the standard level once it is made (audio_level.leveled)
             token = str((query.get("lv") or [""])[0])
             file = (audio_level.token_file(Path(asset["path"]), token) if token
