@@ -1,6 +1,7 @@
 """Generate and reuse HeyGen presenter clips for the director's timed frames."""
 import hashlib
 import json
+import uuid
 import math
 import os
 import shutil
@@ -59,9 +60,23 @@ def audio_asset(project, plan):
     return None
 
 
+UPLOAD_URL = 'https://api.heygen.com/v3/assets'
+
+
+def _multipart(path):
+    boundary = 'videokey' + uuid.uuid4().hex
+    head = (f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{path.name}"\r\n'
+            f'Content-Type: audio/wav\r\n\r\n').encode()
+    return head + path.read_bytes() + f'\r\n--{boundary}--\r\n'.encode(), boundary
+
+
 def _upload(path):
-    request = urllib.request.Request('https://upload.heygen.com/v1/asset', data=path.read_bytes(),
-        headers={'X-Api-Key': heygen_voice.key(), 'Content-Type': 'audio/x-wav'}, method='POST')
+    # HeyGen retired POST /v1/asset on 2 December 2026: /v3/assets takes the file as multipart «file» and answers
+    # data.asset_id; the same bytes keep one Idempotency-Key, so a retry within 24 h replays and costs no new upload
+    body, boundary = _multipart(path)
+    request = urllib.request.Request(UPLOAD_URL, data=body, method='POST',
+        headers={'X-Api-Key': heygen_voice.key(), 'Content-Type': 'multipart/form-data; boundary=' + boundary,
+                 'Idempotency-Key': 'vk-' + hashlib.sha256(body).hexdigest()[:48]})
     try:
         with urllib.request.urlopen(request, timeout=120) as response:
             result = json.load(response)
@@ -74,7 +89,8 @@ def _upload(path):
         raise store.StudioError('HeyGen не прийняв аудіофрагмент' + (': ' + str(reason)[:200] if reason else '.')) from error
     except (OSError, ValueError) as error:
         raise store.StudioError('Не вдалося завантажити аудіофрагмент у HeyGen.') from error
-    asset_id = (result.get('data') or {}).get('id')
+    data = result.get('data') or {}
+    asset_id = data.get('asset_id') or data.get('id')
     if not asset_id:
         raise store.StudioError('HeyGen не підтвердив завантаження аудіо.')
     return asset_id
