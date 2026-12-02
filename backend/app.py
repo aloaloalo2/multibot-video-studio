@@ -105,6 +105,8 @@ IN_FLIGHT = 0
 IN_FLIGHT_DONE = threading.Condition(UPDATE_MUTEX)
 
 
+YOUTUBE_LONG_LIMIT = 42610   # 11:50:10, the longest long export under YouTube's 12-hour upload limit
+
 def restart_after_update():
     global UPDATE_RESTARTING
     try:
@@ -849,7 +851,12 @@ def start_export(project: dict, confirmation: bool, bitrate=None, prepared: str 
     if youtube_long:
         if razgon or mixed or not stream_export.plan(manifest):
             raise store.StudioError('Для довгого експорту потрібна доріжка з однаковими повторами відео.', 409)
-        manifest['youtube_seconds'] = 42610
+        # whole cycles only, so the film ends with its music instead of cutting a track mid-way: the cycle repeats as
+        # many times as fit under 11:50:10, YouTube's 12-hour limit with a margin (user, 2 December 2026)
+        cycle = float(manifest.get('duration') or 0)
+        if cycle <= 0:
+            raise store.StudioError('Не вдалося визначити тривалість циклу.', 409)
+        manifest['youtube_seconds'] = round(max(1, math.floor(YOUTUBE_LONG_LIMIT / cycle)) * cycle, 3)
         manifest['keep_stream_copy'] = stream_optimized
     jid = prepared or uuid.uuid4().hex[:24]
     output_folder = Path(project["episode_path"])
@@ -1858,6 +1865,10 @@ class Handler(BaseHTTPRequestHandler):
         if host not in allowed_hosts:
             raise store.StudioError("Невірна адреса запиту", 403)
         origin = self.headers.get("Origin")
+        # the one exception: Multi Bot's button «→ VideoKey» in YouTube Studio's «Фонотека» hands a downloaded track to the
+        # music library (backend/music_library.py import_download), from the extension's own background page
+        if origin and origin.startswith("chrome-extension://") and (self.path, self.command) in {("/api/music-library/import", "POST"), ("/api/music-library/ids", "GET")}:
+            return
         if origin and origin not in {"http://" + item for item in allowed_hosts}:
             raise store.StudioError("Запит з іншої сторінки заблоковано", 403)
 
@@ -2094,6 +2105,9 @@ class Handler(BaseHTTPRequestHandler):
         if sound_match:
             import sound_settings
             return self.serve_media(sound_settings.preview(sound_match.group(1)), cache=True)
+        if path == "/api/music-library/ids":   # Multi Bot marks the «Фонотека» tracks the library already has «✓ VideoKey»
+            import music_library
+            return self.json_response({"ids": [row["id"] for row in music_library.catalog()]})
         music_track = re.fullmatch(r"/api/music-library/([A-Za-z0-9_-]{6,40})\.mp3", path)
         if music_track:
             import music_library
@@ -2494,12 +2508,18 @@ class Handler(BaseHTTPRequestHandler):
                 raise store.StudioError("Невірна гучність", 400)
             channel = store.update_channel_settings(match.group(1), {"sound": {"levels": {family: float(volume)}}})
             return self.json_response({"levels": ((channel.get("settings") or {}).get("sound") or {}).get("levels", {})})
+        # a stream from the author's own idea: the episode with its chosen music and thumbnail (backend/stream_episode.py)
+        match = re.fullmatch(r"/api/channels/([0-9a-f]{16})/stream-episode", path)
+        if match and method == "POST":
+            import stream_episode
+            return self.json_response(stream_episode.create(match.group(1), body or {}), 201)
         # «Власна ідея» of a new episode: five DeepSeek titles for the author's idea (22 November 2026)
         match = re.fullmatch(r"/api/channels/([0-9a-f]{16})/idea-titles", path)
         if match and method == "POST":
             import episode_ideas
             try:
-                return self.json_response(episode_ideas.idea_titles(match.group(1), (body or {}).get("idea"), (body or {}).get("exclude") if isinstance((body or {}).get("exclude"), list) else None))
+                return self.json_response(episode_ideas.idea_titles(match.group(1), (body or {}).get("idea"), (body or {}).get("exclude") if isinstance((body or {}).get("exclude"), list) else None,
+                                                                    (body or {}).get("music") if isinstance((body or {}).get("music"), list) else None))
             except (ValueError, RuntimeError) as error:
                 raise store.StudioError(str(error), 400 if isinstance(error, ValueError) else 502) from None
         shared = re.fullmatch(r"/api/competitors(?:/(UC[A-Za-z0-9_-]{22}))?", path)
@@ -2889,6 +2909,14 @@ class Handler(BaseHTTPRequestHandler):
         if match and method == "POST":   # «Клонувати» on a card: the whole episode as a new one (backend/project_clone.py)
             import project_clone
             return self.json_response({"project": project_clone.clone(match.group(1))}, 201)
+        if path == "/api/music-library/import" and method == "POST":
+            import music_library
+            return self.json_response({"track": music_library.import_download(body.get("path"), body)}, 201)
+        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/assets/from-library", path)
+        if match and method == "POST":   # a stream's «＋ Додати музику» takes a track from the studio's music library
+            import music_library
+            project = store.load_project(match.group(1))
+            return self.json_response({"asset": store.import_asset_file(project, music_library.track_path(str(body.get("id") or "")), "music-library")}, 201)
         match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/assets/pick", path)
         if match and method == "POST":
             project = store.load_project(match.group(1))
