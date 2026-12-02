@@ -52,6 +52,9 @@ class StoryFlowBriefTest(unittest.TestCase):
         # 2 December 2026: «без загадок в реченнях а прямо… якбудто сам ведучий… говорить він лічно»
         self.assertIn(ideas.DIRECT, brief)
         self.assertIn(ideas.DIRECT, review)
+        # 2 December 2026: an abstract sentence the listener cannot picture («не несёт сведений…») is a defect
+        self.assertIn(ideas.HEARD, brief)
+        self.assertIn(ideas.HEARD, review)
 
 
 class PretendedToolCallTest(unittest.TestCase):
