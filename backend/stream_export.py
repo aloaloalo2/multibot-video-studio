@@ -29,12 +29,39 @@ def run_progress(command, duration, start, end):
         raise subprocess.CalledProcessError(process.returncode, command)
 
 
+MAX_SOUNDS = 8   # sound rows mixed under the loop: music, fire, rain… (user, 2 December 2026)
+
+
+def sound_parts(manifest):
+    """Each sound row as one input: a row of the same file repeated end to end (a generated fire of an exact
+    fraction of the cycle) loops that file; any other clip is its own input. None when there are too many."""
+    parts = []
+    for layer in manifest.get('timeline_layers', []):
+        clips = sorted((c for c in layer['clips'] if c['type'] == 'audio' and c.get('source')), key=lambda c: c['start'])
+        if not clips:
+            continue
+        first = clips[0]
+        repeated = len(clips) > 1 and all(
+            c['source'] == first['source'] and not c.get('trim_start') and c.get('volume') == first.get('volume')
+            for c in clips) and all(abs(b['start'] - (a['start'] + a['duration'])) < .005 for a, b in zip(clips, clips[1:]))
+        if repeated:
+            parts.append({'source': first['source'], 'start': first['start'], 'trim_start': 0, 'volume': first.get('volume', 1),
+                          'duration': clips[-1]['start'] + clips[-1]['duration'] - first['start'], 'loop': True})
+        else:
+            parts += [{'source': c['source'], 'start': c['start'], 'trim_start': c.get('trim_start') or 0,
+                       'volume': c.get('volume', 1), 'duration': c['duration']} for c in clips]
+    return parts if len(parts) <= MAX_SOUNDS else None
+
+
 def plan(manifest):
     video, audio = [], []
     for layer in manifest.get('timeline_layers', []):
         for clip in layer['clips']:
             (audio if clip['type'] == 'audio' else video).append(clip)
-    if len(video) < 2 or len(audio) > 1:
+    if len(video) < 2:
+        return None
+    audio = sound_parts(manifest)
+    if audio is None:
         return None
     video.sort(key=lambda clip: clip['start'])
     first = video[0]
@@ -91,15 +118,16 @@ def run(manifest, output, *, steps=(1, 74, 98)):
         if probe.strip() and clip.get('volume', 0):
             cmd += ['-stream_loop','-1','-i',clip['source']]
             sound.append(f"[1:a]aresample=44100:async=1:first_pts=0,volume={clip['volume']}[fire]")
-        if music:
-            track = music[0]
-            index = 2 if sound else 1
-            cmd += ['-i',track['source']]
-            sound.append(f"[{index}:a]atrim=start={track['trim_start']}:duration={track['duration']},asetpts=PTS-STARTPTS,volume={track['volume']},adelay={round(track['start']*1000)}:all=1[music]")
+        labels = ['[fire]'] if sound else []
+        for number, track in enumerate(music):
+            index = len(labels) + 1
+            cmd += (['-stream_loop','-1'] if track.get('loop') else []) + ['-i',track['source']]
+            sound.append(f"[{index}:a]atrim=start={track['trim_start']}:duration={track['duration']},asetpts=PTS-STARTPTS,volume={track['volume']},adelay={round(track['start']*1000)}:all=1[s{number}]")
+            labels.append(f'[s{number}]')
         cmd += ['-map','0:v:0']
         if sound:
-            labels = ('[fire]' if sound[0].endswith('[fire]') else '') + ('[music]' if music else '')
-            sound.append(labels + ('amix=inputs=2:normalize=0,alimiter=limit=0.891:level=false,' if len(sound)==2 else '') + 'aresample=44100:async=1:first_pts=0,asetpts=N/SR/TB,apad[out]')
+            mix = f'amix=inputs={len(labels)}:normalize=0,alimiter=limit=0.891:level=false,' if len(labels) > 1 else ''
+            sound.append(''.join(labels) + mix + 'aresample=44100:async=1:first_pts=0,asetpts=N/SR/TB,apad[out]')
             cmd += ['-filter_complex',';'.join(sound),'-map','[out]']
         else:
             cmd = base + ['-stream_loop','-1','-i',str(loop),'-f','lavfi','-i','anullsrc=r=44100:cl=stereo','-map','0:v:0','-map','1:a:0']

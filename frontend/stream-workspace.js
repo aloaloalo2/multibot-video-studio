@@ -109,7 +109,9 @@ function renderStreamWorkspace(panel){
     const size=document.createElement('p');size.className='stream-video-size';size.textContent='Завантажуємо розмір…';
     video.addEventListener('loadedmetadata',()=>{if(video.videoWidth&&video.videoHeight){size.textContent=videoQualityLabel(video.videoWidth,video.videoHeight);upscale.hidden=Math.max(video.videoWidth,video.videoHeight)>=3840&&Math.min(video.videoWidth,video.videoHeight)>=2160;}},{once:true});
     video.addEventListener('error',()=>{size.textContent='Розмір недоступний';},{once:true});
-    button.append(video,size);button.onclick=()=>openAssetPreview(asset);card.append(button);
+    // «Зробити в 4K» sits on the video and shows when the pointer is over it (user, 2 December 2026)
+    const frame=document.createElement('div');frame.className='stream-video-frame';
+    button.append(video,size);button.onclick=()=>openAssetPreview(asset);frame.append(button,upscale);card.append(frame);
   };
   box.refreshStreamCover=refresh;box.refreshStreamVideo();
   const target=()=>{for(const layer of layers()){const clip=(layer.clips||[]).find(item=>item.kind==='video');if(clip)return {layer,clip};}return null;};

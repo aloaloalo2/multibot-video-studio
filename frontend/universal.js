@@ -243,6 +243,20 @@ function renderUniversalTimeline(){
       if(typeof streamVideoDropTarget==='function')streamVideoDropTarget(add,drop);
       heading.prepend(add,file);
     }
+    if(stream&&/^Звук/.test(layer.name)&&!(layer.clips||[]).length&&!state.expandedGroup){
+      name.remove();const add=document.createElement('button');add.type='button';add.className='stream-layer-add';add.textContent='＋ Додати звук';
+      const file=document.createElement('input');file.type='file';file.accept='audio/*,.mp3,.wav,.m4a,.flac';file.hidden=true;const pid=state.project.id,layerId=layer.id;
+      add.onclick=event=>{event.stopPropagation();openStreamSoundMenu(add,pid,layerId,()=>file.click());};
+      file.onchange=async()=>{const chosen=file.files?.[0];file.value='';if(!chosen||state.project?.id!==pid)return;add.disabled=true;try{const asset=await uploadLocalMedia(chosen);await placeStreamMusic(asset,pid,layerId,asset?.name||chosen.name);}catch(error){status(error.message,true);}finally{add.disabled=false;}};
+      heading.prepend(add,file);
+    }
+    if(stream&&layer.name==='Музика'&&(layer.clips||[]).length&&!state.expandedGroup&&!layers().some(item=>/^Звук/.test(item.name)&&!(item.clips||[]).length)){
+      // one more sound row under the music: a fire, rain, wind or waves, or a file (user, 2 December 2026)
+      const more=document.createElement('button');more.type='button';more.className='stream-sound-row-add';more.textContent='＋ Звук';more.title='Додати ще один звуковий шар';
+      more.onclick=event=>{event.stopPropagation();more.disabled=true;const count=layers().filter(item=>/^Звук/.test(item.name)).length;
+        action('add_layer',{name:count?`Звуки ${count+1}`:'Звуки'},'Звуковий шар додано.').catch(()=>{}).finally(()=>{more.disabled=false;});};
+      heading.append(more);
+    }
     if(stream&&layer.name==='Музика'&&!(layer.clips||[]).length&&!state.expandedGroup){
       name.remove();const add=document.createElement('button');add.type='button';add.className='stream-layer-add';add.textContent='＋ Додати музику';
       const file=document.createElement('input');file.type='file';file.accept='audio/*,.mp3,.wav,.m4a';file.hidden=true;const pid=state.project.id,layerId=layer.id;
@@ -686,4 +700,18 @@ function codeAssetUrls(clip){
   const result={};
   for(const [name,id] of Object.entries(clip.code_assets||{})){const asset=assetById(id);const url=asset?.media_url||asset?.url||asset?.preview_url;if(url)result[name]=url;}
   return result;
+}
+
+// the sounds the studio makes itself, new and random on every press (backend/stream_ambience.py)
+const STREAM_SOUNDS=[['fire','Камін','🔥'],['rain','Дощ','🌧'],['wind','Вітер','🌬'],['waves','Хвилі','🌊']];
+function openStreamSoundMenu(anchor,pid,layerId,pickFile){
+  closeStackMenu();const menu=document.createElement('div');menu.className='stack-context-menu stream-sound-menu';menu.setAttribute('role','menu');
+  const note=document.createElement('p');note.className='stream-sound-note';note.textContent='Згенерувати (щоразу новий варіант)';menu.append(note);
+  for(const [kind,label,icon] of STREAM_SOUNDS){const item=document.createElement('button');item.type='button';item.setAttribute('role','menuitem');item.textContent=`${icon} ${label}`;
+    item.onclick=async()=>{closeStackMenu();anchor.disabled=true;const was=anchor.textContent;anchor.textContent='Генеруємо…';
+      try{await api(`/api/projects/${encodeURIComponent(pid)}/stream-ambience`,'POST',{kind,layer_id:layerId});if(state.project?.id===pid)await refreshCurrentProject();status(`${label}: звук додано на таймлайн.`);}
+      catch(error){status(error.message,true);}finally{anchor.disabled=false;anchor.textContent=was;}};
+    menu.append(item);}
+  const own=document.createElement('button');own.type='button';own.setAttribute('role','menuitem');own.textContent='З файлу…';own.onclick=()=>{closeStackMenu();pickFile();};menu.append(own);
+  document.body.append(menu);const rect=anchor.getBoundingClientRect();menu.style.left=Math.min(window.innerWidth-menu.offsetWidth-8,rect.left)+'px';menu.style.top=Math.min(window.innerHeight-menu.offsetHeight-8,rect.bottom+4)+'px';
 }

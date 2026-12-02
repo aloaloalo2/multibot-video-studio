@@ -84,3 +84,31 @@ class StreamExportAudioTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class StreamExportSoundRowsTests(unittest.TestCase):
+    def test_music_and_a_repeated_fire_row_are_both_mixed(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            source, music, fire, output = (folder / n for n in ('v.mp4', 'm.wav', 'f.flac', 'o.mp4'))
+            subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=96x64:rate=24:duration=1',
+                            '-c:v', 'libx264', '-an', str(source)], check=True)
+            subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=frequency=300:duration=4', str(music)], check=True)
+            subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=frequency=2000:duration=1', str(fire)], check=True)
+            video = [{'type': 'video', 'source': str(source), 'start': i, 'duration': 1, 'stream_looped': True, 'volume': 1} for i in range(4)]
+            fires = [{'type': 'audio', 'source': str(fire), 'start': i, 'duration': 1, 'volume': .6} for i in range(4)]
+            manifest = {'timeline_layers': [{'clips': video},
+                                            {'clips': [{'type': 'audio', 'source': str(music), 'start': 0, 'duration': 4, 'volume': 1}]},
+                                            {'clips': fires}],
+                        'duration': 4, 'fps': 25, 'width': 96, 'height': 64}
+            parts = stream_export.sound_parts(manifest)
+            self.assertEqual(len(parts), 2)                     # the repeated fire is one looping input
+            self.assertTrue(parts[1]['loop'])
+            stream_export.run(manifest, output)
+            # both tones are in the last second: the fire kept looping to the end
+            pcm = subprocess.check_output(['ffmpeg', '-v', 'error', '-ss', '3.2', '-t', '0.5', '-i', str(output),
+                                           '-af', 'highpass=f=1500', '-f', 's16le', '-ac', '1', '-'])
+            import array
+            samples = array.array('h', pcm)
+            mean = 20 * __import__('math').log10(max(1, (sum(x * x for x in samples) / len(samples)) ** .5) / 32768)
+            self.assertGreater(mean, -40)

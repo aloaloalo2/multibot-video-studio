@@ -2637,6 +2637,10 @@ class Handler(BaseHTTPRequestHandler):
         match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/stream-media", path)
         if match and method == "POST":
             return self.json_response({'job': stream_media.start(match.group(1), body.get('operation'), body.get('asset_id'), body.get('overlap'), active_export, timeline_clip_id=body.get('timeline_clip_id'), layer_id=body.get('layer_id'))}, 202)
+        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/stream-ambience", path)
+        if match and method == "POST":
+            import stream_ambience
+            return self.json_response(stream_ambience.generate(match.group(1), str(body.get('kind') or ''), str(body.get('layer_id') or '')))
         match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/stream-media-control", path)
         if match and method == "POST":
             return self.json_response({'job': stream_media.control(match.group(1), body.get('action'))})
