@@ -10,6 +10,7 @@ Run it on a new Mac after cloning, or when a new version cannot start.
 from __future__ import annotations
 
 import argparse
+import os
 import importlib.util
 import platform
 import shutil
@@ -65,6 +66,15 @@ def main(argv=None) -> int:
         report.line(ok, pip, f"{sys.executable} -m pip install --user {pip}", needed)
 
     print("\nПрограми")
+    # on a new Mac ffmpeg and node come from Homebrew; --install puts them in when Homebrew is there (2 December 2026)
+    brew = shutil.which("brew") or next((p for p in ("/opt/homebrew/bin/brew", "/usr/local/bin/brew") if Path(p).is_file()), None)
+    if sys.platform == "darwin":
+        report.line(bool(brew), "Homebrew (ставить ffmpeg і node)",
+                    'встановіть з brew.sh: /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"')
+    lacking = [formula for name, formula in (("ffmpeg", "ffmpeg"), ("ffprobe", "ffmpeg"), ("node", "node")) if not shutil.which(name)]
+    if lacking and brew and args.install:
+        run([brew, "install", *sorted(set(lacking))], timeout=3600)
+        os.environ["PATH"] = f"{Path(brew).parent}:{os.environ.get('PATH', '')}"
     for name, why, fix in (("ffmpeg", "відео й звук", "brew install ffmpeg"), ("ffprobe", "тривалість медіа", "brew install ffmpeg"),
                            ("git", "оновлення студії", "xcode-select --install"),
                            ("node", "2D-анімація Razgon", "brew install node")):
@@ -106,14 +116,34 @@ def main(argv=None) -> int:
         copies = razgon_sync.copies()
     except Exception:
         copies = []
+    if not copies and args.install:
+        try:
+            razgon_sync.at_start()   # the copy from the studio's own kit, with its Node packages
+            copies = razgon_sync.copies()
+        except Exception:
+            copies = []
     if not copies:
-        report.line(False, "Razgon-студія ще не встановлена", "її поставить Claude під час першої анімації", needed=False)
+        # the studio's motion code renders with Razgon's Playwright, so this is needed on every Mac (2 December 2026)
+        report.line(False, "Razgon-студія (рендер моушн-коду й анімацій)", "python3 tools/doctor.py --install створить її зі студії")
+
     for copy in copies:
         modules = (copy / "node_modules").is_dir()
         if not modules and args.install and shutil.which("npm"):
             run(["npm", "install", "--no-audit", "--no-fund"], cwd=copy, timeout=1800)
             modules = (copy / "node_modules").is_dir()
         report.line(modules, f"{copy.parent.name}/{copy.name}: пакети Node", f'cd "{copy}" && npm install')
+
+    print("\nБраузер для рендеру")
+    try:
+        import playwright_browser
+        rev = playwright_browser.revision()
+        ok = bool(rev) and playwright_browser.executable(rev).is_file()
+        if not ok and rev and args.install:
+            ok = playwright_browser.ensure(timeout=900)
+        report.line(ok, "Chromium Playwright (кадри моушн-коду, стоп-кадри, експорт анімацій)",
+                    "python3 tools/doctor.py --install завантажить його (близько 90 МБ)")
+    except Exception as error:
+        report.line(False, "Chromium Playwright", str(error)[:200])
 
     print("\nОновлення")
     try:

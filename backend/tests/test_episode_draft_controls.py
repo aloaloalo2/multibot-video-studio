@@ -114,7 +114,8 @@ class EpisodeDraftControlsTest(unittest.TestCase):
         with patch.object(ideas, 'deepseek', return_value={'ideas':new_topics}): ideas.work(self.cid, current)
         with patch.object(ideas, 'Thread'):
             ideas.start_project(old['project_id'], {'action':'openings','refresh':True})
-        self.assertEqual(ideas.catalog(self.cid)['ideas'], new_topics)
+        # each idea carries the model that wrote it; both models answered the same topics, so the first one keeps them
+        self.assertEqual(ideas.catalog(self.cid)['ideas'], [{**row, 'model': ideas.IDEA_MODELS[0]} for row in new_topics])
         self.assertEqual(ideas.read_project(old['project_id'])['selected'], old['selected'])
 
     def test_projects_in_one_channel_run_independently_and_finish_in_reverse_order(self):

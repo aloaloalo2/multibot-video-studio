@@ -28,8 +28,17 @@ import subprocess
 from pathlib import Path
 
 import store
+import threading
 
-CATEGORIES = ['дуже спокійна', 'спокійна', 'лоуфай', 'натхненна', 'драйвова', 'драматична', 'темна', 'сумна']
+LIBRARY_LOCK = threading.Lock()
+
+# Dramatic music stays and can be added from the «Фонотека» like any other (user, 2 December 2026: «драматична хай
+# буде, можна її додавати, якщо вона мені подобається»).
+# «Додані» holds every track the author brought from the «Фонотека» with «→ VideoKey», apart from the studio's own
+# selection and first in the lists (user, 2 December 2026: «коли я додаю якусь музику… хай вона зразу попадає… в додані…
+# окремо»).
+ADDED = 'додані'
+CATEGORIES = [ADDED, 'дуже спокійна', 'спокійна', 'лоуфай', 'натхненна', 'драйвова', 'драматична', 'темна', 'сумна']
 LEVELS = {'тихіше': .67, 'гучніше': 1.33, 'ледь чутно': .33, 'тиша': 0.0}   # the music clip's 6% then reads 4%, 8%, 2%, 0
 RATE = 48000
 TARGET_LUFS = -20.0   # every track brought to one loudness, so a change of track is no jump
@@ -47,15 +56,23 @@ def root() -> Path:
     return store.DATA_ROOT / 'music-library'
 
 
+def removed_ids() -> set:
+    """Tracks the author took out of the library (user, 2 December 2026: «драматичні треки, які в нас були в бібліотеці…
+    їх треба прибрати»); they stay out even when their file or catalogue row comes back."""
+    return {str(i) for i in store.read_json(root() / 'removed.json', []) or []}
+
+
 def catalog() -> list[dict]:
     rows = store.read_json(root() / 'catalog.json', []) or []
-    return [row for row in rows if isinstance(row, dict) and row.get('id') and (root() / row.get('file', '')).is_file()]
+    gone = removed_ids()
+    return [row for row in rows if isinstance(row, dict) and row.get('id') and row['id'] not in gone and row.get('category') in CATEGORIES
+            and (root() / row.get('file', '')).is_file()]
 
 
 def public() -> list[dict]:
     """The library for the channel's settings: a row a track, grouped by category in their order."""
     order = {name: index for index, name in enumerate(CATEGORIES)}
-    rows = [{key: row.get(key) for key in ('id', 'title', 'artist', 'category', 'seconds', 'vocals')} | {'preview_url': f'/api/music-library/{row["id"]}.mp3'}
+    rows = [{key: row.get(key) for key in ('id', 'title', 'artist', 'category', 'seconds', 'vocals', 'attribution')} | {'preview_url': f'/api/music-library/{row["id"]}.mp3'}
             for row in catalog()]
     return sorted(rows, key=lambda row: (order.get(row['category'], 99), row['title']))
 
@@ -106,6 +123,47 @@ def import_folder(folder: Path, pick: list[dict]) -> dict:
         added.append(item['id'])
     store.atomic_json(root() / 'catalog.json', list(rows.values()))
     return {'added': len(added), 'missing': missing, 'total': len(rows)}
+
+
+# The YouTube Audio Library in YouTube Studio («Фонотека», Creator Music): its mood and genre names, the licences that
+# need no payment.
+FREE_LICENSES = {'LICENSE_TYPE_YOUTUBE_AUDIO_LIBRARY': 'YouTube Audio Library, без зазначення автора',
+                 'LICENSE_TYPE_CCBY_4': 'Creative Commons CC BY 4.0, із зазначенням автора'}
+
+
+DOWNLOADS = Path.home() / 'Downloads'
+
+
+def import_download(path: str, meta: dict) -> dict:
+    """One track downloaded from YouTube Studio's «Фонотека» by the Multi Bot button «→ VideoKey» (user, 2 December
+    2026: «просто тикати і вибирати музику… дуже важко це все скачувати»): copied into the library, measured once."""
+    source = Path(str(path or '')).expanduser().resolve()
+    if DOWNLOADS.resolve() not in source.parents or not source.is_file() or source.suffix.lower() != '.mp3':
+        raise store.StudioError('Файл має бути завантажений у «Завантаження»', 400)
+    track_id = str(meta.get('id') or '')
+    if not re.fullmatch(r'[A-Za-z0-9_-]{6,40}', track_id):
+        raise store.StudioError('Невідомий трек', 400)
+    license_type = next((t for t in meta.get('licenses') or [] if t in FREE_LICENSES), None)
+    if not license_type:
+        raise store.StudioError('Цей трек не з безкоштовної бібліотеки YouTube', 409)
+    target = root() / 'files'
+    target.mkdir(parents=True, exist_ok=True)
+    file = target / f'{track_id}{source.suffix.lower()}'
+    shutil.copy2(source, file)
+    with LIBRARY_LOCK:
+        rows = {row['id']: row for row in (store.read_json(root() / 'catalog.json', []) or []) if isinstance(row, dict) and row.get('id')}
+        row = {**rows.get(track_id, {}), 'id': track_id, 'title': str(meta.get('title') or track_id)[:200],
+               'artist': str(meta.get('artist') or '')[:200], 'category': ADDED,
+               'moods': [str(m).rsplit('_', 1)[-1] for m in meta.get('moods') or []],
+               'genres': [str(g).replace('STOREFRONT_GENRE_TYPE_', '') for g in meta.get('genres') or []],
+               'file': f'files/{file.name}', 'seconds': round(store.media_duration(file) or float(meta.get('seconds') or 0), 2),
+               'lufs': loudness(file), 'source': SOURCE, 'license': FREE_LICENSES[license_type],
+               'attribution': license_type == 'LICENSE_TYPE_CCBY_4', 'vocals': bool(meta.get('vocals'))}
+        rows[track_id] = row
+        store.atomic_json(root() / 'catalog.json', list(rows.values()))
+        if track_id in removed_ids():   # added again from the «Фонотека»: it is wanted now
+            store.atomic_json(root() / 'removed.json', sorted(removed_ids() - {track_id}))
+    return {key: row.get(key) for key in ('id', 'title', 'artist', 'category', 'seconds', 'vocals', 'attribution')}
 
 
 def remove_vocal_tracks() -> list[str]:

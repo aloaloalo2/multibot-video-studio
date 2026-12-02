@@ -25,6 +25,8 @@ class EpisodeLengthTest(unittest.TestCase):
                      patch.object(store, 'load_project_narration', side_effect=lambda pid:
                                   {'spoken_script': 'word ' * 1802} if pid == 'third' else None),
                      patch.object(store, 'get_channel_folder', return_value=self.root),
+                     # the remembered script length lives in the studio's data; a test must not read the author's own
+                     patch.object(store, 'DATA_ROOT', self.root/'data'),
                      patch.object(ideas.author_rules, 'for_channel', return_value={})):
             item.start()
             self.addCleanup(item.stop)

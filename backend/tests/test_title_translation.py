@@ -29,9 +29,13 @@ class TitleTranslationTest(unittest.TestCase):
         # a voice-lab language with no voice added is only a default and never counts
         store.atomic_json(self.root/'channels/english/voice-lab/settings.json',{'language':'ru'})
         store.atomic_json(self.root/'language-defaults/english/current.json',{'languages':['pl','tr','zh']})
-        with patch.object(store,'list_channels',return_value=channels),patch.object(episode_ideas,'recent_scripts',
-            side_effect=lambda cid:[{'opening':{'english':'What if the whole world changed overnight?',
-                'russian':'Сегодня разбираемся, почему это происходит.','french':'What if'}[cid]}] if cid!='new-german' else []),patch.object(episode_ideas,'deepseek') as author:
+        # then the language of the channel's own titles (episode_ideas.channel_language); a channel with neither goes by its name
+        titles={'english':['What if the whole world changed overnight?'],'russian':['Почему это происходит каждую зиму'],
+                'french':['What if the sky turned green?'],'new-german':[]}
+        with patch.object(store,'list_channels',return_value=channels),\
+             patch.object(store,'get_channel_folder',side_effect=lambda cid,**_:self.root/cid),\
+             patch.object(episode_ideas.channel_topics,'history',side_effect=lambda folder:titles[folder.name]),\
+             patch.object(episode_ideas,'deepseek') as author:
             options=translation.options()
         author.assert_not_called()
         self.assertEqual({row['code'] for row in options['languages']},{'en','ru','de','fr'})

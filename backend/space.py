@@ -41,12 +41,9 @@ def build_items(project: dict) -> list[Path]:
 
 
 def old_renders(pid: str, project: dict) -> list[dict]:
-    """Studio copies of frame renders the timeline no longer shows (the bridge's names in the project's media)."""
-    media = {root.resolve() for root in store.media_roots({**project, "id": pid})}
-    used = {clip.get("asset_id") for track in project.get("tracks", []) for clip in track.get("clips", [])}
-    return [asset for asset in project.get("assets", []) if asset.get("id") not in used
-            and Path(asset.get("path") or "").parent.resolve() in media
-            and store.RAZGON_RENDER.fullmatch(Path(asset.get("path") or "").name) and Path(asset["path"]).is_file()]
+    """Studio copies of frame renders a newer render replaced on the timeline: exactly what store.prune_razgon_renders
+    deletes, so the card never counts a bed imported but not laid yet that the button would keep (28 November 2026)."""
+    return [asset for asset in store.replaced_razgon_renders({**project, "id": pid}) if Path(asset["path"]).is_file()]
 
 
 # The studio's cache of an episode (store.cache_dir): export chunks, the engine's render cache, stills and stock sheets.

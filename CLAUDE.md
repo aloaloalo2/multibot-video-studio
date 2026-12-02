@@ -23,9 +23,12 @@ answer in Ukrainian. The detailed rules of every subsystem are in @AGENTS.md and
 
 ## Setting up a Mac
 
-`python3 tools/doctor.py [--install]` checks everything the studio needs (Python packages from `requirements.txt`,
-FFmpeg, Node.js, the Whisper model, Claude, Codex, the Pixabay key, Razgon's packages, updates, that the server loads)
-and puts in what it can.
+«Встановити студію.command» (a double click on a new Mac) runs `python3 tools/doctor.py --install` and then starts the
+studio. The doctor checks everything the studio needs (Python packages from `requirements.txt`, Homebrew, FFmpeg,
+Node.js, the Whisper model, Claude, Codex, the Pixabay key, the Razgon copy with its Node packages, the Playwright
+Chromium that renders motion code, updates, that the server loads) and puts in what it can (ffmpeg and node through
+Homebrew). The server also creates the Razgon copy from the kit at start when a Mac has none (`razgon_sync.at_start`).
+Anything a new Mac needs belongs in the doctor and the README, not only in someone's memory (user, 2 December 2026).
 
 ## Running the studio
 

@@ -39,6 +39,25 @@ class MusicLibraryTest(unittest.TestCase):
         music_library.mark_vocals('t2abcdef', True)
         self.assertEqual([r['id'] for r in music_library.selected(sound)], ['t0abcdef'])
 
+    def test_youtube_tracks_come_in(self):
+        downloads = self.root / 'Downloads'
+        downloads.mkdir()
+        song = downloads / 'Artist - Song.mp3'
+        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=f=300:d=5', str(song)], check=True)
+        meta = {'id': 'ytTrack01', 'title': 'Song', 'artist': 'Artist', 'moods': ['STOREFRONT_MOOD_TYPE_CALM'],
+                'genres': ['STOREFRONT_GENRE_TYPE_JAZZ'], 'licenses': ['LICENSE_TYPE_YOUTUBE_AUDIO_LIBRARY']}
+        with patch.object(music_library, 'DOWNLOADS', downloads):
+            track = music_library.import_download(str(song), meta)
+            self.assertEqual(track['category'], 'додані')   # every added track goes to «Додані»
+            self.assertIn('ytTrack01', [r['id'] for r in music_library.public()])
+            dramatic = music_library.import_download(str(song), {**meta, 'id': 'ytTrack02', 'genres': [], 'moods': ['STOREFRONT_MOOD_TYPE_DRAMATIC']})
+            self.assertEqual(dramatic['category'], 'додані')   # dramatic music comes in too
+            self.assertEqual(music_library.public()[0]['category'], 'додані')   # and leads the list
+            with self.assertRaises(store.StudioError):   # a paid licence is refused
+                music_library.import_download(str(song), {**meta, 'id': 'ytTrack03', 'licenses': ['LICENSE_TYPE_PAID']})
+            with self.assertRaises(store.StudioError):   # only files from Downloads
+                music_library.import_download(str(self.root / 'music-library' / 'files' / 't0abcdef.mp3'), {**meta, 'id': 'ytTrack04'})
+
     @staticmethod
     def at(segments, t):
         return next(s for s in segments if s['start'] <= t < s['end'])

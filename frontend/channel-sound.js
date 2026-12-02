@@ -9,6 +9,7 @@ function channelSoundMarkup(){
     <div class="sound-row">
       <details class="channel-sound-group channel-sound-music-library"><summary><span>Музика</span><small id="music-library-count"></small></summary>
         <div id="music-library" class="channel-music-library"></div>
+        <p class="music-library-hint">Більше музики: YouTube Studio, «Фонотека», кнопка «→ VideoKey» біля треку. Трек одразу з’явиться тут.</p>
       </details>${sw('sound-music','Музика')}
     </div>
     <div class="sound-row">

@@ -2781,23 +2781,7 @@ def prune_razgon_renders(pid: str) -> dict:
     cleared."""
     with LOCK:
         project = load_project(pid)
-        media = {root.resolve() for root in media_roots(project)}
-        used = {clip.get("asset_id") for track in project.get("tracks", []) for clip in track.get("clips", [])}
-        renders = [asset for asset in project.get("assets", []) if Path(asset.get("path", "")).parent.resolve() in media
-                   and RAZGON_RENDER.fullmatch(Path(asset.get("path", "")).name)]
-        # only a render that a newer render of the same frame replaced on the timeline goes; a frame the author deleted
-        # keeps its file and its undo steps, so «Скасувати» can bring it back. Only a render imported before the one the
-        # timeline shows was replaced: one imported after it is a new render on its way to the timeline (the bridge
-        # imports a bed, then lays it), and pruning it there failed the film's sound with «Матеріал не знайдено» and
-        # left the channel's pause sign (ÓRBITA X, 28 November 2026). The assets list keeps the import order.
-        order = {asset["id"]: index for index, asset in enumerate(project.get("assets", []))}
-        shown = {}
-        for asset in renders:
-            if asset.get("id") in used:
-                name = RAZGON_RENDER.fullmatch(Path(asset["path"]).name).group(1)
-                shown[name] = max(shown.get(name, -1), order[asset["id"]])
-        old = [asset for asset in renders if asset.get("id") not in used
-               and order[asset["id"]] < shown.get(RAZGON_RENDER.fullmatch(Path(asset["path"]).name).group(1), -1)]
+        old = replaced_razgon_renders(project)
         if not old:
             return {"removed": 0, "bytes": 0}
         migrate_history(pid)
@@ -2821,6 +2805,28 @@ def prune_razgon_renders(pid: str) -> dict:
         project["assets"] = [asset for asset in project.get("assets", []) if asset.get("id") not in ids]
         save_project(project)
     return {"removed": len(old), "bytes": freed}
+
+
+def replaced_razgon_renders(project: dict) -> list[dict]:
+    """The bridge's renders in the project's media that a newer render of the same frame replaced on the timeline: what
+    prune_razgon_renders deletes, and what «Звільнити місце» counts (space.old_renders), so both agree."""
+    media = {root.resolve() for root in media_roots(project)}
+    used = {clip.get("asset_id") for track in project.get("tracks", []) for clip in track.get("clips", [])}
+    renders = [asset for asset in project.get("assets", []) if Path(asset.get("path", "")).parent.resolve() in media
+               and RAZGON_RENDER.fullmatch(Path(asset.get("path", "")).name)]
+    # only a render that a newer render of the same frame replaced on the timeline goes; a frame the author deleted
+    # keeps its file and its undo steps, so «Скасувати» can bring it back. Only a render imported before the one the
+    # timeline shows was replaced: one imported after it is a new render on its way to the timeline (the bridge
+    # imports a bed, then lays it), and pruning it there failed the film's sound with «Матеріал не знайдено» and
+    # left the channel's pause sign (ÓRBITA X, 28 November 2026). The assets list keeps the import order.
+    order = {asset["id"]: index for index, asset in enumerate(project.get("assets", []))}
+    shown = {}
+    for asset in renders:
+        if asset.get("id") in used:
+            name = RAZGON_RENDER.fullmatch(Path(asset["path"]).name).group(1)
+            shown[name] = max(shown.get(name, -1), order[asset["id"]])
+    return [asset for asset in renders if asset.get("id") not in used
+            and order[asset["id"]] < shown.get(RAZGON_RENDER.fullmatch(Path(asset["path"]).name).group(1), -1)]
 
 
 def history_state(pid: str) -> dict:

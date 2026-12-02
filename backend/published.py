@@ -7,6 +7,8 @@ so the mark stays when the folder is gone or the tag is removed.
 """
 from __future__ import annotations
 
+import re
+
 import contextlib
 import plistlib
 import subprocess
@@ -59,6 +61,14 @@ def check(item: dict) -> dict | None:
     if isinstance(saved, dict) and saved.get('at'):
         cleared(item['id'], saved)
         return saved
+    # «Заплановано…, чекаю обробки» is already on YouTube (user, 2 December 2026: «чекає обробки, це вже значить, що вже
+    # опубліковано»): the card shows it published while the session waits for YouTube's processing to confirm it
+    state = store.read_json(store.project_dir(item['id']) / 'publishing.json', {}) or {}
+    step = str(state.get('step') or '')
+    if 'заплановано' in step.lower() and not state.get('failed'):
+        when = re.search(r'заплановано\s+(\d{4}-\d{2}-\d{2}(?:\s+\d{1,2}:\d{2})?)', step, re.I)
+        return {'at': float(state.get('updated') or state.get('at') or time.time()), 'source': 'scheduled-step',
+                'scheduled': when.group(1) if when else ''}
     folder = item.get('episode_path')
     if folder and blue(Path(folder)):
         saved = {'at': time.time(), 'source': 'finder-blue-tag'}
@@ -273,7 +283,9 @@ def publishing(item: dict) -> str | None:
     last = float(state.get('updated') or state.get('at') or 0)
     # a long video uploads to YouTube for hours with no new step: «чекаю кінця завантаження» is not a stop (user,
     # 2 December 2026, the 11-hour fireplace: «чому зупинилась… бачу грузиться»)
-    quiet = UPLOAD_WAIT_HOURS * 3600 if 'завантаж' in str(state.get('step') or '').lower() else STALE_MINUTES * 60
+    # nor is «чекаю обробки» after the schedule is set: YouTube processes an 11-hour video for hours (2 December 2026)
+    step = str(state.get('step') or '').lower()
+    quiet = UPLOAD_WAIT_HOURS * 3600 if 'завантаж' in step or 'обробк' in step else STALE_MINUTES * 60
     if time.time() - last < quiet:
         return 'publishing'
     return 'stopped' if time.time() - float(state['at']) < 7 * 86400 else None

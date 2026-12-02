@@ -33,8 +33,9 @@ class SpaceTest(unittest.TestCase):
         (media / "frame_001.mp4").write_bytes(b"y" * 200)                   # on the timeline
         (media / "frame_001-aaaaaaaa.mp4").write_bytes(b"y" * 100)          # replaced, only undo shows it
         self.project = {"id": PID, "episode_path": str(base / "05 Test"),
-                        "assets": [{"id": "now", "path": str(media / "frame_001.mp4")},
-                                   {"id": "old", "path": str(media / "frame_001-aaaaaaaa.mp4")},
+                        # the replaced render was imported before the one the timeline shows (store.replaced_razgon_renders)
+                        "assets": [{"id": "old", "path": str(media / "frame_001-aaaaaaaa.mp4")},
+                                   {"id": "now", "path": str(media / "frame_001.mp4")},
                                    {"id": "bed", "path": str(self.build / "kept.wav")}],
                         "tracks": [{"clips": [{"asset_id": "now"}, {"asset_id": "bed"}]}]}
         history = self.folder / "history" / "past"

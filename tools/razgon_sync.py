@@ -175,9 +175,15 @@ def at_start() -> None:
         move_home()
     except OSError:
         pass   # it stays in What If and works from there
-    for target in copies():
+    # a fresh Mac has no working copy yet, and the studio's motion code renders with its Playwright: without it every
+    # motion-code frame failed on a new install (user, 2 December 2026: «я студію тільки-тільки встановив… багато чого не
+    # вистачає»). The copy is made from the kit here, with its Node packages, before anything renders.
+    targets = copies() or [HOME]
+    for target in targets:
         try:
             sync(target)
+            if not (target / "node_modules").is_dir() and shutil.which("npm"):
+                subprocess.run(["npm", "install", "--no-audit", "--no-fund"], cwd=target, capture_output=True, timeout=900)
         except (OSError, subprocess.SubprocessError):
             continue
         collect_props(target)

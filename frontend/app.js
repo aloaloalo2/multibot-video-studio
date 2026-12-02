@@ -685,7 +685,8 @@ function completionMark(project){
     return resume+streamPublish;   // the chip alone: «Кадри ✓» beside it pushed it over the film's length on a narrow card
   }
   if(uploadComplete&&streamPublish){
-    return `${streamPublish}${autoPublish?coming('Публікація починається'):publish}${published}`;
+    // the blue check sits in its own small chip: bare, it had no size and lay across the cover (2 December 2026)
+    return `${streamPublish}${autoPublish?coming('Публікація починається'):publish}${published?`<span class="project-completion is-published">${published}${outDate?age:''}</span>`:''}`;
   }
   // the release date stands after the blue «published» check (user, 19 November 2026)
   return `<span class="project-completion${stage==='export'?' is-exported':''}" aria-label="${label}: готово">${outDate?'':age}${stage==='export'?'':`<span>${label}</span>`}${published?'':'<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m4 10 4 4 8-8"/></svg>'}${published}${outDate?age:''}</span>${streamPublish}${autoPublish?coming('Публікація починається'):publish}${exportGo}`;   // the blue check replaces the export's (user, 19 November 2026)
@@ -1732,6 +1733,8 @@ function openChannelSettings(channel) {
     const selected=document.querySelector('input[name="channel-kind"]:checked')?.value,animated=selected==='animated',stream=selected==='stream_24_7',select=$('settings-plan-mode');
     $('modal-backdrop').dataset.projectType=stream?'stream_24_7':animated?'animated':'regular';
     settingsLayout.setStreamMode(stream);
+    const musicLibrary=document.querySelector('.channel-sound-music-library');   // a stream's sound tab is only the music library, always open
+    if(musicLibrary){if(stream)musicLibrary.open=true;musicLibrary.querySelector('summary span').textContent=stream?'Бібліотека музики':'Музика';}
     const legacy=document.querySelector('.channel-kind-legacy');if(legacy)legacy.hidden=!animated;
     select.querySelector('option[value="direct"]').disabled=animated;
     if(animated&&select.value==='direct')select.value='director';

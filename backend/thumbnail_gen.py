@@ -657,6 +657,20 @@ def drawn_by_openrouter(pid: str, prompt: str, name: str, work: Path, refs) -> s
     return subprocess.CompletedProcess([], 0, f"OpenRouter {result['model']}: ${result['cost']}\n", "")
 
 
+# A 24/7 stream's thumbnail is the picture itself, with no lettering (user, 2 December 2026: «превью не аке надпа для транси
+# там має бути просто гарна картинка без тексту… на заставку… на телевізорі ставлять… щоб люди хотіли дивитися на цю картинку»;
+# «ультрареалістично… не як згенеровано», like the photo-like Cozy Christmas Fireplace cover Codex drew)
+STREAM_LOOK = (
+    "\n24/7 AMBIENCE LIVESTREAM THUMBNAIL, THIS RULE WINS OVER ANY OTHER: NO TEXT AT ALL. No words, letters, numbers, \"24/7\", "
+    "\"LIVE\", hours, titles, captions, badges, stickers, arrows or frames drawn on the picture. Make one breathtaking, calm, premium "
+    "image that people want to keep on their TV as a screensaver: a single scene filling the whole frame, beautiful soft light, "
+    "rich but natural colour, real depth, fine detail and a quiet balanced composition. ULTRA-REALISTIC: it must look like a real "
+    "photograph taken on a full-frame camera with a good lens, never like a generated or rendered image: true materials and "
+    "textures (wood grain, brick, stone, fabric, real flame and embers), natural imperfections, physically correct light and "
+    "shadow, gentle depth of field, no plastic CGI sheen, no glowing halos, no oversaturation, no painterly or cartoon look. "
+    "No collage, no split screen, no people looking at the camera, nothing loud or clickbait.\n")
+
+
 @job_timing.track('thumbnail', project='pid', job=lambda values: state(values['pid']))
 def run(pid: str, title: str, script: str, wishes: str, writer: str = "claude", base: str | None = None, use_hero: bool | None = None, reference_id: str | None = None, channel_wishes_on: bool = False, drawer: str = "codex") -> None:
     data = {}
@@ -679,6 +693,9 @@ def run(pid: str, title: str, script: str, wishes: str, writer: str = "claude", 
             # The attached hero is conditional here: extras stay extras, object-only references stay people-free.
             hero_rules = '\nГоловний герой.png is our host identity reference ONLY when replacing a source presenter. Do not add this host to neutral story-subject or object-only concepts.\n' if hero else ''
         settings = director.channel_settings(project)
+        stream_look = STREAM_LOOK if settings.get("stream_24_7") is True and not base else ""
+        if stream_look:   # the prompt writer hears it first, the drawer last
+            wishes = (wishes.strip() + "\n" if wishes.strip() else "") + stream_look
         channel_wishes = str(settings.get("thumbnail_wishes") or "").strip()
         logo = thumbnail_logo.spec(project, settings)
         logo_ref, logo_rules = thumbnail_logo.prepare(logo, work)
@@ -747,8 +764,8 @@ def run(pid: str, title: str, script: str, wishes: str, writer: str = "claude", 
         if not clone or base or use_hero is not None:
             written += hero_rules
             note += hero_rules
-        written += logo_rules + DURATION_CORNER
-        note += logo_rules + DURATION_CORNER
+        written += logo_rules + DURATION_CORNER + stream_look
+        note += logo_rules + DURATION_CORNER + stream_look
         if logo_ref:
             refs = [*refs, logo_ref]
         (work / f"Промпт прев'ю v{number}.txt").write_text(note + "\n", encoding="utf-8")

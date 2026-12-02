@@ -78,7 +78,9 @@
   };
   const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
   const mix=(a,b,x)=>a+(b-a)*x;
-  const span=(t,from,to)=>clamp((t-from)/Math.max(1e-6,to-from));
+  // a window with an unknown edge (info.dur where the code meant info.duration) gave NaN and stopped a whole production on
+  // createRadialGradient (2 December 2026, K028): an unknown window reads 0 instead of poisoning every number after it
+  const span=(t,from,to)=>{const x=(t-from)/Math.max(1e-6,to-from);return Number.isFinite(x)?clamp(x):0;};
 
   // Smooth text (user, 26 November 2026: «рух тексту… дрожанням… стандарт в студії лише плавний рух»). Chromium's
   // fillText puts letters on whole pixels: text moving 0.1 px a frame stood still and then jumped a pixel, and wobbled
@@ -193,7 +195,7 @@
     const program=compile(code);
     if(program.error)return program.error;
     const duration=Number(options.duration)||0;
-    const info={w:canvas.width,h:canvas.height,duration,fps:Number(options.fps)||25,progress:duration?clamp(t/duration):0,
+    const info={w:canvas.width,h:canvas.height,duration,dur:duration,fps:Number(options.fps)||25,progress:duration?clamp(t/duration):0,
                 ease,clamp,mix,span,words:options.words||[],seed:options.seed||0,images:images(options.assets),
                 ...pinning(options,t,canvas.width,canvas.height)};
     /* check:start (left out of the render cache's key, motion_code.fingerprint: it never changes the drawing) */
