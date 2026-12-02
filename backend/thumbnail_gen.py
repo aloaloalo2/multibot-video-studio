@@ -790,8 +790,7 @@ def run(pid: str, title: str, script: str, wishes: str, writer: str = "claude", 
                     result = subprocess.CompletedProcess([], 1, "", f"Codex: {error}")
             if not _saved_picture(work / name):
                 codex_log = (result.stdout + result.stderr) if result else "Codex не знайдено"
-                if writer == 'trending' and settings.get('stream_24_7') is True:
-                    raise RuntimeError('Codex не створив зображення: ' + codex_log[-400:].strip())
+                # a stream's cover falls back to OpenRouter on Codex's limit like any other (user, 2 December 2026)
                 data.update(drawer="openrouter");store.atomic_json(job_path(pid), data)
                 # a clone keeps the competitor's picture out of the drawing, as with Codex: the host and logo only
                 try:
