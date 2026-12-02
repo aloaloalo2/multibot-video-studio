@@ -18,6 +18,8 @@ UPSTREAM = re.compile(
     r'(?:попередня )?карта ролика (?:в|у) videokey studio|готовий перевірений сценарій до студії|'
     r'тільки opus|только opus|четыре автора для всех каналов|захватывающий полезный рассказ|'
     r'перевірка кожного кадру|'   # the look at the pictures is one review at the end (15 November 2026), not in each session
+    # a channel's imported notes on writing its scripts and on which skill handles which stage (Karl: 3 900 characters)
+    r'письмо и качество|канал и маршрутизация|'
     r'не раскрывать главный ответ|уникальность выпусков|повторы между каналами|'
     r'[1-9][0-9]*\. (?:написать полный сценарий|проверить и показать сценарий|подготовить превью|'
     r'получить финальную озвучку|подготовить выпуск к публикации))', re.I)
@@ -33,9 +35,13 @@ NOT_FRAMES = re.compile(
     r'ориентиры индивидуального стиля|план кадрів тільки після|кроки випуску й одна команда|место на диске|'
     r'ещё не определено|медичні стилі|одна пауза на випуск|план кадрів зі сценарію паралельно|'
     # replaced by later rules: the director sets every move, `place` without --motion stays still (8 November 2026)
-    r'непрерывный зум каждой фотографии', re.I)
+    r'непрерывный зум каждой фотографии|'
+    # October rules the frame brief itself now states in its newer form (sheets of four pictures and six PNGs, batches
+    # of five with saved looks, the Studio as the editor, about 70% designed seams): every turn of every session reread
+    # 5 800 characters of them (2 December 2026 spend audit)
+    r'быстрое и экономное производство|несколько картинок на одном исходном листе|майбутній монтаж у video studio', re.I)
 # Grouping sentences into frames is the director's work: the planning brief keeps these, the frame sessions do not.
-PLANNING = re.compile(r'объединение коротких фраз|смысловое объединение', re.I)
+PLANNING = re.compile(r'объединение коротких фраз|смысловое объединение|быстрое и экономное производство', re.I)
 # «Прямое указание пользователя только для Алексея Горбунова и Валентина Чичваркина: …» names its channels in the first
 # sentence of the body, not in the heading.
 FOR_WHOM = re.compile(r'^[^:\n]{0,200}?\b(?:только|тільки|лише)?\s*для\s+([^:\n]{0,160})', re.I)

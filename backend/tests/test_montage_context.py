@@ -109,6 +109,21 @@ class StageFilterTest(unittest.TestCase):
         general = '## Быстрое производство\n\nПрямое уточнение пользователя для всех каналов: ускорять производство.'
         self.assertTrue(mc.for_frames(general.splitlines()[0], 'Космос PRO', False, general))
 
+    def test_october_rules_the_brief_restates_do_not_reach_the_frame_sessions(self):
+        # every turn of every session reread them: sheets, batches and the Studio's own montage are in the brief itself
+        import montage_context as mc
+        for heading in ('## Быстрое и экономное производство с сохранением качества, 18 октября 2026 года',
+                        '## Несколько картинок на одном исходном листе, 17 октября 2026 года',
+                        '## Майбутній монтаж у Video Studio, 28 жовтня 2026 року'):
+            self.assertFalse(mc.for_frames(heading, 'Karl Brenners Werkstatt', False), heading)
+        # how long a frame lasts is the director's choice, so the director still reads that one
+        self.assertTrue(mc.for_frames('## Быстрое и экономное производство с сохранением качества', 'КОСМОС', True,
+                                      planning=True))
+        rules = ('## Письмо и качество\nWrite the script in German.\n## Канал и маршрутизация\nUse the montage skill.\n'
+                 '## Монтаж\nKeep the car exact.')
+        self.assertEqual(mc.sections(rules, production=True), '## Монтаж\nKeep the car exact.')
+        self.assertIn('Write the script', mc.sections('## Канал и маршрутизация\nWrite the script.\n## Монтаж\nX'))
+
     def test_grouping_sentences_stays_with_the_director_only(self):
         import montage_context as mc
         heading = '## Объединение коротких фраз в один кадр, 17 октября 2026 года'
