@@ -590,6 +590,9 @@ function renderUniversalPreview(){
       applyGraphicStyle(wrapper,clip,frameWidth);
       if(contrast!==1){const media=wrapper.querySelector('img,video,canvas');if(media)media.style.filter=(media.style.filter==='none'?'':media.style.filter+' ')+layerContrastFilter(contrast);}
     }
+    // a moving text is one layer the compositor scales: drawn anew at every scale, its glyphs snapped to whole pixels and
+    // the text shook (user, 2 December 2026, Karl frame 3: «текст… дрожить… округляються ці пікселі»)
+    const layered=text&&moving?'transform':'';if(wrapper.style.willChange!==layered)wrapper.style.willChange=layered;
     wrapper.style.opacity=String(Math.max(0,Math.min(1,values.opacity)));
     wrapper.style.transform=moving?`translate(-50%, -50%) translate3d(${((values.x-baseX)*frameWidth).toFixed(3)}px, ${((values.y-baseY)*frameHeight).toFixed(3)}px, 0) scale(${Math.max(.05,values.scale)})`
       :`translate(-50%, -50%) scale(${Math.max(.05,values.scale)})`;
