@@ -3877,3 +3877,5 @@ body.export-locked .project-name{cursor:text;user-select:text}
 .project-stream-pause-in svg{width:14px;height:14px}
 .project-publish .project-stream-pause-in svg path{fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round}
 .project-publish.project-stream-publish.is-in-library{margin-right:6px}
+/* while the film goes to the stream library its export date steps aside (user, 3 December 2026: «це можна убрати») */
+.project-created-group:has(.project-stream-publish:not(.is-in-library)) .project-completion.is-exported{display:none}
