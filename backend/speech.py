@@ -44,6 +44,9 @@ MIN_ORDER_MATCH_PERCENT = 85.0
 ORDER_MATCH_MIN_WORDS = 100   # the share is checked on voices of at least this many script words
 MIN_PHRASE_MATCH_PERCENT = 80
 MAX_UNHEARD_RUN = 3
+SQUEEZED_PER_WORD = .15   # an unheard run given less than this many seconds a word was squeezed by a stray anchor
+SQUEEZE_ANCHORS = 3
+HOLE_SECONDS = 1.5
 BLOCKING_ISSUES = {"missing_boundary", "uncertain_boundary", "missing_speech", "low_phrase_match", "number_difference"}
 
 
@@ -140,6 +143,26 @@ def _compare_in_order(script, words, duration, sequence_verified=False, *, order
         right = times[run_end][0] if run_end < len(reference) else None
         if run_end - position > MAX_UNHEARD_RUN:
             unheard.update(range(position, run_end))
+            # Whisper can drop seconds of speech and pin a stray short word («le») to the far side of the hole, which
+            # squeezed a whole unheard sentence into a fraction of a second (ASTÉROÏDE, 2 December 2026: 8 s unheard
+            # at 402.8 s, sentence 65 got 0 s at 411.26). The run then takes the silent hole next to it, together
+            # with up to SQUEEZE_ANCHORS stray words between the hole and the run.
+            if left is not None and right is not None and right - left < SQUEEZED_PER_WORD * (run_end - position):
+                for j in range(position - 1, max(0, position - 1 - SQUEEZE_ANCHORS), -1):
+                    if j > 0 and times[j - 1] is not None and times[j] is not None and times[j][0] - times[j - 1][1] >= HOLE_SECONDS:
+                        for a in range(j, position):
+                            mapping.pop(a, None)
+                        position, left = j, times[j - 1][1]
+                        unheard.update(range(position, run_end))
+                        break
+                else:
+                    for j in range(run_end, min(len(reference) - 1, run_end + SQUEEZE_ANCHORS)):
+                        if times[j] is not None and times[j + 1] is not None and times[j + 1][0] - times[j][1] >= HOLE_SECONDS:
+                            for a in range(run_end, j + 1):
+                                mapping.pop(a, None)
+                            run_end, right = j + 1, times[j + 1][0]
+                            unheard.update(range(position, run_end))
+                            break
         if left is not None and right is not None and right >= left:
             for k, a in enumerate(range(position, run_end)):
                 times[a] = (left + (right - left) * k / (run_end - position), left + (right - left) * (k + 1) / (run_end - position))
