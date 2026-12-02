@@ -1642,12 +1642,21 @@ def transitions(ctx: Context, spec: dict) -> None:
         if keep:
             used = {j["type"] for j in ctx.project.get("join_transitions", [])}
             unused = [t for t in unused if t not in used]
-    for seam in seams:
+    redone = 0
+    for index, seam in enumerate(seams):
         a, b, left, right = seam
-        if keep and (left, right) in existing:
-            previous = existing[(left, right)]["type"]
+        kept = existing.get((left, right)) if keep else None
+        # a transition that stays must not repeat the one before it: batches of one film each chose their own seams,
+        # and the seam where two batches met took the same transition twice (16 such in one film, 2 December 2026)
+        if kept and not (kept["type"] == previous and kept["type"] != "crossfade"):
+            previous = kept["type"]
             continue
-        if id(seam) not in chosen:
+        redone += bool(kept)
+        # the one after it stays too: the new transition differs from both neighbours
+        after = seams[index + 1] if index + 1 < len(seams) else None
+        following = existing[(after[2], after[3])]["type"] if keep and after and (after[2], after[3]) in existing else None
+        following = None if following == "crossfade" else following
+        if not kept and id(seam) not in chosen:
             if (left, right) in existing:
                 ctx.actions.append({"type": "set_join_transition", "payload": {"from_ref": left, "to_ref": right, "type": "cut"}})
                 cuts += 1
@@ -1671,7 +1680,7 @@ def transitions(ctx: Context, spec: dict) -> None:
         bright = lambda t: (dark and sound_settings.transition_character(t) == "flash") or ((dark or into_host) and t in OUT_ONLY)
         # into the host only a plain dissolve: every CapCut «soft» one still swirls, melts or tints his face (user, 26
         # November 2026, Andromeda 83→84, «Пиловий вихор», then «Райдужний фільтр»: «знову драйвовий»)
-        fresh = [t for t in unused if t != previous and (not host_out or t not in soft) and not host_in
+        fresh = [t for t in unused if t != previous and t != following and (not host_out or t not in soft) and not host_in
                  and keeps_shape(t, room) and not bright(t)] if every else []
         if fresh:
             kind = fresh[0]
@@ -1683,30 +1692,40 @@ def transitions(ctx: Context, spec: dict) -> None:
                 host_outs += 1
                 kind = drive[host_outs % len(drive)]
             host_outs += 1
-            if bright(kind):
-                kind = next((t for t in drive + lively if not bright(t) and t != previous), kind)
+            if bright(kind) or kind == following or (kind == previous and kind != "crossfade"):
+                kind = next((t for t in drive + lively if not bright(t) and t != previous and t != following), kind)
         else:
-            options = [t for t in kinds if t != previous and keeps_shape(t, room) and not bright(t)] or \
+            options = [t for t in kinds if t != previous and t != following and keeps_shape(t, room) and not bright(t)] or \
+                      [t for t in kinds if t != previous and t != following and not bright(t)] or \
+                      [t for t in kinds if t != previous and keeps_shape(t, room) and not bright(t)] or \
                       [t for t in kinds if t != previous and not bright(t)] or [t for t in kinds if not bright(t)] or \
                       [t for t in kinds if t != previous] or list(kinds)
             hard = [t for t in options if t not in soft]
-            calm = [t for t in softs if (t != previous or t == "crossfade") and keeps_shape(t, room)]
+            calm = [t for t in softs if ((t != previous and t != following) or t == "crossfade") and keeps_shape(t, room)]
             kind = HOST_IN if host_in else rnd.choice(calm) if calm and (not hard or rnd.random() < .2) else rnd.choice(hard or options)
-        duration = float(spec.get("duration", natural(kind)))
+            # a channel with two transitions, one of them a flash, has nothing left beside a text frame but the one that
+            # stands on the seam before or after: a plain dissolve where a transition is a must, a cut elsewhere
+            if kind != "crossfade" and (kind in (previous, following) or bright(kind)) and not every:
+                kind = "crossfade" if _host_or_text(a) or _host_or_text(b) else None
+        duration = float(spec.get("duration", natural(kind))) if kind else 0.0
         if host_out:
             duration = min(duration, HOST_OUT)   # quick, with drive
         duration = min(duration, a["end"] - a["start"], b["end"] - b["start"])
         # a video going out with no frames left for the transition holds its last picture through it (joins.held_source)
         if kind is None or duration < .05:
+            if kept:   # no room for another one here: the repeated transition becomes a cut
+                ctx.actions.append({"type": "set_join_transition", "payload": {"from_ref": left, "to_ref": right, "type": "cut"}})
+                cuts += 1
             previous = None
             continue
         ctx.actions.append({"type": "set_join_transition", "payload": {"from_ref": left, "to_ref": right, "type": kind, "duration": round(duration, 3)}})
-        previous, added = kind, added + 1
+        previous, added = kind, added + (not kept)
     soundtrack.transitions(ctx, spec)
     soundtrack.typing(ctx, spec)
     soundtrack.drawing(ctx, spec)
     ctx.report.append(f"стиків {len(seams)}: план {target} переходів ({'автоматично' if share is None else str(round(100 * share)) + '%'}), було {designed}, додано {added}, прибрано {cuts}, "
-                      f"стане {designed + added}; кадри ведучого й текстові з переходами з обох боків")
+                      f"стане {designed + added - cuts if keep else designed + added}; кадри ведучого й текстові з переходами з обох боків"
+                      + (f"; однакових поспіль замінено: {redone}" if redone else ""))
 
 
 def reglue(ctx: Context, spec: dict) -> None:

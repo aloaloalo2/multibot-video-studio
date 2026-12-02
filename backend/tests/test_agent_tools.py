@@ -374,7 +374,7 @@ class AgentToolsTest(unittest.TestCase):
         current = store.load_project(project["id"])
         groups = {g["id"]: g["title"] for g in current["scene_groups"]}
         around = [j["type"] for j in current["join_transitions"] if groups[j["from_ref"][6:]] == "Кадр 3" or groups[j["to_ref"][6:]] == "Кадр 5"]
-        self.assertEqual(around, ["capcut_t34", "capcut_t34"])
+        self.assertEqual(around, ["capcut_t34", "crossfade"])   # and never the same one twice running: a plain dissolve instead
 
     def test_without_a_share_the_studio_picks_the_seams_itself(self):
         # user, 25 November 2026: «як часто ставити перехід, 70%… прибери… студія… сама рішати… обмежень не буде»
@@ -385,6 +385,25 @@ class AgentToolsTest(unittest.TestCase):
         # frames of one format in a row: a transition every other seam, chosen by the studio, not by a share
         self.assertEqual(len(current["join_transitions"]), 3)
         self.assertIn("автоматично", result["report"][0])
+
+    def test_a_kept_transition_never_repeats_its_neighbour(self):
+        # the seams two batches chose apart met with the same transition twice (2 December 2026: 16 such in one film)
+        project = self.project(frames=8)
+        current = store.load_project(project["id"])
+        ref = {g["title"]: "group:" + g["id"] for g in current["scene_groups"]}
+        def join(a, b, kind):
+            return {"type": "set_join_transition", "payload": {"from_ref": ref[f"Кадр {a}"], "to_ref": ref[f"Кадр {b}"], "type": kind, "duration": .35}}
+        store.apply_action(project["id"], "batch", {"actions": [join(1, 2, "slide_left"), join(2, 3, "slide_left"), join(4, 5, "zoom_in")]})
+        pool = ["slide_left", "zoom_in", "slide_up"]
+        status, result = self.request(f"/api/projects/{project['id']}/ops", "POST", {"ops": [{"op": "transitions", "pool": pool, "share": 1.0, "seed": 4}]})
+        self.assertEqual(status, 200, result)
+        current = store.load_project(project["id"])
+        kinds = {j["from_ref"]: j["type"] for j in current["join_transitions"]}
+        order = [kinds.get(ref[f"Кадр {n}"]) for n in range(1, 8)]
+        self.assertEqual(len([k for k in order if k]), 7)
+        self.assertFalse([a for a, b in zip(order, order[1:]) if a == b], order)
+        self.assertEqual((order[0], order[3]), ("slide_left", "zoom_in"))   # the ones that did not repeat stay
+        self.assertIn("однакових поспіль замінено: 1", result["report"][0])
 
     def test_every_chosen_transition_goes_in_at_least_once(self):
         # user, 25 November 2026: «використав кожен перехід, який я виділив галочкою… перевірити»

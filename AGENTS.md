@@ -1658,3 +1658,13 @@ A stopped run always goes on. `production.resume` refuses only a run that is not
 A new server stops the agent sessions an earlier server left running before it starts any of its own (`process_cleanup.reap_orphans`: processes whose parent is launchd and whose environment carries `MULTIBOT_RENDER_ON_EXPORT=1`, with everything under them). Nine such sessions worked for an hour beside the new ones after a forced restart.
 
 A request that misses a field answers with the field's name, and `/actions` with the shape of the call (`app.bad_request_note`); `summary?frames=` takes `10-20`, `46,49` and `3,10-12`. Tests: `test_production.py`, `test_production_sessions.py`, `test_no_stops.py`, `test_orphans.py`, `test_agent_tools.py`, `test_ai_limits.py`.
+
+## The host's end cut, the final transitions pass and one look per clip (2 December 2026)
+
+The user: «в ведучого в кінці… хай буде 20… замість 30». A host frame still starts `planner.HOST_INSET` (0.35 s) inside his speech and now ends `planner.HOST_INSET_END` (0.2 s) before his last word ends. A frame carries both cuts (`host_inset`, `host_inset_end`); a frame saved with `host_inset` alone keeps that cut on both sides (`planner.host_insets`), so plans made before do not move. A speech too short for both keeps `HOST_MIN_VISIBLE` on screen with the two cuts made smaller alike (`planner.host_cuts`). Test: `backend/tests/test_live_montage.py`.
+
+The user: «пише вже завершені проекти, хоча там переходів нема між ведучим». The host's videos come from HeyGen after the agent's batch and a neighbour made by another session is not on the timeline yet, so batches left those seams as cuts. `production.film_sounds` now runs the `transitions` op over the whole film before the texts and sounds: missing seams get a transition by the channel rule, the ones already set stay. The op never leaves the same transition (other than a crossfade) twice in a row: a new one differs from the kept transitions on both its sides, and a kept one that repeats the seam before it is chosen again. Test: `test_a_kept_transition_never_repeats_its_neighbour` in `backend/tests/test_agent_tools.py`.
+
+`motion_code.looks` reads the memo again once it has a browser: fourteen summaries of one film each drew the same clips and the agents' `summary` stood for ten minutes.
+
+The export window of a regular channel offers only the quality: «Підготувати для Stream Studio · H.265» stays a choice of a 24/7 stream channel (`stream_24_7`), where it stands among the export formats (user, 2 December 2026).

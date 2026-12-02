@@ -3745,9 +3745,6 @@ button.create-action svg{width:17px;height:17px;flex:none;fill:none;stroke:curre
 
 .stream-contrast-controls[hidden]{display:none}
 
-#modal-body label.stream-export-option{display:flex;flex-direction:row;align-items:center;gap:10px;margin:4px 0 14px;color:#d9dae0;font-size:13px;line-height:1.35;cursor:pointer}
-#modal-body .stream-export-option input[type=checkbox]{display:inline-grid;flex:0 0 18px;width:18px;height:18px;margin:0;cursor:pointer}
-#modal-body .stream-export-option span{display:block;min-width:0}
 
 .project-publish.project-stream-publish{background:#494b51;color:#fff}.project-publish.project-stream-publish:hover{background:#60636b;color:#fff}
 /* Publication controls may wrap while the duration keeps its own space. */

@@ -2089,7 +2089,7 @@ async function openExport() {
   const streamMode=state.channel?.settings?.stream_24_7===true;
   const options=streamMode
     ? `<fieldset class="export-quality"><legend>Виберіть формати експорту</legend><label class="export-quality-option"><input type="checkbox" id="export-stream-optimized" checked><span><b>Stream Studio</b><small>${clock(state.project.duration)} · Оптимізований H.265</small></span><em >${exportSize(state.project.stream_live_bitrate || 23600000)}</em></label><label class="export-quality-option"><input type="checkbox" id="export-youtube-long"><span><b>YouTube</b><small>11:50:10 · Повтор усього ролика</small></span><em>${exportSize(4000000,42610)}</em></label></fieldset>`
-    : `${exportQualityHtml()}<label class="stream-export-option"><input type="checkbox" id="export-stream-optimized"><span>Підготувати для Stream Studio · H.265</span></label>`;
+    : exportQualityHtml();   // the Stream Studio copy is a choice of a 24/7 channel only (user, 2 December 2026)
   modal('Експорт',`${gapWarning}${options}<div id="render-state" aria-live="polite"></div>`,[{label:'Почати експорт',icon:'export',primary:true,run:async()=>{
     if(streamMode&&!$('export-stream-optimized').checked&&!$('export-youtube-long').checked){
       $('render-state').textContent='Вибери хоча б один варіант експорту.';
@@ -2105,7 +2105,7 @@ async function openExport() {
       if(state.project?.id!==projectId)throw new Error('Відкрийте експорт для поточного випуску.');
       const capabilities=await api('/api/health');
       if(!capabilities.export_queue)throw new Error('Черга експорту стане доступною після безпечного перезапуску студії. Поточний експорт продовжує працювати.');
-      const result=await api(`/api/projects/${encodeURIComponent(projectId)}/export`,'POST',{confirm_export:true,stream_optimized:$('export-stream-optimized').checked,youtube_long:$('export-youtube-long')?.checked===true,...(quality?{video_bitrate:Number(quality.value)}:{})});
+      const result=await api(`/api/projects/${encodeURIComponent(projectId)}/export`,'POST',{confirm_export:true,stream_optimized:$('export-stream-optimized')?.checked===true,youtube_long:$('export-youtube-long')?.checked===true,...(quality?{video_bitrate:Number(quality.value)}:{})});
       if(!result.job?.id)throw new Error('Сервер не повернув завдання експорту.');
       if(state.project?.id===projectId){
         state.job=result.job;updateExportLock();
