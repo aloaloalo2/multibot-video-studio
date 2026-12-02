@@ -120,7 +120,8 @@ function renderStreamWorkspace(panel){
     try{
       const {job}=await api(`/api/projects/${encodeURIComponent(id)}/stream-media`);if(!current())return;
       const running=['queued','running'].includes(job?.status);upscale.disabled=running||!target();
-      if(running){wasRunning=true;const pct=job.total?` ${Math.round(100*(job.done||0)/job.total)}%`:'';progress.textContent=(job.stage||'Підготовка')+pct;jobTimer=setTimeout(refreshJob,2000);}
+      upscale.classList.toggle('is-busy',running);upscale.textContent=running?('4K · '+(job.total?Math.round(100*(job.done||0)/job.total)+'%':'…')):'Зробити в 4K';
+      if(running){wasRunning=true;const pct=job.total?` ${Math.round(100*(job.done||0)/job.total)}%`:'';progress.textContent=(job.stage||'Підготовка')+pct;upscale.title=progress.textContent;jobTimer=setTimeout(refreshJob,2000);}
       else if(wasRunning){wasRunning=false;if(job?.status==='done'){progress.textContent='4K готове';await refreshCurrentProject();}else progress.textContent=job?.error||'Не вдалося завершити обробку.';}
     }catch(error){if(current())progress.textContent='Не вдалося перевірити обробку: '+error.message;}
   }
