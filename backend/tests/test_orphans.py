@@ -42,3 +42,26 @@ class OrphansTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ThreadDumpTest(unittest.TestCase):
+    def test_the_dump_names_every_thread_and_is_written_by_plain_python(self):
+        import inspect
+        import tempfile
+        import threading
+        from pathlib import Path
+        import app
+        hold = threading.Event()
+        worker = threading.Thread(target=hold.wait, name="waiting-worker", daemon=True)
+        worker.start()
+        try:
+            with tempfile.TemporaryDirectory() as folder:
+                target = Path(folder) / "threads.log"
+                app.dump_threads(target=target)
+                text = target.read_text(encoding="utf-8")
+        finally:
+            hold.set()
+        self.assertIn("Thread waiting-worker:", text)
+        self.assertIn("MainThread", text)
+        # faulthandler's dump from inside the signal crashed the server twice on 2 December 2026
+        self.assertNotIn("faulthandler.register", inspect.getsource(app.main))

@@ -168,6 +168,23 @@ def bad_request_note(path: str, error: Exception) -> str:
     return note
 
 
+def dump_threads(signum=None, frame=None, target: Path | None = None) -> None:
+    """Where every thread of the server stands, appended to ~/Library/Logs/VideoKey Studio/threads.log."""
+    import traceback
+    try:
+        names = {thread.ident: thread.name for thread in threading.enumerate()}
+        lines = [f"\n=== {time.strftime('%Y-%m-%d %H:%M:%S')} ==="]
+        for ident, stack in sys._current_frames().items():
+            lines.append(f"\nThread {names.get(ident, ident)}:")
+            lines.extend(line.rstrip() for line in traceback.format_stack(stack))
+        target = target or Path.home() / "Library" / "Logs" / "VideoKey Studio" / "threads.log"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with open(target, "a", encoding="utf-8") as stream:
+            stream.write("\n".join(lines) + "\n")
+    except Exception:   # noqa: BLE001 - a diagnosis must never hurt the server it looks at
+        pass
+
+
 def resume_project(pid: str, part=None) -> list:
     """Play of one episode, as its card's round button (production-resume). Returns what could not go on: the pause is
     lifted before its steps start, so a step that refused must be said, not lost (2 December 2026 audit)."""
@@ -3262,14 +3279,13 @@ def main():
     if args.host not in {"127.0.0.1", "localhost"}:
         parser.error("Only local loopback is supported")
     # `kill -USR1 <pid>` writes where every thread stands, without stopping anything: a job hung for half an hour
-    # (17 November 2026, a sentence revision) could not be read from outside, and only a forced restart ended it
+    # (17 November 2026, a sentence revision) could not be read from outside, and only a forced restart ended it.
+    # An ordinary Python handler: it runs in the main thread between two instructions, holding the interpreter's lock.
+    # faulthandler's own dump reads every thread's frames from inside the signal while they run on, and on 2 December
+    # 2026 it brought the server down twice in two minutes (SIGSEGV in _Py_DumpTracebackThreads), cutting a film's frames.
     try:
-        import faulthandler
         import signal
-        threads_log = Path.home() / "Library" / "Logs" / "VideoKey Studio" / "threads.log"
-        threads_log.parent.mkdir(parents=True, exist_ok=True)
-        main.threads_file = open(threads_log, "a", encoding="utf-8")
-        faulthandler.register(signal.SIGUSR1, file=main.threads_file, all_threads=True)
+        signal.signal(signal.SIGUSR1, dump_threads)
     except (OSError, AttributeError, ValueError):
         pass
     # agent sessions a server stopped by force left working are stopped before this one starts any of its own
