@@ -5,6 +5,7 @@ motion-code frame failed, which the page read as «ліміт підписки»
 browser is missing. `playwright install` is a no-op when the browser is already there."""
 from __future__ import annotations
 
+import json
 import subprocess
 import sys
 import threading
@@ -33,19 +34,59 @@ def missing(text: str) -> bool:
     return any(marker in str(text or "") for marker in MISSING)
 
 
-def ensure(timeout: int = 900) -> bool:
-    """Install the headless shell if it is absent; True when it is there afterwards. One install at a time."""
+def revision() -> str | None:
+    try:
+        browsers = json.loads((home() / "node_modules/playwright-core/browsers.json").read_text())["browsers"]
+        return next(b["revision"] for b in browsers if b["name"] == "chromium-headless-shell")
+    except (OSError, ValueError, KeyError, StopIteration):
+        return None
+
+
+def executable(rev: str) -> Path:
+    return Path.home() / "Library/Caches/ms-playwright" / f"chromium_headless_shell-{rev}" / "chrome-mac/headless_shell"
+
+
+def ensure(timeout: int = 300) -> bool:
+    """Install the headless shell if it is absent; True when it is there afterwards. One install at a time. The
+    installer of Playwright hung on this Mac (node 26) while the archive came down in 8 s, so the archive is fetched
+    directly when the installer gives up (2 December 2026)."""
     with _LOCK:
+        rev = revision()
+        if rev and executable(rev).is_file():
+            STATE.update(status="ready", error=None)
+            return True
         STATE.update(status="installing", error=None)
         try:
-            result = subprocess.run(["npx", "--yes", "playwright", "install", "chromium-headless-shell"], cwd=home(),
-                                    capture_output=True, text=True, timeout=timeout)
-            ok = result.returncode == 0
-            STATE.update(status="ready" if ok else "failed", error=None if ok else (result.stderr or result.stdout)[-400:])
-            return ok
-        except (OSError, subprocess.SubprocessError) as error:
-            STATE.update(status="failed", error=str(error))
-            return False
+            subprocess.run(["node", "node_modules/playwright/cli.js", "install", "chromium-headless-shell"], cwd=home(),
+                           capture_output=True, text=True, timeout=timeout)
+        except (OSError, subprocess.SubprocessError):
+            pass
+        if rev and not executable(rev).is_file():
+            _download(rev)
+        ok = bool(rev) and executable(rev).is_file()
+        STATE.update(status="ready" if ok else "failed", error=None if ok else NOTE)
+        return ok
+
+
+def _download(rev: str) -> None:
+    import platform, shutil, tempfile, urllib.request, zipfile
+    arch = "mac-arm64" if platform.machine() == "arm64" else "mac"
+    url = f"https://playwright.download.prss.microsoft.com/dbazure/download/playwright/builds/chromium/{rev}/chromium-headless-shell-{arch}.zip"
+    folder = executable(rev).parents[1]
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = Path(tmp) / "shell.zip"
+            with urllib.request.urlopen(url, timeout=300) as response, open(archive, "wb") as out:
+                shutil.copyfileobj(response, out)
+            shutil.rmtree(folder, ignore_errors=True)
+            (folder.parent / "__dirlock").exists() and shutil.rmtree(folder.parent / "__dirlock", ignore_errors=True)
+            folder.mkdir(parents=True)
+            # unzip keeps the executable bits that zipfile drops
+            subprocess.run(["unzip", "-q", str(archive), "-d", str(folder)], check=True, timeout=300)
+            for marker in ("INSTALLATION_COMPLETE", "DEPENDENCIES_VALIDATED"):
+                (folder / marker).touch()
+    except (OSError, subprocess.SubprocessError, zipfile.BadZipFile) as error:
+        STATE.update(error=str(error))
 
 
 def at_start() -> None:
