@@ -235,6 +235,7 @@ def enqueue(pid: str) -> dict:
             'studio_root': str(store.APP_ROOT)}
 
 
+UPLOAD_WAIT_HOURS = 12   # the longest an upload to YouTube may go without a new step
 STALE_MINUTES = 15   # a publishing session that marks no step for this long has stopped (a lost connection, a refusal)
 
 
@@ -270,7 +271,10 @@ def publishing(item: dict) -> str | None:
     if state.get('failed'):
         return 'stopped'
     last = float(state.get('updated') or state.get('at') or 0)
-    if time.time() - last < STALE_MINUTES * 60:
+    # a long video uploads to YouTube for hours with no new step: «чекаю кінця завантаження» is not a stop (user,
+    # 2 December 2026, the 11-hour fireplace: «чому зупинилась… бачу грузиться»)
+    quiet = UPLOAD_WAIT_HOURS * 3600 if 'завантаж' in str(state.get('step') or '').lower() else STALE_MINUTES * 60
+    if time.time() - last < quiet:
         return 'publishing'
     return 'stopped' if time.time() - float(state['at']) < 7 * 86400 else None
 
