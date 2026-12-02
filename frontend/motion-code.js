@@ -183,8 +183,56 @@
       // [x, y], and .x/.y too: codes wrote base.x and drew nothing, then NaN stopped a gradient (K077, 2 December 2026)
       pin:(u,v)=>{const point=back(at.cx+(Number(u)-.5)*at.w*at.s,at.cy+(Number(v)-.5)*at.h*at.s);point.x=point[0];point.y=point[1];return point;},
       onPhoto:ctx=>{const kx=at.s/(me.s*bw),ky=at.s/(me.s*bh);ctx.transform(kx,0,0,ky,centre[0]-at.rx*kx,centre[1]-at.ry*ky);},
+      // the same mapping as numbers: canvas = k · rest + shift
+      photoMatrix:[at.s/(me.s*bw),at.s/(me.s*bh),centre[0]-at.rx*at.s/(me.s*bw),centre[1]-at.ry*at.s/(me.s*bh)],
       photo:{x:centre[0],y:centre[1],w:at.w*at.s/(me.s*bw),h:at.h*at.s/(me.s*bh),scale:at.s/me.s},
     };
+  }
+
+  // A text drawn on the picture (after info.onPhoto) stays inside the part of the picture the frame shows through the
+  // whole clip: the camera's push-in cut «1917» written at the picture's left edge (user, 2 December 2026, Karl frame 40:
+  // «вже вийшло за рамки кадру… ближче тоді до центру»). The line is moved by one distance on the picture for the whole
+  // clip, so it stays pinned; a line wider than that part is left as written.
+  function keepPinnedTextInside(ctx,info,options,t){
+    delete ctx.save;delete ctx.restore;
+    const save=ctx.save,restore=ctx.restore,onPhoto=info.onPhoto,W=info.w,H=info.h;
+    let depth=0,pinnedAt=null,seen=null;
+    ctx.save=function(){depth++;return save.call(this);};
+    ctx.restore=function(){if(depth>0)depth--;if(pinnedAt!==null&&depth<pinnedAt)pinnedAt=null;return restore.call(this);};
+    info.onPhoto=target=>{onPhoto(target);if(target===ctx)pinnedAt=depth;};
+    // the part of the picture at rest that every moment of the clip shows, a margin in from the frame's edges
+    const always=()=>{
+      if(seen)return seen;
+      const duration=Number(options.duration)||0,times=new Set([0,duration]);
+      for(const clip of [options.follow,options.self])for(const point of clip?.keyframes||[])times.add(Number(point.time)-(clip===options.follow?Number(options.self?.start||0)-Number(clip.start||0):0));
+      for(let i=1;i<12;i++)times.add(duration*i/12);
+      const mx=.025*W,my=.035*H;let l=-Infinity,top=-Infinity,r=Infinity,b=Infinity;
+      for(const time of times){
+        if(!(time>=0&&time<=duration+1e-6))continue;
+        const [kx,ky,tx,ty]=pinning(options,time,W,H).photoMatrix;
+        if(!(kx>0&&ky>0))continue;
+        l=Math.max(l,(mx-tx)/kx);r=Math.min(r,(W-mx-tx)/kx);top=Math.max(top,(my-ty)/ky);b=Math.min(b,(H-my-ty)/ky);
+      }
+      return seen=[l,top,r,b];
+    };
+    const inside=native=>function(text,x,y,maxWidth){
+      if(pinnedAt===null||!String(text).trim())return native.apply(this,arguments);
+      const [kx,ky,tx,ty]=info.photoMatrix;
+      if(!(kx>0&&ky>0))return native.apply(this,arguments);
+      const m=this.getTransform(),size=this.measureText(String(text)),width=maxWidth!=null?Math.min(size.width,maxWidth):size.width;
+      const left=this.textAlign==='center'?x-width/2:(this.textAlign==='right'||this.textAlign==='end')?x-width:x;
+      const up=size.actualBoundingBoxAscent||0,down=size.actualBoundingBoxDescent||0;
+      const corners=[[left,y-up],[left+width,y-up],[left,y+down],[left+width,y+down]].map(([px,py])=>[(m.a*px+m.c*py+m.e-tx)/kx,(m.b*px+m.d*py+m.f-ty)/ky]);
+      const xs=corners.map(c=>c[0]),ys=corners.map(c=>c[1]),box=[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)];
+      if(!box.every(Number.isFinite))return native.apply(this,arguments);
+      const [l,top,r,b]=always();let dx=0,dy=0;
+      if(box[2]-box[0]<=r-l)dx=box[0]<l?l-box[0]:box[2]>r?r-box[2]:0;
+      if(box[3]-box[1]<=b-top)dy=box[1]<top?top-box[1]:box[3]>b?b-box[3]:0;
+      if(!dx&&!dy)return native.apply(this,arguments);
+      this.setTransform(m.a,m.b,m.c,m.d,m.e+dx*kx,m.f+dy*ky);
+      try{return native.apply(this,arguments);}finally{this.setTransform(m);}
+    };
+    ctx.fillText=inside(ctx.fillText);ctx.strokeText=inside(ctx.strokeText);
   }
 
   // one picture of the clip at `t` seconds from its start; returns null or the error text
@@ -220,6 +268,7 @@
       ctx.strokeText=function(){if(!hide)return stroke.apply(this,arguments);};
     }
     /* check:end */
+    keepPinnedTextInside(ctx,info,options,t);
     ctx.save();
     try{program.draw(ctx,t,info);}
     catch(error){ctx.restore();ctx.clearRect(0,0,canvas.width,canvas.height);/* check:start */delete ctx.fillText;delete ctx.strokeText;/* check:end */return String(error&&error.message||error);}

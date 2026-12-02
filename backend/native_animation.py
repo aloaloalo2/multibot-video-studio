@@ -10,6 +10,26 @@ import graphics
 import store
 
 
+def normalized_part(part: dict) -> dict:
+    """What the frame agent meant, made what the studio draws (user, 2 December 2026: artefacts must not happen by
+    default): a «gradient» with no colours is a fill of its colour (it drew the default cream), and a full-frame layer
+    written at x=0, y=0 as its top-left corner is moved to its centre (it showed a quarter of itself in the corner)."""
+    out = {}
+    if part.get('content_type') == 'gradient' and not isinstance(part.get('gradient'), dict):
+        if not part.get('color'):
+            return {'_drop': True}   # no colours at all: nothing the agent could have meant to see
+        out['content_type'] = 'shape'
+    width, height = float(part.get('width', 1) or 0), float(part.get('height', 1) or 0)
+    x, y = float(part.get('x', .5)), float(part.get('y', .5))
+    if width >= .9 and height >= .9 and abs(x) < .05 and abs(y) < .05:
+        dx, dy = width / 2, height / 2
+        out.update(x=x + dx, y=y + dy)
+        if part.get('keyframes'):
+            out['keyframes'] = [{**k, **({'x': k['x'] + dx} if 'x' in k else {}), **({'y': k['y'] + dy} if 'y' in k else {})}
+                                for k in part['keyframes']]
+    return out
+
+
 def place(ctx, spec: dict) -> None:
     number = int(spec['frame'])
     frame = next((f for f in (ctx.plan or {}).get('frames', []) if f['number'] == number), None)
@@ -48,6 +68,10 @@ def place(ctx, spec: dict) -> None:
         if kind not in {'animation', 'image', 'text'} or content not in {'shape', 'gradient', 'image', 'text'}:
             raise store.StudioError('Анімація використовує шари, текст і зображення. Відеофайл для неї не потрібний.', 400)
         part['kind'] = kind
+        part.update(normalized_part(part))
+        if part.pop('_drop', False):
+            continue
+        content = part.get('content_type', content) if kind == 'animation' else content
         if kind == 'animation':
             part['content_type'] = content
         if content == 'image':
