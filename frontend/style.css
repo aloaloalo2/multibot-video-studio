@@ -3859,3 +3859,10 @@ button.stream-media-placeholder:hover:not(:disabled){border-color:#777b87;backgr
 /* five round buttons at the foot of the sidebar (the YouTube one opens the competitors): a closer row that still fits */
 @media(min-width:561px){#channel-sidebar .sidebar-bottom{gap:9px}}
 #channel-sidebar .sidebar-bottom #competitors-open:hover{color:#ff3b30}
+
+/* export running: the edit buttons look unavailable, everything for watching stays alive (author, 2 December 2026) */
+body.export-locked .timeline-toolbar>:not(.timeline-zoom):not(#composition-tabs):not(.timeline-spacer):not(#timeline-title),body.export-locked .library-panel .asset-list,body.export-locked #inspector{opacity:.55}
+body.export-locked #project-title,body.export-locked #project-title *{user-select:text}
+.stream-add-row svg{display:block;width:13px;height:13px}
+.project-name[role=button]{cursor:pointer}
+body.export-locked .project-name{cursor:text;user-select:text}

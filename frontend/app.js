@@ -1117,7 +1117,7 @@ function renderProject() {
   const title=$('project-title');title.replaceChildren();
   const channelName=document.createElement('strong');channelName.title=state.channel?.name || '';channelName.innerHTML=state.channel?`${channelIdentityIcon(state.channel)}<span>${esc(state.channel.name)}</span>`:'Оберіть канал';title.append(channelName);
   if(state.project){
-    const name=document.createElement('button');name.type='button';name.className='project-name';name.title=`Перейменувати випуск «${state.project.name}»`;name.setAttribute('aria-label',`Перейменувати випуск «${state.project.name}»`);name.innerHTML=`${projectIcon}<span>${esc(state.project.name)}</span>`;name.addEventListener('click',()=>renameProject(state.project));title.append(name);
+    const name=document.createElement('span');name.setAttribute('role','button');name.tabIndex=0;name.className='project-name';name.title=`Перейменувати випуск «${state.project.name}»`;name.setAttribute('aria-label',`Перейменувати випуск «${state.project.name}»`);name.innerHTML=`${projectIcon}<span>${esc(state.project.name)}</span>`;name.addEventListener('click',()=>{if(String(getSelection()||'').length)return;if(exportIsActive()){status('Іде експорт: назву зараз не змінити, але її можна виділити й скопіювати.');return;}renameProject(state.project);});name.addEventListener('keydown',event=>{if(event.key==='Enter'&&!exportIsActive())renameProject(state.project);});title.append(name);
   }
   document.title='VideoKey Studio';   // the tab says only the studio, never the channel or episode (user, 19 November 2026)
   $('save-state').textContent='';
@@ -1700,6 +1700,7 @@ function renderInspector() {
 
 async function action(type,payload,message,options={}) {
   if(!state.project)throw new Error('Оберіть випуск.');
+  if(exportIsActive())throw new Error('Іде експорт: зміни в ролику зараз недоступні. Перегляд і таймлайн працюють.');
   if(state.busy)throw new Error('Попередня дія ще виконується.');
   if(type==='add_clip' && state.expandedGroup)payload={...payload,group_id:state.expandedGroup};
   const projectId=state.project.id,navigation=state.navigation,current=()=>state.project?.id===projectId&&state.navigation===navigation;state.busy=true;$('save-state').textContent='● Зберігається…';$('save-state').classList.remove('unsaved');
@@ -2031,10 +2032,11 @@ function exportTimeRemaining(seconds){
 }
 function updateExportLock(){
   const locked=exportIsActive();
-  for(const id of ['editor-workspace','timeline-content','project-plan','project-title'])$(id).inert=locked;
-  for(const control of $('editor-timeline').querySelector('.timeline-toolbar').children){
-    if(!control.classList.contains('timeline-zoom'))control.inert=locked;
-  }
+  // during an export the film can be watched, played, scrubbed and its text selected; only changes are held back
+  // (the author, 2 December 2026: «не все блокувалось намертво… назву виділити, скопіювати»)
+  for(const id of ['editor-workspace','timeline-content','project-plan','project-title'])$(id).inert=false;
+  for(const control of $('editor-timeline').querySelector('.timeline-toolbar').children)control.inert=false;
+  document.body.classList.toggle('export-locked',locked);
   $('undo').disabled=locked || !state.project?.can_undo;$('redo').disabled=locked || !state.project?.can_redo;
   const exportPercent=Math.max(0,Math.min(100,Math.round(state.job?.progress || 0)));
   $('export-open').innerHTML=locked?`${exportSpinner}<span>${state.job.status==='queued'?exportQueueLabel(state.job):`Експорт триває · ${exportPercent}%`}</span>`:exportButtonLabel;
