@@ -99,7 +99,9 @@ function updateProjectCard(card,project){
   }
   for(const button of card.querySelectorAll('.project-action'))button.setAttribute('aria-label',`${button.title} «${project.name}»`);
   // a paused episode keeps its round play button whatever was stopped (backend/episode_pause.py)
-  const controlKey=working?'working':project.episode_paused||stopped&&(making.paused||making.limit||/hit your \w+ limit|claude auth login|Failed to authenticate|вийшов з облікового запису/i.test(making.error||''))?'paused':'';
+  // any stopped run gets play, as «Продовжити створення ролика» on the page does: both call production-resume (user,
+  // 2 December 2026: «на карточці нема продовжити… Play нема» after a stop that was not a limit)
+  const controlKey=working?'working':project.episode_paused||stopped?'paused':'';
   if(card._controlKey!==controlKey){
     card.querySelector('.project-production-control')?.remove();
     if(controlKey){const control=productionControl(project.id,working);control.classList.add('project-production-control');card.append(control);}
