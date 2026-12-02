@@ -1,0 +1,9 @@
+.vk-comp{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:6px;height:36px;padding:0 14px;margin-left:8px;border-radius:18px;background:rgba(255,255,255,.1);color:#f1f1f1;font:500 14px/1 Roboto,Arial,sans-serif;cursor:pointer;white-space:nowrap;vertical-align:middle}
+.vk-comp:hover{background:rgba(255,255,255,.2)}
+.vk-comp[data-state=busy]{opacity:.6;cursor:wait}
+.vk-comp[data-state=done]{background:#1f6f43;color:#fff}
+.vk-comp[data-state=error]{background:#8a2a22;color:#fff}
+.vk-comp.vk-mini{position:absolute;z-index:50;top:8px;left:8px;height:28px;padding:0 10px;margin:0;font-size:12px;border-radius:14px;background:rgba(0,0,0,.78);opacity:0;transition:opacity .12s}
+.vk-host:hover>.vk-comp.vk-mini,.vk-comp.vk-mini[data-state=done],.vk-comp.vk-mini[data-state=error],.vk-comp.vk-mini[data-state=busy]{opacity:1}
+.vk-host{position:relative}
+html:not([dark]) .vk-comp:not(.vk-mini){background:rgba(0,0,0,.05);color:#0f0f0f}

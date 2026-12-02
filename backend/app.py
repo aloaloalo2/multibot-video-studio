@@ -2027,8 +2027,9 @@ class Handler(BaseHTTPRequestHandler):
             raise store.StudioError("Невірна адреса запиту", 403)
         origin = self.headers.get("Origin")
         # the one exception: Multi Bot's button «→ VideoKey» in YouTube Studio's «Фонотека» hands a downloaded track to the
-        # music library (backend/music_library.py import_download), from the extension's own background page
-        if origin and origin.startswith("chrome-extension://") and (self.path, self.command) in {("/api/music-library/import", "POST"), ("/api/music-library/ids", "GET")}:
+        # music library (backend/music_library.py import_download), from the extension's own background page; the «VideoKey: конкуренти»
+        # extension (browser-helper/competitors) adds a YouTube channel to the shared competitors the same way
+        if origin and origin.startswith("chrome-extension://") and (self.path, self.command) in {("/api/music-library/import", "POST"), ("/api/music-library/ids", "GET"), ("/api/competitors", "POST")}:
             return
         if origin and origin not in {"http://" + item for item in allowed_hosts}:
             raise store.StudioError("Запит з іншої сторінки заблоковано", 403)

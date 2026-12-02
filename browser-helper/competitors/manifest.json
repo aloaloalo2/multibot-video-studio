@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "VideoKey: конкуренти",
+  "version": "1.0",
+  "description": "Кнопка «+ у конкуренти» на сторінках YouTube: додає канал у спільний список студії VideoKey.",
+  "host_permissions": ["http://127.0.0.1:8770/*"],
+  "background": {"service_worker": "background.js"},
+  "content_scripts": [{
+    "matches": ["https://www.youtube.com/*"],
+    "js": ["content.js"],
+    "css": ["content.css"],
+    "run_at": "document_idle"
+  }]
+}
