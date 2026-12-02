@@ -155,6 +155,46 @@ def paused_projects() -> list[dict]:
     return out
 
 
+def stopped_export_projects() -> list[dict]:
+    """Every episode whose latest export stopped (failed, or cut by a restart) and that the card offers to continue:
+    the second pill of the sidebar, «2 експорти зупинилися», with one round play for them all (user, 2 December 2026:
+    «там, де експорт зупинився, таку саму кнопку універсальну зроби»)."""
+    out = []
+    for pid, job in stopped_exports().items():
+        try:
+            if active_export(pid):
+                continue
+            item = store.listed_project(store.project_dir(pid) / "project.json")
+            if item.get("deleted_at") or (store.read_json(published.path(pid), {}) or {}).get("at"):
+                continue   # a published film shows no «Експорт зупинився» on its card either
+            out.append({"id": pid, "name": item.get("name"), "channel_id": item.get("channel_id"), "progress": job.get("progress")})
+        except (store.StudioError, OSError, ValueError, TypeError, KeyError, AttributeError):
+            continue
+    return out
+
+
+def resume_stopped_exports() -> dict:
+    """The pill's round play: each stopped export starts again as its card's «Продовжити» starts it, and they stand in
+    the one export queue. One that cannot start is named; the others still go."""
+    started, errors = [], []
+    for item in stopped_export_projects():
+        try:
+            project = store.load_project(item["id"])
+            start_export(project, True, channel_bitrate(project))
+            started.append(item["id"])
+        except store.StudioError as failure:
+            errors.append(f"{item.get('name')}: {failure}")
+    return {"started": started, "errors": errors}
+
+
+def channel_bitrate(project: dict) -> int:
+    """The quality the channel chose, as the card's «Експортувати» and «Автоекспорт» export."""
+    settings = store.read_channel_settings(store.get_channel_folder(project["channel_id"]), {}) or {}
+    quality = "max" if settings.get("video_quality") == "max" else store.DEFAULT_VIDEO_QUALITY   # «Стандартна» is gone (26 November 2026)
+    return store.video_bitrates(int(project.get("width") or 1920), int(project.get("height") or 1080),
+                                int(project.get("fps") or 25))[store.VIDEO_QUALITIES.index(quality)]
+
+
 def bad_request_note(path: str, error: Exception) -> str:
     """What a request missed, in one line an agent can act on: «Невірні параметри запиту» alone cost the frame agents a
     turn or two of guessing each time (426 such answers in the log of 2 December 2026, 181 of them /actions without
@@ -2268,7 +2308,7 @@ class Handler(BaseHTTPRequestHandler):
                       if entry['job'].get('status') in {'queued','running','cancelling'}]
             return self.json_response({'jobs':jobs})
         if path == "/api/paused-projects":
-            return self.json_response({"projects": paused_projects()})
+            return self.json_response({"projects": paused_projects(), "exports": stopped_export_projects()})
         if path == "/api/studio/status":
             with JOBS_LOCK:
                 jobs = [dict(entry['job']) for entry in ACTIVE_EXPORTS.values()]
@@ -2858,6 +2898,8 @@ class Handler(BaseHTTPRequestHandler):
                 except store.StudioError as failure:
                     errors.append(f"{item.get('name')}: {failure}")
             return self.json_response({"resumed": resumed, "errors": errors})
+        if path == "/api/stopped-exports/resume" and method == "POST":
+            return self.json_response(resume_stopped_exports(), 202)
         match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/production-resume", path)
         if match and method == "POST":
             part = body.get("part") if isinstance(body, dict) and body.get("part") in episode_pause.PARTS else None
@@ -3048,11 +3090,7 @@ class Handler(BaseHTTPRequestHandler):
             project = store.load_project(match.group(1))
             bitrate = body.get("video_bitrate")
             if body.get("channel_quality") is True and bitrate is None:
-                # the card's «Експортувати»: the quality the channel chose, as «Автоекспорт» exports
-                settings = store.read_channel_settings(store.get_channel_folder(project["channel_id"]), {}) or {}
-                quality = "max" if settings.get("video_quality") == "max" else store.DEFAULT_VIDEO_QUALITY   # «Стандартна» is gone (26 November 2026)
-                bitrate = store.video_bitrates(int(project.get("width") or 1920), int(project.get("height") or 1080),
-                                               int(project.get("fps") or 25))[store.VIDEO_QUALITIES.index(quality)]
+                bitrate = channel_bitrate(project)   # the card's «Експортувати»
             return self.json_response({"job": start_export(project, body.get("confirm_export") is True,
                                                            int(bitrate) if isinstance(bitrate, (int, float)) else None,
                                                            stream_optimized=body.get('stream_optimized') is True,

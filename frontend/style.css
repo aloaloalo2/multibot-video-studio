@@ -3838,7 +3838,8 @@ button.stream-media-placeholder:hover:not(:disabled){border-color:#777b87;backgr
 .stream-add-row:hover{background:rgba(255,255,255,.12);color:#fff}
 .stream-sound-note{margin:4px 10px 6px;color:#8d909a;font-size:12px}
 /* episodes waiting for play, above the sidebar's round buttons (user, 2 December 2026) */
-#channel-sidebar .paused-pill{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:12px 11px 0;padding:5px 5px 5px 14px;border:1px solid var(--ui-outline-border);border-radius:999px;color:#e8eaf0;font-size:13px;flex-shrink:0}
-#channel-sidebar .paused-pill[hidden]{display:none}
-#channel-sidebar .paused-pill:not([hidden]) + .sidebar-bottom{margin-top:0}
-#channel-sidebar .paused-pill{margin-top:auto}
+#channel-sidebar .paused-pills{display:flex;flex-direction:column;gap:6px;margin:auto 11px 0;padding-top:12px;flex-shrink:0}
+#channel-sidebar .paused-pills[hidden],#channel-sidebar .paused-pill[hidden]{display:none}
+#channel-sidebar .paused-pills:not([hidden]) + .sidebar-bottom{margin-top:0}
+#channel-sidebar .paused-pill{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:5px 5px 5px 14px;border:1px solid var(--ui-outline-border);border-radius:999px;color:#e8eaf0;font-size:13px}
+#channel-sidebar .paused-pill-text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

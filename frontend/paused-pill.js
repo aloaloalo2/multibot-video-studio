@@ -1,32 +1,55 @@
-// A pill above the sidebar's round buttons while any episode of any channel waits for play: «4 проєкти на паузі» and
-// one round play that resumes them all, as each card's own play does (user, 2 December 2026).
+// Pills above the sidebar's round buttons, each with one round play for everything it counts (user, 2 December 2026):
+// «4 проєкти на паузі» while episodes of any channel wait for play (the play resumes them all, as each card's own play
+// does), and «2 експорти зупинилися» while exports stopped half way (the play starts them all again, as the card's
+// «Експорт зупинився · Продовжити» does; they stand in the one export queue).
 (function(){
-  const word=n=>{const t=n%10,h=n%100;return t===1&&h!==11?'проєкт':t>=2&&t<=4&&(h<12||h>14)?'проєкти':'проєктів';};
-  let pill=null,busy=false;
+  const plural=(n,one,few,many)=>{const t=n%10,h=n%100;return t===1&&h!==11?one:t>=2&&t<=4&&(h<12||h>14)?few:many;};
+  const PILLS=[
+    {key:'projects',resume:'/api/paused-projects/resume',title:'Продовжити всі',aria:'Продовжити всі проєкти на паузі',
+      text:n=>`${n} ${plural(n,'проєкт','проєкти','проєктів')} на паузі`,tip:item=>item.name},
+    {key:'exports',resume:'/api/stopped-exports/resume',title:'Продовжити всі експорти',aria:'Продовжити всі зупинені експорти',
+      text:n=>`${n} ${plural(n,'експорт зупинився','експорти зупинилися','експортів зупинилося')}`,
+      tip:item=>`${item.name} · ${Math.round(Number(item.progress)||0)}%`},
+  ];
+  let box=null,busy=false;
   function ensure(){
-    if(pill)return pill;
+    if(box)return box;
     const bottom=document.querySelector('#channel-sidebar .sidebar-bottom');if(!bottom)return null;
-    pill=document.createElement('div');pill.className='paused-pill';pill.hidden=true;
-    pill.innerHTML='<span class="paused-pill-text"></span><button type="button" class="production-control paused-pill-play" title="Продовжити всі" aria-label="Продовжити всі проєкти на паузі"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 10 7-10 7z" fill="currentColor"/></svg></button>';
-    bottom.before(pill);
-    pill.querySelector('button').addEventListener('click',async()=>{
-      const button=pill.querySelector('button');button.disabled=true;busy=true;
-      try{const result=await api('/api/paused-projects/resume','POST',{});
-        if(result.errors?.length)status(result.errors.join(' · '),true);
-      }catch(error){status(error.message,true);}
-      finally{button.disabled=false;busy=false;refresh();if(typeof refreshProjects==='function')refreshProjects();}
-    });
-    return pill;
+    box=document.createElement('div');box.className='paused-pills';box.hidden=true;
+    for(const kind of PILLS){
+      const pill=document.createElement('div');pill.className='paused-pill';pill.dataset.kind=kind.key;pill.hidden=true;
+      pill.innerHTML=`<span class="paused-pill-text"></span><button type="button" class="production-control paused-pill-play" title="${kind.title}" aria-label="${kind.aria}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 10 7-10 7z" fill="currentColor"/></svg></button>`;
+      const button=pill.querySelector('button');
+      button.addEventListener('click',async()=>{
+        button.disabled=true;busy=true;
+        try{const result=await api(kind.resume,'POST',{});
+          if(result.errors?.length)status(result.errors.join(' · '),true);
+        }catch(error){status(error.message,true);}
+        finally{
+          button.disabled=false;busy=false;refresh();
+          if(typeof refreshProjects==='function')refreshProjects();
+          if(kind.key==='exports'&&typeof pollOverviewExports==='function')pollOverviewExports(true);
+        }
+      });
+      box.append(pill);
+    }
+    bottom.before(box);
+    return box;
   }
   async function refresh(){
     if(document.hidden||busy)return;
-    const box=ensure();if(!box)return;
+    const holder=ensure();if(!holder)return;
     try{
-      const {projects=[]}=await api('/api/paused-projects');
-      box.hidden=!projects.length;
-      const text=`${projects.length} ${word(projects.length)} на паузі`;
-      const label=box.querySelector('.paused-pill-text');if(label.textContent!==text)label.textContent=text;
-      box.title=projects.map(p=>p.name).join('\n');
+      const answer=await api('/api/paused-projects');
+      let shown=0;
+      for(const kind of PILLS){
+        const items=answer[kind.key]||[],pill=holder.querySelector(`[data-kind="${kind.key}"]`);
+        pill.hidden=!items.length;if(items.length)shown++;
+        const text=kind.text(items.length),label=pill.querySelector('.paused-pill-text');
+        if(label.textContent!==text)label.textContent=text;
+        pill.title=items.map(kind.tip).join('\n');
+      }
+      holder.hidden=!shown;
     }catch{}
   }
   window.refreshPausedPill=refresh;
