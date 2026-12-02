@@ -3768,3 +3768,49 @@ button.create-action svg{width:17px;height:17px;flex:none;fill:none;stroke:curre
 .stream-media-placeholder{display:grid;place-items:center;box-sizing:border-box;width:100%;aspect-ratio:16/9;padding:10px;border:1px dashed #44464f;border-radius:12px;background:#191a1e;color:#c7c9d2;text-align:center;font-size:13px}
 button.stream-media-placeholder:hover:not(:disabled){border-color:#777b87;background:#222329}
 .stream-upscale-footer:has(.stream-upscale-button[hidden]):has(.stream-upscale-progress:empty){display:none}
+/* A 24/7 stream channel hears only music (user, 2 December 2026: «Для трансляції 24/7… SFX прибери, звуки переходів прибери
+   взагалі. Залишаємо лише музика… не галочками… Бібліотека музики, та й все»): the library to listen to, nothing to tick */
+.channel-settings-open[data-project-type="stream_24_7"] .settings-sound .sound-row:has(.channel-sound-sfx),.channel-settings-open[data-project-type="stream_24_7"] .settings-sound .sound-row.regular-only,.channel-settings-open[data-project-type="stream_24_7"] .settings-sound .sound-switch,.channel-settings-open[data-project-type="stream_24_7"] #music-library .check input,.channel-settings-open[data-project-type="stream_24_7"] #music-library-count{display:none!important}
+.channel-settings-open[data-project-type="stream_24_7"] .channel-sound-music-library>summary{pointer-events:none}
+.channel-settings-open[data-project-type="stream_24_7"] .channel-sound-music-library>summary::marker,.channel-settings-open[data-project-type="stream_24_7"] .channel-sound-music-library>summary::-webkit-details-marker{display:none;content:''}
+.channel-settings-open[data-project-type="stream_24_7"] #music-library.sound-off{opacity:1;pointer-events:auto}
+.stream-music-picker{position:fixed;z-index:1000;width:min(440px,calc(100vw - 16px));max-height:min(460px,70vh);display:flex;flex-direction:column;padding:10px;border:1px solid #34363e;border-radius:12px;background:#1c1d22;box-shadow:0 12px 32px #0008;color:#e6e7ea}
+.stream-music-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 4px 8px}
+.stream-music-head strong{font-size:13px;font-weight:600}
+.stream-music-file,.stream-music-take{padding:4px 9px;border:0;border-radius:7px;background:#2c2e35;color:#d6d8de;font-size:12px;cursor:pointer;white-space:nowrap}
+.stream-music-file:hover,.stream-music-take:hover{background:#3a3c45;color:#fff}
+.stream-music-take:disabled,.stream-music-file:disabled{opacity:.5;cursor:wait}
+.stream-music-list{overflow:auto;min-height:0;flex:1;font-size:13px}
+.stream-music-group{padding:8px 6px 3px;color:#8e919b;font-size:11px;text-transform:uppercase;letter-spacing:.04em}
+.stream-music-track{display:flex;align-items:center;gap:8px;min-width:0;padding:3px 4px;border-radius:8px}
+.stream-music-track:hover{background:#ffffff08}
+.stream-music-name{min-width:0;flex:0 1 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stream-music-track small{min-width:0;flex:1;color:#8e919b;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stream-music-track .stream-music-time{flex:0 0 auto;font-variant-numeric:tabular-nums}
+.stream-music-hint{margin:8px 4px 0;color:#8e919b;font-size:11px;line-height:1.4}
+.settings-sound .music-library-hint{display:none;margin:10px 6px 2px;color:var(--muted,#999da8);font-size:12px}
+.channel-settings-open[data-project-type="stream_24_7"] .settings-sound .music-library-hint{display:block}
+/* the music step of a stream's own idea (frontend/episode-ideas.js ownMusic) */
+.stream-idea-music{display:flex;flex-direction:column;gap:6px;min-height:0}
+.stream-idea-music .stream-music-list{max-height:min(380px,48vh);overflow:auto}
+.stream-idea-music-head{margin:2px 4px 4px;color:var(--muted,#999da8);font-size:12px}
+.stream-idea-track{cursor:pointer;border:1px solid transparent;transition:background .15s ease,border-color .15s ease}
+.stream-idea-track:focus-visible{outline:2px solid #6fd3b8;outline-offset:1px}
+.stream-idea-track.chosen{background:#6fd3b81a;border-color:#6fd3b866}
+.stream-idea-mark{flex:0 0 22px;height:22px;display:grid;place-items:center;border:1px solid #ffffff2e;border-radius:50%;color:#0f1112;font-size:11px;font-weight:600}
+.stream-idea-track.chosen .stream-idea-mark{background:#6fd3b8;border-color:#6fd3b8}
+.stream-idea-back{align-self:flex-start;margin:0 0 8px;padding:5px 10px;border:1px solid #ffffff1f;border-radius:14px;background:transparent;color:#c9cbd2;font-size:12px;cursor:pointer}
+.stream-idea-back:hover{background:#ffffff0d;color:#fff}
+.stream-idea-chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 2px 4px}
+.stream-idea-chips button{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border:1px solid #ffffff1f;border-radius:999px;background:transparent;color:#c9cbd2;font-size:12px;cursor:pointer;transition:background .15s ease,border-color .15s ease,color .15s ease}
+.stream-idea-chips button small{color:#8e919b;font-size:11px}
+.stream-idea-chips button:hover{background:#ffffff0d;color:#fff}
+.stream-idea-chips button[aria-pressed="true"]{background:#6fd3b81f;border-color:#6fd3b8aa;color:#e8fff8}
+.stream-idea-chips button[aria-pressed="true"] small{color:#9fe3cf}
+.stream-idea-track{flex-wrap:wrap}
+.stream-idea-track .music-seek{margin:2px 30px 4px 34px}
+.stream-idea-track.active{background:#ffffff0a}
+.stream-idea-track.chosen.active{background:#6fd3b824}
+.stream-music-list [hidden]{display:none!important}
+
+.drop-ready{outline:2px dashed var(--accent,#6aa9ff);outline-offset:-3px;}

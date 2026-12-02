@@ -238,13 +238,16 @@ function renderUniversalTimeline(){
       add.addEventListener('click',event=>{event.stopPropagation();file.click();});
       file.addEventListener('change',async()=>{const chosen=file.files?.[0];file.value='';if(!chosen||state.project?.id!==pid)return;add.disabled=true;
         try{await addStreamVideo(chosen,pid,layerId);}catch(error){status(error.message,true);}finally{add.disabled=false;}});
+      const drop=chosen=>{if(!chosen||state.project?.id!==pid||add.disabled)return;add.disabled=true;
+        addStreamVideo(chosen,pid,layerId).catch(error=>status(error.message,true)).finally(()=>{add.disabled=false;});};
+      if(typeof streamVideoDropTarget==='function')streamVideoDropTarget(add,drop);
       heading.prepend(add,file);
     }
     if(stream&&layer.name==='Музика'&&!(layer.clips||[]).length&&!state.expandedGroup){
       name.remove();const add=document.createElement('button');add.type='button';add.className='stream-layer-add';add.textContent='＋ Додати музику';
       const file=document.createElement('input');file.type='file';file.accept='audio/*,.mp3,.wav,.m4a';file.hidden=true;const pid=state.project.id,layerId=layer.id;
-      add.onclick=event=>{event.stopPropagation();file.click();};
-      file.onchange=async()=>{const chosen=file.files?.[0];file.value='';if(!chosen||state.project?.id!==pid)return;add.disabled=true;try{const asset=await uploadLocalMedia(chosen);if(!asset||state.project?.id!==pid)return;const target=layers().find(item=>item.id===layerId);if(!target)throw new Error('Доріжка більше недоступна.');if((target.clips||[]).length)throw new Error('Доріжка вже містить матеріал. Файл збережено в медіатеці.');const duration=Number(asset.duration);if(asset.kind!=='audio'||!Number.isFinite(duration)||duration<=0)throw new Error('Не вдалося визначити тривалість аудіо.');await action('add_clip',{layer_id:layerId,kind:'audio',asset_id:asset.id,start:0,duration,volume:1,title:asset.name||chosen.name},'Музику додано на таймлайн.');}catch(error){status(error.message,true);}finally{add.disabled=false;}};
+      add.onclick=event=>{event.stopPropagation();if(typeof openStreamMusicPicker==='function')openStreamMusicPicker(add,pid,layerId,()=>file.click());else file.click();};   // the studio's music library first (frontend/stream-music.js)
+      file.onchange=async()=>{const chosen=file.files?.[0];file.value='';if(!chosen||state.project?.id!==pid)return;add.disabled=true;try{const asset=await uploadLocalMedia(chosen);await placeStreamMusic(asset,pid,layerId,asset?.name||chosen.name);}catch(error){status(error.message,true);}finally{add.disabled=false;}};
       heading.prepend(add,file);
     }
     const occupiedUntil=[];

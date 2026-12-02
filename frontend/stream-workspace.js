@@ -1,7 +1,8 @@
 // Loop episodes have a visual idea and media, not a narration script.
 async function addStreamVideo(file,pid,layerId){
   if(!file||state.project?.id!==pid)return;
-  const asset=await uploadLocalMedia(file);
+  // a video dragged from the project's media library is already uploaded; a file from Finder is uploaded first
+  const asset=file.libraryAsset||await uploadLocalMedia(file);
   if(!asset||state.project?.id!==pid)return;
   const layer=layers().find(item=>item.id===layerId);
   if(!layer)throw new Error('Шар більше недоступний.');
@@ -9,6 +10,22 @@ async function addStreamVideo(file,pid,layerId){
   const duration=Number(asset.duration);
   if(asset.kind!=='video'||!Number.isFinite(duration)||duration<=0)throw new Error('Не вдалося визначити тривалість відео.');
   await action('add_clip',{layer_id:layerId,kind:'video',asset_id:asset.id,start:0,duration,volume:1,title:asset.name||file.name},'Відео додано на таймлайн.');
+}
+
+// «＋ Додати відео» takes a video dropped from Finder or dragged from the project's media library (user, 2 December 2026)
+function streamVideoDropTarget(element,onFile){
+  const kinds=event=>Array.from(event.dataTransfer?.types||[]);
+  element.addEventListener('dragover',event=>{const t=kinds(event);if(t.includes('Files')||t.includes('application/x-videostudio-asset')){event.preventDefault();event.stopPropagation();element.classList.add('drop-ready');}});
+  element.addEventListener('dragleave',()=>element.classList.remove('drop-ready'));
+  element.addEventListener('drop',event=>{
+    const t=kinds(event);if(!t.includes('Files')&&!t.includes('application/x-videostudio-asset'))return;
+    event.preventDefault();event.stopPropagation();element.classList.remove('drop-ready');
+    if(event.dataTransfer.files?.length){onFile(event.dataTransfer.files[0]);return;}
+    let dragged={};try{dragged=JSON.parse(event.dataTransfer.getData('application/x-videostudio-asset')||'{}');}catch{}
+    const asset=typeof assetById==='function'&&assetById(dragged.id);
+    if(!asset||asset.kind!=='video'){status('Перетягніть відео.',true);return;}
+    onFile({libraryAsset:asset,name:asset.name});
+  });
 }
 
 function streamWorkspaceMode(){return !!state.project && state.channel?.settings?.stream_24_7===true;}
@@ -84,8 +101,7 @@ function renderStreamWorkspace(panel){
       };
       button.onclick=()=>picker.click();
       picker.onchange=()=>{const file=picker.files?.[0];picker.value='';add(file);};
-      button.ondragover=event=>{if(Array.from(event.dataTransfer.types).includes('Files'))event.preventDefault();};
-      button.ondrop=event=>{event.preventDefault();add(event.dataTransfer.files[0]);};
+      streamVideoDropTarget(button,add);
       card.append(button,picker);return;
     }
     const button=document.createElement('button');button.type='button';button.className='stream-cover-image';button.setAttribute('aria-label','Відкрити відео');
