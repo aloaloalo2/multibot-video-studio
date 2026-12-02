@@ -1,6 +1,6 @@
 // Pills above the sidebar's round buttons, each with one round play for everything it counts (user, 2 December 2026):
 // «4 проєкти на паузі» while episodes of any channel wait for play (the play resumes them all, as each card's own play
-// does), and «2 експорти зупинилися» while exports stopped half way (the play starts them all again, as the card's
+// does), and «2 експорти зупинено» while exports stopped half way (the play starts them all again, as the card's
 // «Експорт зупинився · Продовжити» does; they stand in the one export queue).
 (function(){
   const plural=(n,one,few,many)=>{const t=n%10,h=n%100;return t===1&&h!==11?one:t>=2&&t<=4&&(h<12||h>14)?few:many;};
@@ -8,7 +8,8 @@
     {key:'projects',resume:'/api/paused-projects/resume',title:'Продовжити всі',aria:'Продовжити всі проєкти на паузі',
       text:n=>`${n} ${plural(n,'проєкт','проєкти','проєктів')} на паузі`,tip:item=>item.name},
     {key:'exports',resume:'/api/stopped-exports/resume',title:'Продовжити всі експорти',aria:'Продовжити всі зупинені експорти',
-      text:n=>`${n} ${plural(n,'експорт зупинився','експорти зупинилися','експортів зупинилося')}`,
+      // «зупинено» fits the sidebar's width up to nine; «зупинилися» was cut with an ellipsis already at two
+      text:n=>`${n} ${plural(n,'експорт','експорти','експортів')} зупинено`,
       tip:item=>`${item.name} · ${Math.round(Number(item.progress)||0)}%`},
   ];
   let box=null,busy=false;

@@ -36,11 +36,11 @@ test('each pill shows only while it has something to continue and says how many'
  const g=fixture({projects:[{name:'А'},{name:'Б'},{name:'В'},{name:'Г'}],exports:[{name:'Фільм',progress:40.4}]});await g.context.window.refreshPausedPill();
  assert.equal(g.holder.hidden,false);
  assert.equal(g.pill('projects').querySelector('.paused-pill-text').textContent,'4 проєкти на паузі');
- assert.equal(g.pill('exports').querySelector('.paused-pill-text').textContent,'1 експорт зупинився');
+ assert.equal(g.pill('exports').querySelector('.paused-pill-text').textContent,'1 експорт зупинено');
  assert.equal(g.pill('exports').title,'Фільм · 40%');
  const h=fixture({projects:[],exports:[{name:'1'},{name:'2'},{name:'3'},{name:'4'},{name:'5'}]});await h.context.window.refreshPausedPill();
  assert.equal(h.pill('projects').hidden,true);assert.equal(h.holder.hidden,false);
- assert.equal(h.pill('exports').querySelector('.paused-pill-text').textContent,'5 експортів зупинилося');
+ assert.equal(h.pill('exports').querySelector('.paused-pill-text').textContent,'5 експортів зупинено');
 });
 test('the round play of the exports pill starts them all again and says what could not start',async()=>{
  const f=fixture({projects:[],exports:[{name:'А'},{name:'Б'}],failures:['Б: Немає озвучки']});await f.context.window.refreshPausedPill();

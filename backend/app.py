@@ -157,7 +157,7 @@ def paused_projects() -> list[dict]:
 
 def stopped_export_projects() -> list[dict]:
     """Every episode whose latest export stopped (failed, or cut by a restart) and that the card offers to continue:
-    the second pill of the sidebar, «2 експорти зупинилися», with one round play for them all (user, 2 December 2026:
+    the second pill of the sidebar, «2 експорти зупинено», with one round play for them all (user, 2 December 2026:
     «там, де експорт зупинився, таку саму кнопку універсальну зроби»)."""
     out = []
     for pid, job in stopped_exports().items():
