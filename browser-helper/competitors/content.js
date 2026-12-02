@@ -61,6 +61,7 @@
   }
   function cards() {
     for (const card of document.querySelectorAll(CARDS)) {
+      if (card.parentElement?.closest(CARDS)) continue;   // the home page nests a lockup inside a rich item: one button per video
       if (card.querySelector(':scope .vk-comp')) continue;
       const url = channelLink(card); if (!url) continue;
       const host = card.querySelector('ytd-thumbnail,yt-thumbnail-view-model,a#thumbnail,.yt-lockup-view-model__content-image') || card;
