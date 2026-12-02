@@ -15,13 +15,22 @@ function coverFixture(){
   }};
   const context=vm.createContext({document,Date:{now:()=>now}});vm.runInContext(cards,context);
   const update=project=>context.updateProjectCardCover(card,{id:'p',...project});
-  return {card,classes,images,update,advance:ms=>now+=ms};
+  return {card,classes,images,update,context,advance:ms=>now+=ms};
 }
 test('status and revision changes keep a mounted preview with the same file version',async()=>{
   const {card,classes,images,update}=coverFixture();
   update({preview_mtime:100,revision:1,updated_at:1});const first=card.image;await first.events.load();
   for(let n=2;n<40;n++)update({preview_mtime:100,revision:n,updated_at:n,production_request:{made:n}});
   assert.equal(images.length,1);assert.equal(card.image,first);assert.ok(classes.has('cover-ready'));
+});
+test('a picture the page has already loaded stands at once on a new card, a new picture fades in',async()=>{
+  const {card,classes,images,update,context}=coverFixture();
+  update({preview_mtime:7});assert.equal(card.image.loading,'lazy');assert.ok(!classes.has('cover-instant'));
+  await card.image.events.load();
+  // the same episode's card built again, as after a switch to another channel and back
+  const again={image:null,blur:null,classList:card.classList,querySelector:selector=>selector==='.project-cover-blur'?again.blur:again.image,append:node=>{again.image=node;}};
+  context.updateProjectCardCover(again,{id:'p',preview_mtime:7});
+  assert.equal(again.image.loading,'eager');assert.ok(classes.has('cover-instant'));assert.equal(images.length,2);
 });
 test('a changed cover waits for decoding without hiding the previous picture',async()=>{
   const {card,classes,images,update}=coverFixture();

@@ -420,11 +420,15 @@ async function selectChannel(id,{updateUrl=true,loadProjects=true}={}) {
   // the list of a busy studio can take a second or two: the clicked channel lights up at once, so the click is seen
   // (user, 15 November 2026: «інколи нажимаю на канал, а воно мені не відкриває»)
   for(const row of document.querySelectorAll('#channel-list .channel-item'))row.classList.toggle('active',row.dataset.channelId===id);
-  $('channel-list').classList.toggle('channel-opening',loadProjects);
+  // a channel read before opens at once from the page's memory, and the fresh list replaces it when the server answers
+  // (user, 2 December 2026: «миттєво, щоб все підгружалося»): a busy studio took up to two seconds to answer the click
+  const remembered=loadProjects?channelLists().get(id):null;
+  $('channel-list').classList.toggle('channel-opening',loadProjects&&!remembered);
   let data;
-  try{data=loadProjects?await api(`/api/projects?channel=${encodeURIComponent(id)}`):{projects:[]};}
+  try{data=remembered?{projects:remembered}:loadProjects?await api(`/api/projects?channel=${encodeURIComponent(id)}`):{projects:[]};}
   catch(error){if(navigation===state.navigation){$('channel-list').classList.remove('channel-opening');renderChannels();}throw error;}
   if(navigation!==state.navigation)return false;
+  if(loadProjects&&!remembered)channelLists().set(id,data.projects||[]);
   $('channel-list').classList.remove('channel-opening');
   state.channel=channel;state.view='editor';
   state.project=null; state.selected=null;state.selectedTransition=null; state.assets=[]; state.pixabay=[];state.projects=data.projects || [];
@@ -432,7 +436,31 @@ async function selectChannel(id,{updateUrl=true,loadProjects=true}={}) {
   if(updateUrl)syncRoute();
   renderProject();
   status('');
+  if(remembered)refreshProjects().catch(error=>console.warn('Не вдалося оновити список випусків',error));
+  rememberEveryChannel();
   return true;
+}
+
+// Every channel's list as the page last read it. The lists of the channels not opened yet are read once, in one request,
+// when the page is idle after its first channel, so the first click on each of them is instant too.
+function channelLists(){return state.channelLists||(state.channelLists=new Map());}
+let everyChannelAsked=false;
+function rememberEveryChannel(){
+  if(everyChannelAsked)return;everyChannelAsked=true;
+  const read=async()=>{
+    try{
+      const result=await api('/api/projects');
+      const lists=new Map(state.channels.map(channel=>[channel.id,[]]));
+      for(const project of result.projects||[])lists.get(project.channel_id)?.push(project);
+      for(const [id,projects] of lists)if(!channelLists().has(id))channelLists().set(id,projects);
+      // their covers too, so the cards of the next channel stand with pictures at once
+      for(const project of result.projects||[]){
+        if(project.channel_id===state.channel?.id)continue;
+        const url=typeof projectCoverUrl==='function'?projectCoverUrl(project):null;if(url&&!loadedCovers.has(url)){const image=new Image();image.decoding='async';image.onload=()=>loadedCovers.add(url);image.src=url;}
+      }
+    }catch(error){everyChannelAsked=false;}
+  };
+  (globalThis.requestIdleCallback||(run=>setTimeout(run,1500)))(()=>read(),{timeout:4000});
 }
 
 function projectActions(project,current=()=>project){
@@ -482,6 +510,7 @@ async function refreshProjects(){
   if(overviewProjectRequests.has(key))return overviewProjectRequests.get(key);
   const request=(async()=>{
     const result=await api(`/api/projects?channel=${encodeURIComponent(channelId)}`);
+    (state.channelLists||(state.channelLists=new Map())).set(channelId,result.projects||[]);
     if(state.channel?.id!==channelId||state.navigation!==navigation)return;
     state.projects=result.projects || [];renderOverview();
   })().finally(()=>overviewProjectRequests.delete(key));

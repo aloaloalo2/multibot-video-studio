@@ -128,20 +128,29 @@ def paused_projects() -> list[dict]:
     uses for its round play (user, 2 December 2026: «таблетка… 4 проекти на паузі… play всіх проектів»)."""
     import completion_notices
     out = []
-    for item in store.list_projects(None):
-        pid = item['id']
+    if not store.PROJECTS_ROOT.is_dir():
+        return out
+    # each project.json as the list keeps it and only what the pill asks: the whole list (covers, plans, pictures of
+    # every film) took a second of a busy server every twenty seconds for a number that is mostly zero
+    for folder in store.PROJECTS_ROOT.iterdir():
         try:
+            item = store.listed_project(folder / "project.json")
+            if item.get("deleted_at"):
+                continue
+            pid = item['id']
             if pid in production.ACTIVE:
                 continue
             waiting = episode_pause.resumable(pid)
-            request = item.get('production_request') or {}
+            request = (item.get('production_request') or {}) if not waiting else {}
+            if request.get('status') == 'failed':
+                request = store.production_state(item) or {}   # with «made», counted only for a stopped run
             if not waiting and request.get('status') == 'failed':
                 exported = ((store.read_json(completion_notices.path(pid), {}) or {}).get('export') or {}).get('at', 0)
                 total, made = int(request.get('frames') or 0), int(request.get('made') or 0)
                 waiting = not exported > float(request.get('finished_at') or 0) and (made < total or (request.get('quality') or {}).get('passed') is False)
             if waiting:
                 out.append({'id': pid, 'name': item.get('name'), 'channel_id': item.get('channel_id')})
-        except (store.StudioError, OSError, ValueError, TypeError):
+        except (store.StudioError, OSError, ValueError, TypeError, KeyError, AttributeError):
             continue
     return out
 

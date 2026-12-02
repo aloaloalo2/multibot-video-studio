@@ -1027,6 +1027,25 @@ def listed_project(path: Path) -> dict:
     return item
 
 
+_LISTED_ROWS: dict = {}
+
+
+def _listed_row(path: Path, item: dict) -> dict:
+    """What a card shows that depends on the timeline alone, counted once per version of project.json: the list walked
+    every clip of every film for its cover, its clip count and its pictures on each read, every few seconds (user,
+    2 December 2026: «швидкість… щоб студія… жерла дуже мало ресурсів»). The pictures of a Razgon film also count the
+    frames drawn as code, which change while its agent works without touching project.json: those stay counted live
+    (None here) until the run is over."""
+    cached = _LISTED_ROWS.get(str(path))
+    if cached and cached[0] is item:
+        return cached[1]
+    running = (item.get("production_request") or {}).get("status") in {"requested", "in_progress", "failed"}
+    row = {"cover": project_cover_asset(item), "scene_count": sum(len(track.get("clips", [])) for track in item.get("tracks", [])),
+           "pictures": None if running and razgon_link(item) else picture_count(item)}
+    _LISTED_ROWS[str(path)] = (item, row)
+    return row
+
+
 def list_projects(cid: str | None = None) -> list[dict]:
     if cid is not None:
         get_channel_folder(cid, include_disabled=True)
@@ -1040,8 +1059,9 @@ def list_projects(cid: str | None = None) -> list[dict]:
         try:
             item = listed_project(path)
             if not item.get("deleted_at") and (cid is None or item.get("channel_id") == cid):
-                cover_asset_id = project_cover_asset(item)
-                result.append({"id": item["id"], "name": item["name"], "channel_id": item["channel_id"], "duration": item.get("duration", 0), "revision": item.get("revision", 0), "episode_path": item.get("episode_path"), "status": "draft", "has_plan": bool(item.get("plan_source")), "plan_stage": plan_readiness(item, stage_only=True)["stage"] if item.get("plan_source") else None, "scene_count": sum(len(track.get("clips", [])) for track in item.get("tracks", [])), "pictures": picture_count(item), "created_at": project_created_at(item, folder), "updated_at": round(path.stat().st_mtime * 1000)})
+                row = _listed_row(path, item)
+                cover_asset_id = row["cover"]
+                result.append({"id": item["id"], "name": item["name"], "channel_id": item["channel_id"], "duration": item.get("duration", 0), "revision": item.get("revision", 0), "episode_path": item.get("episode_path"), "status": "draft", "has_plan": bool(item.get("plan_source")), "plan_stage": plan_readiness(item, stage_only=True)["stage"] if item.get("plan_source") else None, "scene_count": row["scene_count"], "pictures": row["pictures"] if row["pictures"] is not None else picture_count(item), "created_at": project_created_at(item, folder), "updated_at": round(path.stat().st_mtime * 1000)})
                 result[-1]["plan_mode"] = project_plan_mode(item)
                 result[-1]["cover_asset_id"] = cover_asset_id
                 # the film's length is its voice's, not how far the timeline is filled (a 30-minute film with four frames

@@ -109,17 +109,28 @@ function updateProjectCard(card,project){
   }
 }
 
+// the pictures this page has already loaded: a card with one of them shows it at once, with no fade from black
+// (user, 2 December 2026: «миттєво… гарненько»)
+const loadedCovers=new Set();
+// the address of a card's picture, the same for the card and for the page's read ahead of the other channels
+function projectCoverUrl(project){
+  return project.cover_asset_id||project.preview_mtime?`/api/projects/${encodeURIComponent(project.id)}/cover?v=${encodeURIComponent(project.preview_mtime||project.updated_at||project.revision||0)}`:'';
+}
+
 function updateProjectCardCover(card,project){
-  const source=project.cover_asset_id||project.preview_mtime?`/api/projects/${encodeURIComponent(project.id)}/cover?v=${encodeURIComponent(project.preview_mtime||project.updated_at||project.revision||0)}`:'';
+  const source=projectCoverUrl(project);
   if(card._coverSource===source&&(!card._coverRetryAt||Date.now()<card._coverRetryAt))return;
   card._coverSource=source;delete card._coverRetryAt;
   const previous=card.querySelector('.project-cover');
   if(!source){previous?.remove();card.querySelector('.project-cover-blur')?.remove();card.classList.remove('has-cover','cover-ready');card.classList.add('no-cover');return;}
   const cover=document.createElement('img');cover.className='project-cover';cover.alt='';cover.decoding='async';
   // Replacements load offscreen. The previous picture stays visible until the new one is decoded.
-  cover.loading=previous?'eager':'lazy';
+  const known=loadedCovers.has(source);
+  cover.loading=previous||known?'eager':'lazy';
+  card.classList[known&&!previous?'add':'remove']('cover-instant');
   cover.addEventListener('load',async()=>{
     try{await cover.decode();}catch{}
+    loadedCovers.add(source);
     if(card._coverSource!==source){
       if(card.querySelector('.project-cover')===cover&&cover.naturalWidth)card.classList.add('cover-ready');
       return;

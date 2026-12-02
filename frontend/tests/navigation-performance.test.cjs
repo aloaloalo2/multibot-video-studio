@@ -66,7 +66,9 @@ test('channel selection renders once and ignores an older response',async()=>{
   const context=vm.createContext({state,cancelLocationRestore(){},stopPlayback(){},
     document:{querySelectorAll:selector=>selector==='#channel-list .channel-item'?rows:[]},$:id=>id==='channel-list'?list:{classList:classes()},
     api:url=>new Promise(resolve=>requests[url]=resolve),renderChannels(){},
-    renderProject:()=>renders.push(state.channel.id),syncRoute(){},status(){}});
+    renderProject:()=>renders.push(state.channel.id),syncRoute(){},status(){},setTimeout:run=>later.push(run),console,
+    refreshProjects:()=>{refreshed.push(state.channel.id);return Promise.resolve();}});
+  const later=[],refreshed=[];
   vm.runInContext(section('async function selectChannel(','function projectActions('),context);
   const older=context.selectChannel('a'),newer=context.selectChannel('b');
   assert.deepEqual(rows.map(row=>row.classList.set.has('active')),[false,true]);assert.ok(list.classList.set.has('channel-opening'));
@@ -74,6 +76,15 @@ test('channel selection renders once and ignores an older response',async()=>{
   assert.equal(list.classList.set.has('channel-opening'),false);
   requests['/api/projects?channel=a']({projects:[{id:'old'}]});assert.equal(await older,false);
   assert.deepEqual(renders,['b']);assert.equal(state.projects[0].id,'new');
+  // a channel read before opens at once from the page's memory, with no wait for the server, and is read again behind it
+  // (2 December 2026); the other channels' lists are read once, in one request, when the page is idle
+  assert.equal(await context.selectChannel('b'),true);
+  assert.deepEqual(renders,['b','b']);assert.equal(state.projects[0].id,'new');assert.deepEqual(refreshed,['b']);
+  assert.equal(list.classList.set.has('channel-opening'),false);
+  assert.equal(later.length,1);later[0]();
+  requests['/api/projects']({projects:[{id:'p1',channel_id:'a'},{id:'p2',channel_id:'b'}]});await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(await context.selectChannel('a'),true);
+  assert.equal(state.projects[0].id,'p1');assert.equal(state.channelLists.get('b')[0].id,'new');   // a fresher list is kept
 });
 
 // what the poll touches beside the activity maps: the exporting channels (94cf3f3), the languages' own spinner
