@@ -123,6 +123,37 @@ BUSY_WORDS = {"режисура": "режисер", "створення кадр
               "перенесення службових файлів після запуску": "перенесення файлів після запуску"}
 
 
+def paused_projects() -> list[dict]:
+    """Every episode of every channel waiting for play: paused, or its frames stopped half way, the same test the card
+    uses for its round play (user, 2 December 2026: «таблетка… 4 проекти на паузі… play всіх проектів»)."""
+    import completion_notices
+    out = []
+    for item in store.list_projects(None):
+        pid = item['id']
+        try:
+            if pid in production.ACTIVE:
+                continue
+            waiting = episode_pause.resumable(pid)
+            request = item.get('production_request') or {}
+            if not waiting and request.get('status') == 'failed':
+                exported = ((store.read_json(completion_notices.path(pid), {}) or {}).get('export') or {}).get('at', 0)
+                total, made = int(request.get('frames') or 0), int(request.get('made') or 0)
+                waiting = not exported > float(request.get('finished_at') or 0) and (made < total or (request.get('quality') or {}).get('passed') is False)
+            if waiting:
+                out.append({'id': pid, 'name': item.get('name'), 'channel_id': item.get('channel_id')})
+        except (store.StudioError, OSError, ValueError, TypeError):
+            continue
+    return out
+
+
+def resume_project(pid: str) -> None:
+    """Play of one episode, as its card's round button (production-resume)."""
+    if episode_pause.resumable(pid):
+        episode_pause.resume(pid)
+    else:
+        production.resume(pid)
+
+
 def busy_words(busy: list[str]) -> str:
     """«Зараз працює режисер» from the busy list's «режисура: What If / … (id)» lines."""
     names = list(dict.fromkeys(BUSY_WORDS.get(line.split(":")[0].split(" ")[0] if line.startswith("експорт") else line.split(":")[0], "агент")
@@ -2181,6 +2212,8 @@ class Handler(BaseHTTPRequestHandler):
                 jobs=[dict(entry['job']) for entry in ACTIVE_EXPORTS.values()
                       if entry['job'].get('status') in {'queued','running','cancelling'}]
             return self.json_response({'jobs':jobs})
+        if path == "/api/paused-projects":
+            return self.json_response({"projects": paused_projects()})
         if path == "/api/studio/status":
             with JOBS_LOCK:
                 jobs = [dict(entry['job']) for entry in ACTIVE_EXPORTS.values()]
@@ -2746,6 +2779,15 @@ class Handler(BaseHTTPRequestHandler):
                 raise store.StudioError("Зараз над випуском немає роботи, яку можна призупинити", 409)
             production.pause(match.group(1), note)
             return self.json_response({"project": paused_view(match.group(1))})
+        if path == "/api/paused-projects/resume" and method == "POST":
+            resumed, errors = [], []
+            for item in paused_projects():
+                try:
+                    resume_project(item['id'])
+                    resumed.append(item['id'])
+                except store.StudioError as failure:
+                    errors.append(f"{item.get('name')}: {failure}")
+            return self.json_response({"resumed": resumed, "errors": errors})
         match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/production-resume", path)
         if match and method == "POST":
             part = body.get("part") if isinstance(body, dict) and body.get("part") in episode_pause.PARTS else None

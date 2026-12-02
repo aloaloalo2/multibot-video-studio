@@ -3834,3 +3834,8 @@ button.stream-media-placeholder:hover:not(:disabled){border-color:#777b87;backgr
 .stream-add-row{width:24px;height:24px;border-radius:7px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.05);color:#d6d8de;font-size:16px;line-height:1;padding:0;cursor:pointer}
 .stream-add-row:hover{background:rgba(255,255,255,.12);color:#fff}
 .stream-sound-note{margin:4px 10px 6px;color:#8d909a;font-size:12px}
+/* episodes waiting for play, above the sidebar's round buttons (user, 2 December 2026) */
+#channel-sidebar .paused-pill{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:12px 11px 0;padding:5px 5px 5px 14px;border:1px solid var(--ui-outline-border);border-radius:999px;color:#e8eaf0;font-size:13px;flex-shrink:0}
+#channel-sidebar .paused-pill[hidden]{display:none}
+#channel-sidebar .paused-pill:not([hidden]) + .sidebar-bottom{margin-top:0}
+#channel-sidebar .paused-pill{margin-top:auto}
