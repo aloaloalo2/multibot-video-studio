@@ -79,14 +79,18 @@ function placeWaveform(button,url,data,clip){
 function drawAudioWaveform(button,clip){
   if(!clip.asset_id)return;
   const url=audioWaveformUrl(clip);
-  button.dataset.waveformSource=url;
+  button.dataset.waveformSource=url;button._waveformClip=clip;
   // a file read once is drawn at once, inside the same redraw: no second pass over hundreds of sounds after it
   const ready=waveformData.get(url);
   if(ready){placeWaveform(button,url,ready,clip);return;}
   // a failed request is forgotten, so the next drawing asks again
   if(!waveformRequests.has(url))waveformRequests.set(url,fetch(url).then(r=>{if(!r.ok)throw new Error('Waveform unavailable');return r.json();}).then(data=>{waveformData.set(url,data);return data;}).catch(error=>{waveformRequests.delete(url);throw error;}));
+  // the timeline is often drawn again while the file is read (a poll, the added clip saved): the block asked for it is gone
+  // then, so the wave goes to every block of this sound on the page now, not only the one that asked; it used to wait for
+  // the next redraw, some 10 s (user, 3 December 2026: «музику додав, а хвиль не видно… підгружається через 10 секунд»)
   waveformRequests.get(url).then(data=>{
-    if(!button.isConnected || button.dataset.waveformSource!==url)return;
-    placeWaveform(button,url,data,clip);
+    const blocks=button.isConnected&&button.dataset.waveformSource===url?[button]:[];
+    for(const other of document.querySelectorAll('[data-waveform-source]'))if(other!==button&&other.dataset.waveformSource===url&&!other.querySelector('.audio-waveform'))blocks.push(other);
+    for(const block of blocks){const own=block===button?clip:(block._waveformClip||clip);placeWaveform(block,url,data,own);}
   }).catch(()=>{button.title=(button.title || '')+' · Хвильова форма недоступна';});
 }
