@@ -3896,3 +3896,8 @@ body.export-locked .project-name{cursor:text;user-select:text}
 .channel-heading .channel-add:hover{color:var(--text,#fff)}
 /* the three bottom buttons spread evenly across the sidebar (user, 3 December 2026) */
 @media(min-width:561px){#channel-sidebar .sidebar-bottom{justify-content:space-between;padding-left:11px;padding-right:11px}}
+/* the plus shows only over the «Канали» line and the first three channels, and only changes colour on hover (user, 3 December 2026) */
+#channel-sidebar:hover .channel-add{opacity:0}
+#channel-sidebar:has(.channel-heading:hover,.channel-list>:nth-child(-n+3):hover) .channel-add,.channel-heading .channel-add:focus-visible{opacity:1}
+.channel-heading .channel-add,.channel-heading .channel-add:hover,.channel-heading .channel-add:active{background:none!important;box-shadow:none!important;border:0!important}
+.channel-heading .channel-add:hover{color:#5eead4}
