@@ -31,8 +31,36 @@ PENDING: dict = {}
 STREAM_SOURCE = None
 
 
+# episodes whose export just finished on a channel with «Автопублікація», {project id: (channel id, moment)}: until the
+# loop puts them in the publishing queue (a second or a few) their channel spins as publishing. A grey «done» check
+# flashed there between the export's amber spinner and the publication's blue one (user, 3 December 2026)
+PUBLISH_PENDING: dict = {}
+PUBLISH_PENDING_SECONDS = 120   # an entry the loop never settled stops spinning after this
+
+
 def kick() -> None:
     WAKE.set()
+
+
+def expect_publish(pid: str) -> None:
+    """Called when an export of the episode finished: its channel spins on if the channel publishes by itself."""
+    try:
+        item = store.listed_project(store.project_dir(pid) / "project.json")
+        cid = item.get("channel_id")
+        settings = store.read_channel_settings(store.get_channel_folder(cid), {}) or {}
+    except (OSError, ValueError, KeyError, TypeError, store.StudioError):
+        return
+    if cid and settings.get("auto_publish") is True:
+        PUBLISH_PENDING[pid] = (cid, time.time())
+
+
+def publishing_soon() -> set:
+    """The channels with an export just finished that the loop is about to publish."""
+    now = time.time()
+    for pid, (_, at) in list(PUBLISH_PENDING.items()):
+        if now - at > PUBLISH_PENDING_SECONDS:
+            PUBLISH_PENDING.pop(pid, None)
+    return {cid for cid, _ in PUBLISH_PENDING.values()}
 
 
 def due(project: dict, settings: dict, exported: float, since: dict) -> str | None:
@@ -156,6 +184,7 @@ def tick(start_export, active_export) -> list[str]:
                 done.append(f"publish {pid}")
             except store.StudioError:
                 pass
+        PUBLISH_PENDING.pop(pid, None)   # in the publishing queue now, which spins the channel itself, or not due
         if since.get("auto_stream_upload") is not None and STREAM_SOURCE and not active_export(pid):
             _stream_upload(pid, item, since["auto_stream_upload"], done)
     return done

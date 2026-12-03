@@ -600,6 +600,7 @@ def save_job(job: dict) -> None:
         except (OSError, ValueError, store.StudioError) as error:
             print(f'Completion notice not saved: {error}', flush=True)
         if job.get("status") == "done":
+            auto_pipeline.expect_publish(job["project_id"])   # its channel spins on until the publication is queued
             auto_pipeline.kick()   # the channel's «Автопублікація» takes the finished export now
 
 

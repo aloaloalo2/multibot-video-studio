@@ -291,9 +291,12 @@ def studio_status(active_exports: list[dict], project_jobs, candidates=None) -> 
         busy.append(f"плашка каналу: {names.get(cid) or cid}")
         active_channels.add(cid)
     import published   # an episode waiting for or going through its YouTube publication turns its channel's spinner
-    publishing = published.active_channels()
+    publishing = published.active_channels() | auto_pipeline.publishing_soon()
+    # the episodes themselves, so the tab's ⏳ counts a publication like any other work (3 December 2026)
+    publishing_projects = sorted(set(published.active_projects()) | set(auto_pipeline.PUBLISH_PENDING))
     active_channels |= publishing
     # a channel with an export running or queued shows its spinner in the export's amber (user, 14 November 2026)
     return {"busy": busy, "exports": active_exports, "active_channels": sorted(x for x in active_channels if x),
             "exporting_channels": sorted(x for x in exporting if x), "activities": activities,
-            "publishing_channels": sorted(publishing - {x for x in active_channels if x in exporting})}
+            "publishing_channels": sorted(publishing - {x for x in active_channels if x in exporting}),
+            "publishing_projects": publishing_projects}

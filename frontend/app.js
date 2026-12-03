@@ -398,6 +398,7 @@ async function pollChannelActivity(){
     for(const line of activity.busy||[]){const match=line.match(/^(розпізнавання озвучки|режисура|озвучення сценарію):.*\(([0-9a-f]{24})\)$/);if(match){seen(match[2],match[1]);projectActivities.set(match[2],match[1]);}}
     // exports count too, each episode once (user, 3 December 2026: «всі процеси… і експорт теж має рахуватись»)
     for(const job of activity.exports||[])if(job.project_id)seen(job.project_id,'експорт');
+    for(const id of activity.publishing_projects||[])seen(id,'публікація');   // a publication counts too (3 December 2026)
     paintTabTitle(kinds.size);
     for(const task of activity.activities||[])if(task.kind==='режисура'&&['kit','retime'].includes(task.stage)&&projectActivities.get(task.project_id)==='режисура')projectActivities.set(task.project_id,{kind:'режисура',stage:task.stage});
     // Only active narration needs a separate phrase-progress read.
