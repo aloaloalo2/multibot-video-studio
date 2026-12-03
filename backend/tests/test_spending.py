@@ -56,6 +56,7 @@ class SpendingTest(unittest.TestCase):
         (frames / "f1.json").write_text(json.dumps({"state": "completed", "video_id": "v1", "usd_per_minute": 1.2,
                                                     "submitted_at": time.time(), "identity": {"start": 0, "end": 30}}))
         (self.root / spending.VIDEO_BACKFILLED).write_text("done")
+        project_costs.refresh_all()   # the background pass of spending.refresh_later, which the panel no longer waits for
         self.assertAlmostEqual(spending.summary()["services"]["heygen"]["day"], 0.6)
         spending.project_channels()
         shutil.rmtree(project)

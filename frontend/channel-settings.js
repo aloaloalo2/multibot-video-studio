@@ -119,11 +119,11 @@ function organizeChannelSettings(channel){
       const data=await api(`/api/channels/${encodeURIComponent(channel.id)}/spending`);
       const money=v=>Number.isFinite(v)?'$'+(v<10?v.toFixed(2):v.toFixed(0)):'—';
       const rows=[['claude_code','Claude ≈'],['openrouter','OpenRouter'],['heygen','HeyGen'],['elevenlabs','ElevenLabs'],['fishaudio','Fish Audio']]
-        .filter(([k])=>data.services[k]&&(data.services[k].month||data.services[k].day));
+        .filter(([k])=>data.services[k]&&(data.services[k].month||data.services[k].day||data.services[k].previous));
       const cell=v=>`<td>${money(v)}</td>`;
-      box.innerHTML=`<table class="ai-spend channel-spend-table"><thead><tr><th></th><th>Сьогодні</th><th>Місяць</th></tr></thead><tbody>`
-        +(rows.length?rows.map(([k,name])=>`<tr><th>${name}</th>${cell(data.services[k].day)}${cell(data.services[k].month)}</tr>`).join(''):'<tr><th>Цього місяця витрат ще немає</th><td></td><td></td></tr>')
-        +`<tr class="ai-spend-total"><th>Усього</th>${cell(data.total.day)}${cell(data.total.month)}</tr></tbody></table>`;   // no explanation under it (user, 25 November 2026: «удали це»)
+      box.innerHTML=`<table class="ai-spend channel-spend-table"><thead><tr><th></th><th>Сьогодні</th><th>Місяць</th><th>Минулий</th></tr></thead><tbody>`
+        +(rows.length?rows.map(([k,name])=>`<tr><th>${name}</th>${cell(data.services[k].day)}${cell(data.services[k].month)}${cell(data.services[k].previous)}</tr>`).join(''):'<tr><th>Витрат ще немає</th><td></td><td></td><td></td></tr>')
+        +`<tr class="ai-spend-total"><th>Усього</th>${cell(data.total.day)}${cell(data.total.month)}${cell(data.total.previous)}</tr></tbody></table>`;   // no explanation under it (user, 25 November 2026: «удали це»)
     }catch(error){box.innerHTML=`<p class="channel-spend-note">${error.message}</p>`;}
   }
   const avatarIcon=tabs.avatar.firstElementChild;

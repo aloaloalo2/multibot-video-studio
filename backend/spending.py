@@ -151,6 +151,32 @@ def charge(provider: str, amount, identity: str, category: str, owner: str) -> N
         _CACHE.clear()
 
 
+_REFRESH = {"at": 0.0, "running": False}
+
+
+def refresh_later() -> None:
+    """Bring every project's receipts into the journal in the background, at most once a minute. The page reads the
+    journal at once: charges are written there when they happen, and the panel read «Рахуємо витрати…» for up to
+    10 s while each request went over every project's logs first (user, 3 December 2026: «хіба вони просто не
+    записуються в базу даних?»)."""
+    with _LOCK:
+        if _REFRESH["running"] or time.time() - _REFRESH["at"] < 60:
+            return
+        _REFRESH["running"] = True
+
+    def run():
+        try:
+            import project_costs
+            project_costs.refresh_all()
+        except Exception:   # a broken project never hides the totals
+            pass
+        finally:
+            with _LOCK:
+                _REFRESH.update(at=time.time(), running=False)
+                _CACHE.clear()
+    threading.Thread(target=run, name="spending-refresh", daemon=True).start()
+
+
 PROVIDERS = ("heygen", "elevenlabs", "fishaudio", "claude_code")
 
 
@@ -160,11 +186,7 @@ def receipts(now: float) -> dict:
     backfill()
     backfill_claude()
     backfill_videos()
-    try:
-        import project_costs
-        project_costs.refresh_all()
-    except Exception:   # the panel shows what the journal has; a broken project never hides the totals
-        pass
+    refresh_later()
     edges = windows(now)
     rate = (store.read_json(store.DATA_ROOT / "eleven-credit-usd.json", {}) or {}).get("credit_usd_rate")
     rows = {}
@@ -236,12 +258,12 @@ def channel_summary(cid: str, now: float | None = None) -> dict:
     каналу… навіть якщо я видаляю проект, все має бути записано»)."""
     now = time.time() if now is None else now
     backfill(); backfill_claude(); backfill_videos()
-    try:
-        import project_costs
-        project_costs.refresh_all()
-    except Exception:
-        pass
+    refresh_later()
     edges = windows(now)
+    # the month before too: the journal keeps every charge, and the panel shows it (user, 3 December 2026: «за прошлий
+    # місяць теж зберігаються дані?»)
+    first = datetime.fromtimestamp(edges["month"], timezone.utc)
+    edges["previous"] = (first - timedelta(days=1)).replace(day=1).timestamp()
     owners = project_channels()
     rate = (store.read_json(store.DATA_ROOT / "eleven-credit-usd.json", {}) or {}).get("credit_usd_rate")
     rows = {}
@@ -254,12 +276,12 @@ def channel_summary(cid: str, now: float | None = None) -> dict:
                     continue
                 channel = row.get("channel") or owners.get(row.get("project")) or (
                     str(row.get("project"))[8:] if str(row.get("project", "")).startswith("channel:") else None)
-                if channel == cid and (row.get("at") or 0) >= edges["month"]:
+                if channel == cid and (row.get("at") or 0) >= edges["previous"]:
                     rows[f"{row.get('provider')}:{row.get('project')}:{row.get('identity')}"] = row
     except OSError:
         pass
     names = ("claude_code", "openrouter", "heygen", "elevenlabs", "fishaudio")
-    totals = {name: {"day": 0.0, "month": 0.0} for name in names}
+    totals = {name: {"day": 0.0, "month": 0.0, "previous": 0.0} for name in names}
     for row in rows.values():
         provider, amount = row.get("provider"), row.get("amount")
         if provider not in totals or not isinstance(amount, (int, float)):
@@ -269,6 +291,8 @@ def channel_summary(cid: str, now: float | None = None) -> dict:
         for window in ("day", "month"):
             if row["at"] >= edges[window]:
                 totals[provider][window] += usd
+        if edges["previous"] <= row["at"] < edges["month"]:
+            totals[provider]["previous"] += usd
     services = {name: {k: round(v, 4) for k, v in values.items()} for name, values in totals.items()}
-    total = {window: round(sum(values[window] for values in services.values()), 4) for window in ("day", "month")}
+    total = {window: round(sum(values[window] for values in services.values()), 4) for window in ("day", "month", "previous")}
     return {"services": services, "total": total, "checked_at": now}
