@@ -3997,3 +3997,15 @@ body.export-locked .project-name{cursor:text;user-select:text}
 .stream-workspace-card:has(.stream-video-card){flex-basis:260px;width:260px}
 .stream-video-card .stream-cover-image{width:100%}
 .stream-upscale-head{white-space:nowrap}.stream-upscale-head .export-spinner{flex:none}
+
+/* Claude's mark in the rename window: bottom left, an idea field under the name (3 December 2026) */
+#modal-actions>.rename-idea-toggle{margin-right:auto;width:44px;height:44px;padding:0;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:transparent;border:1px solid rgba(255,255,255,.12);color:#d97757;cursor:pointer;transition:background .15s,border-color .15s}
+#modal-actions>.rename-idea-toggle:hover,#modal-actions>.rename-idea-toggle.is-open{background:rgba(217,119,87,.12);border-color:rgba(217,119,87,.45)}
+.rename-idea-toggle .ui-icon{width:22px;height:22px;fill:currentColor;stroke:none}
+.rename-idea{display:flex;gap:10px;align-items:flex-end;margin-top:14px}
+.rename-idea[hidden]{display:none}
+.rename-idea textarea{flex:1;resize:vertical;min-height:52px}
+.rename-idea-run{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+.rename-idea-run .ui-icon{width:16px;height:16px;fill:#d97757;stroke:none}
+.rename-idea-run.is-busy .ui-icon{animation:rename-idea-spin 1.2s linear infinite}
+@keyframes rename-idea-spin{to{transform:rotate(360deg)}}

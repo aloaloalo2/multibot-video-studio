@@ -2163,7 +2163,7 @@ class Handler(BaseHTTPRequestHandler):
                 notice_only = method == 'POST' and path.endswith('/completion/seen')
                 stream_upload_only = method == 'POST' and re.fullmatch(r'/api/projects/[0-9a-f]{24}/stream-publish(?:/pause)?', path)
                 # a new name changes nothing the export reads; its folder follows once the export ends (3 December 2026)
-                rename_only = method == 'PATCH' and re.fullmatch(r'/api/projects/[0-9a-f]{24}', path)
+                rename_only = method == 'PATCH' and re.fullmatch(r'/api/projects/[0-9a-f]{24}', path) or path.endswith('/title-idea')
                 if project_match and not (thumbnail_only or notice_only or stream_upload_only or rename_only) and not path.endswith(('/export', '/razgon-live', '/still')) and '/languages' not in path and active_export(project_match.group(1)):
                     raise store.StudioError('Проєкт заблоковано під час експорту. Дочекайтеся завершення або скасуйте експорт.', 423)
                 if project_match and not (notice_only or stream_upload_only) and not path.endswith(('/agent/cancel', '/still')) and agent_runtime.active(project_match.group(1)):
@@ -2990,6 +2990,10 @@ class Handler(BaseHTTPRequestHandler):
             job = languages.start(pid, action, code, body.get("provider"), body.get("wishes"), body.get("sentences"),body.get('add_flag'),body.get('preserve_text',False),cache_only=body.get('cache_only',False),use_hero=body.get('use_hero'),base=body.get('base'),expected_provider=body.get('expected_provider'))
             episode_pause.started_by_hand(pid, "languages", kind=action, code=code)   # no more «paused» on the card
             return self.json_response({"job": job}, 202)
+        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/title-idea", path)
+        if match and method == "POST":
+            import title_idea
+            return self.json_response(title_idea.rewrite(match.group(1), body.get("idea")))
         match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/thumbnail/logo", path)
         if match and method == "POST":
             import thumbnail_logo

@@ -565,6 +565,35 @@ function renameProject(project){
       await refreshProjects();if(button.isConnected)closeModal();status(result.folder?.note||`Випуск перейменовано на «${result.project.name}»${result.folder?.moved?', папку теж':''}.`);
     }catch(error){button.disabled=false;status(error.message,true);}
   }}]);
+  renameIdea(project);
+}
+
+// Claude's mark at the rename window's bottom left: the author writes what to change in Ukrainian, and Claude writes
+// the name in the video's own language into the field (user, 3 December 2026: «логотипчик Клода… написати свою ідею…
+// щоб він написав це на тій мові, якій треба»); nothing is saved until «Зберегти».
+function renameIdea(project){
+  const actions=$('modal-actions'),body=$('modal-body'),field=$('rename-project-name');
+  const toggle=document.createElement('button');toggle.type='button';toggle.className='rename-idea-toggle';
+  toggle.title='Змінити назву з Claude';toggle.setAttribute('aria-label','Змінити назву з Claude');toggle.setAttribute('aria-expanded','false');
+  toggle.innerHTML=StudioUI.icon('claude');actions.prepend(toggle);
+  const box=document.createElement('div');box.className='rename-idea';box.hidden=true;
+  box.innerHTML='<textarea rows="2" maxlength="600" placeholder="Що змінити в назві? Пишіть українською, Claude напише мовою ролика"></textarea><button type="button" class="secondary rename-idea-run">'+StudioUI.icon('claude')+'<span>Написати</span></button>';
+  body.append(box);
+  const text=box.querySelector('textarea'),run=box.querySelector('.rename-idea-run');
+  toggle.addEventListener('click',()=>{box.hidden=!box.hidden;toggle.setAttribute('aria-expanded',String(!box.hidden));toggle.classList.toggle('is-open',!box.hidden);if(!box.hidden)text.focus();});
+  const write=async()=>{
+    const idea=text.value.trim();if(!idea){text.focus();return;}
+    run.disabled=true;run.classList.add('is-busy');run.querySelector('span').textContent='Claude пише…';
+    try{
+      const result=await api(`/api/projects/${encodeURIComponent(project.id)}/title-idea`,'POST',{idea});
+      if(!field.isConnected)return;
+      field.value=result.name;field.focus();field.setSelectionRange(0,0);text.value='';box.hidden=true;toggle.setAttribute('aria-expanded','false');toggle.classList.remove('is-open');
+      status('Claude написав нову назву. Перевірте й натисніть «Зберегти».');
+    }catch(error){status(error.message,true);}
+    finally{run.disabled=false;run.classList.remove('is-busy');run.querySelector('span').textContent='Написати';}
+  };
+  run.addEventListener('click',write);
+  text.addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();event.stopPropagation();write();}});
 }
 
 function deleteProject(project){
