@@ -4028,3 +4028,6 @@ body.export-locked .project-name{cursor:text;user-select:text}
 .thumb-more-menu .thumb-plates .thumb-plate-add svg{width:20px;height:20px;stroke-width:2}
 .thumb-plate-remove{position:absolute;top:2px;right:2px;display:none;width:18px;height:18px;border-radius:50%;background:#000c;color:#fff;font-size:13px;line-height:18px;text-align:center}
 .thumb-plate:hover .thumb-plate-remove,.thumb-plate-remove:focus-visible{display:block}
+/* a chevron says «Плашка» opens a list; it turns up while the gallery is open */
+.thumb-more-menu>span>button.thumb-plates-toggle::after{content:'';margin-left:auto;width:12px;height:12px;flex:none;background:#a9adb7;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center/contain no-repeat;transition:transform .15s}
+.thumb-more-menu>span>button.thumb-plates-toggle[aria-expanded=true]::after{transform:rotate(180deg)}
