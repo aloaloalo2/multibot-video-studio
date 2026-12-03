@@ -3399,6 +3399,7 @@ import music_sync  # noqa: E402
 
 
 STARTUP_TASKS = (
+    __import__("motion_code").stop_orphans,   # renders left by the server before a forced restart (3 December 2026)
     migrate_at_start,
     production.reset_interrupted,
     start_edits_queue,

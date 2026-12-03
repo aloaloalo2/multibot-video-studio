@@ -81,3 +81,26 @@ class StalledRenderTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class OrphanRenderTest(unittest.TestCase):
+    def test_a_render_left_by_the_server_before_is_stopped_at_start(self):
+        import os, subprocess
+        # a "render" whose parent shell is gone: its parent becomes launchd, as after a forced restart
+        out = subprocess.run(["sh", "-c", f'{sys.executable} -c "import time; time.sleep(60)" "{motion_code.RENDERER}" >/dev/null 2>&1 & echo $!'],
+                             capture_output=True, text=True).stdout.strip()
+        orphan = int(out)
+        try:
+            deadline = time.time() + 5
+            while time.time() < deadline and subprocess.run(["ps", "-o", "ppid=", "-p", str(orphan)], capture_output=True, text=True).stdout.strip() != "1":
+                time.sleep(.05)
+            self.assertGreaterEqual(motion_code.stop_orphans(), 1)
+            deadline = time.time() + 5
+            while time.time() < deadline and not subprocess.run(["ps", "-o", "stat=", "-p", str(orphan)], capture_output=True, text=True).stdout.strip() in ("", "Z"):
+                time.sleep(.05)
+            self.assertIn(subprocess.run(["ps", "-o", "stat=", "-p", str(orphan)], capture_output=True, text=True).stdout.strip(), ("", "Z"))
+        finally:
+            try:
+                os.kill(orphan, 9)
+            except OSError:
+                pass

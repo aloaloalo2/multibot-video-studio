@@ -97,6 +97,39 @@ def fingerprint(data: dict) -> str:
     return hashlib.sha256(json.dumps([data, runtime], sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
+def stop_orphans() -> int:
+    """At start: stop this studio's renders that outlived the server before it (a forced restart left two of them drawing
+    the same clip again for 40 minutes, each on a core of its own, 3 December 2026). A render's server is its parent;
+    one whose parent is gone belongs to nobody. Returns how many were stopped."""
+    import signal
+    try:
+        rows = subprocess.run(["ps", "-A", "-o", "pid=,ppid=,command="], capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return 0
+    children: dict[int, list[int]] = {}
+    orphans = []
+    for line in rows.splitlines():
+        parts = line.split(None, 2)
+        if len(parts) < 3 or not parts[0].isdigit() or not parts[1].isdigit():
+            continue
+        pid, parent = int(parts[0]), int(parts[1])
+        children.setdefault(parent, []).append(pid)
+        if parent == 1 and str(RENDERER) in parts[2]:
+            orphans.append(pid)
+    for root in orphans:
+        tree, todo = [], [root]
+        while todo:
+            item = todo.pop()
+            tree.append(item)
+            todo += children.get(item, [])
+        for item in reversed(tree):
+            try:
+                os.kill(item, signal.SIGTERM)
+            except OSError:
+                pass
+    return len(orphans)
+
+
 def _run(arguments: list, timeout: int, retried: bool = False, pid: str | None = None) -> dict:
     answer = _run_once(arguments, timeout, pid)
     if not answer.get("ok", True) and not retried:
