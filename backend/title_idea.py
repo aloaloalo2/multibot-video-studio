@@ -53,3 +53,36 @@ def rewrite(pid: str, idea: str) -> dict:
     if result.returncode or answer.get("is_error") or not name:
         raise store.StudioError("Claude не написав назву. Спробуйте ще раз.")
     return {"name": name[:LIMIT]}
+
+
+CACHE = {}
+
+
+def translate(text: str) -> dict:
+    """The name in Ukrainian for the author to read under the field, or empty when it is Ukrainian already (user,
+    3 December 2026: «все, що там на англійській, на якійсь іншій мові, знизу нехай буде переклад»). Asked once a
+    name (the answer is kept while the studio runs)."""
+    text = str(text or "").strip()[:300]
+    if not text:
+        return {"translation": ""}
+    if text in CACHE:
+        return {"translation": CACHE[text]}
+    try:
+        cli = director.executable()
+    except RuntimeError as error:
+        raise store.StudioError(str(error)) from None
+    command = [str(cli), "--model", director.MODEL, "--effort", "low", "--strict-mcp-config", "--tools", "Read",
+               "--allowedTools", "Read", "--setting-sources", "", "--output-format", "json", "-p"]
+    prompt = ("Translate this YouTube video name into natural everyday Ukrainian for the author to read. If it is already "
+              "in Ukrainian, answer with a single dash. Answer with the translation alone on one line, no quotes.\n\n" + text)
+    result, answer = director.run_json(command, prompt, store.DATA_ROOT, TIMEOUT)
+    stop = director.limit_stop(answer)
+    if stop:
+        raise store.StudioError(stop)
+    lines = model_json.strip_fences(str(answer.get("result") or "")).strip().splitlines()
+    value = (lines[0] if lines else "").strip().strip('"«»“”').strip()
+    if result.returncode or answer.get("is_error"):
+        raise store.StudioError("Не вдалося перекласти назву.")
+    value = "" if value in ("-", "—", "–") or value.casefold() == text.casefold() else value
+    CACHE[text] = value
+    return {"translation": value}

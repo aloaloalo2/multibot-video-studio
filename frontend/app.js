@@ -556,16 +556,41 @@ async function refreshProjects(){
 }
 
 function renameProject(project){
-  modal('Перейменувати випуск',`<label>Назва випуску<input id="rename-project-name" type="text" maxlength="100" value="${esc(project.name)}"></label>`,[{label:'Зберегти',primary:true,run:async()=>{
+  modal('Перейменувати випуск',`<label>Назва випуску<textarea id="rename-project-name" class="rename-name" rows="2" maxlength="100" spellcheck="false">${esc(project.name)}</textarea></label><p class="rename-translation" hidden></p>`,[{label:'Зберегти',primary:true,run:async()=>{
     const button=$('modal-actions').querySelector('.primary');button.disabled=true;
     try{
-      const name=$('rename-project-name').value.trim();if(!name)throw new Error('Введіть назву випуску.');
+      const name=$('rename-project-name').value.replace(/\s*\n\s*/g,' ').trim();if(!name)throw new Error('Введіть назву випуску.');
       const result=await api(`/api/projects/${encodeURIComponent(project.id)}`,'PATCH',{name,expected_revision:project.revision});
       if(state.project?.id===project.id){state.project=result.project;renderProject();}
       await refreshProjects();if(button.isConnected)closeModal();status(result.folder?.note||`Випуск перейменовано на «${result.project.name}»${result.folder?.moved?', папку теж':''}.`);
     }catch(error){button.disabled=false;status(error.message,true);}
   }}]);
   renameIdea(project);
+  renameField(project);
+}
+
+// The whole name stands in the field over as many lines as it needs, and a name in another language has its Ukrainian
+// translation under it (user, 3 December 2026: «поле більше, щоб видно було… знизу нехай буде переклад… щоб я міг
+// прочитати»). Enter saves, as in the one-line field before.
+function renameField(project){
+  const field=$('rename-project-name'),note=document.querySelector('.rename-translation');if(!field||!note)return;
+  const grow=()=>{field.style.height='auto';field.style.height=field.scrollHeight+2+'px';};
+  let timer=null,asked='';
+  const ukrainian=text=>!/[A-Za-z\u00C0-\u024F\u0370-\u03FF\u0590-\u06FF\u0E00-\u0E7F\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF]/.test(text);
+  const translate=async()=>{
+    const text=field.value.trim();if(text===asked)return;asked=text;
+    if(!text||ukrainian(text)){note.hidden=true;note.textContent='';return;}
+    note.hidden=false;note.classList.add('is-loading');note.textContent='Перекладаємо…';
+    try{
+      const result=await api('/api/title-translation','POST',{text});
+      if(!note.isConnected||field.value.trim()!==text)return;
+      note.classList.remove('is-loading');note.hidden=!result.translation;note.textContent=result.translation||'';
+    }catch(error){if(note.isConnected){note.classList.remove('is-loading');note.hidden=true;asked='';}}
+  };
+  field.addEventListener('input',()=>{grow();clearTimeout(timer);timer=setTimeout(translate,1200);});
+  field.addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();$('modal-actions').querySelector('.primary')?.click();}});
+  field.renameRefresh=()=>{grow();translate();};
+  requestAnimationFrame(grow);translate();
 }
 
 // Claude's mark at the rename window's bottom left: the author writes what to change in Ukrainian, and Claude writes
@@ -597,7 +622,7 @@ function renameIdea(project){
     try{
       const result=await api(`/api/projects/${encodeURIComponent(project.id)}/title-idea`,'POST',{idea});
       if(!field.isConnected)return;
-      field.value=result.name;text.value='';busy=false;show(false);field.focus();field.setSelectionRange(0,0);
+      field.value=result.name;field.renameRefresh?.();text.value='';busy=false;show(false);field.focus();field.setSelectionRange(0,0);
       status('Claude написав нову назву. Перевірте й натисніть «Зберегти».');
     }catch(error){status(error.message,true);}
     finally{busy=false;if(main.isConnected){main.disabled=false;look();}}

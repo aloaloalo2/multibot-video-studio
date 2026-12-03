@@ -4010,3 +4010,9 @@ body.export-locked .project-name{cursor:text;user-select:text}
 #modal-actions .primary.is-claude-busy svg,#modal-actions .primary.is-claude-busy svg path{width:16px;height:16px;fill:#d97757;stroke:none;animation:rename-idea-spin 1.2s linear infinite}
 @keyframes rename-idea-spin{to{transform:rotate(360deg)}}
 .stream-workspace-card[hidden]{display:none}
+/* the rename window: the whole name over as many lines as it needs, its Ukrainian translation under it (3 December 2026) */
+#modal-body .rename-name{display:block;width:100%;resize:none;overflow:hidden;min-height:52px;line-height:1.45;font-size:16px;padding:12px 14px;font-family:inherit}
+.rename-translation{margin:10px 2px 0;color:#9a9ca4;font-size:13.5px;line-height:1.45}
+.rename-translation::before{content:'🇺🇦 ';}
+.rename-translation.is-loading{opacity:.6}
+.rename-translation.is-loading::before{content:''}

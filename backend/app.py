@@ -2990,6 +2990,9 @@ class Handler(BaseHTTPRequestHandler):
             job = languages.start(pid, action, code, body.get("provider"), body.get("wishes"), body.get("sentences"),body.get('add_flag'),body.get('preserve_text',False),cache_only=body.get('cache_only',False),use_hero=body.get('use_hero'),base=body.get('base'),expected_provider=body.get('expected_provider'))
             episode_pause.started_by_hand(pid, "languages", kind=action, code=code)   # no more «paused» on the card
             return self.json_response({"job": job}, 202)
+        if path == "/api/title-translation" and method == "POST":
+            import title_idea
+            return self.json_response(title_idea.translate(body.get("text")))
         match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/title-idea", path)
         if match and method == "POST":
             import title_idea
