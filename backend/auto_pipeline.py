@@ -26,6 +26,9 @@ WAKE = threading.Event()
 # waits for its music or frames to settle, and the channel showed no spinner meanwhile (user, 28 November 2026: «Експорт
 # починається, а спінера немає біля Григорія Антропова»); agent_view.studio_status counts them as exporting
 PENDING: dict = {}
+# the newest stream export of an episode, set by app.py: (project id, episode path) -> file path or None. «Автозавантаження
+# у відеотеку» of a 24/7 stream channel sends that file to Stream Studio once (user, 3 December 2026)
+STREAM_SOURCE = None
 
 
 def kick() -> None:
@@ -106,8 +109,8 @@ def tick(start_export, active_export) -> list[str]:
             settings = store.read_channel_settings(store.get_channel_folder(cid), {}) or {}
         except (store.StudioError, OSError):
             continue
-        since = {flag: _since(cid, flag, settings.get(flag) is True) for flag in ("auto_export", "auto_publish")}
-        if since["auto_export"] is not None or since["auto_publish"] is not None:
+        since = {flag: _since(cid, flag, settings.get(flag) is True) for flag in ("auto_export", "auto_publish", "auto_stream_upload")}
+        if any(value is not None for value in since.values()):
             channels[cid] = (settings, since)
     if not channels or not store.PROJECTS_ROOT.is_dir():
         return done
@@ -153,7 +156,24 @@ def tick(start_export, active_export) -> list[str]:
                 done.append(f"publish {pid}")
             except store.StudioError:
                 pass
+        if since.get("auto_stream_upload") is not None and STREAM_SOURCE and not active_export(pid):
+            _stream_upload(pid, item, since["auto_stream_upload"], done)
     return done
+
+
+def _stream_upload(pid: str, item: dict, since: float, done: list) -> None:
+    """Send the episode's newest stream export to the Stream Studio library once: only a file made after the box went on
+    and never sent, paused or failed before (a failed or paused upload waits for the author's button)."""
+    import os
+    import stream_publish
+    try:
+        source = STREAM_SOURCE(pid, item.get("episode_path"))
+        if not source or os.path.getmtime(source) < since or stream_publish.status(pid, source):
+            return
+        stream_publish.start(store.load_project(pid), source)
+        done.append(f"stream {pid}")
+    except (store.StudioError, OSError):
+        pass
 
 
 def start(start_export, active_export) -> None:

@@ -3317,6 +3317,7 @@ def start_automation() -> None:
     import youtube_dates   # release dates of episodes marked published by Finder's blue tag, from the channels' feeds
     youtube_dates.start()
     # «Автоекспорт» and «Автопублікація» of the channels that switched them on, once the projects are migrated
+    auto_pipeline.STREAM_SOURCE = lambda pid, episode: stream_publish.outputs(recent_exports(pid, 400, episode)).get('stream')
     auto_pipeline.start(lambda project, confirmation, bitrate: start_export(project, confirmation, bitrate), active_export)
 
 
