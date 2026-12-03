@@ -4030,3 +4030,10 @@ body.export-locked .project-name{cursor:text;user-select:text}
 /* a chevron says «Плашка» opens a list; it turns up while the gallery is open */
 .thumb-more-menu>span>button.thumb-plates-toggle::after{content:'';margin-left:auto;width:12px;height:12px;flex:none;background:#a9adb7;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center/contain no-repeat;transition:transform .15s}
 .thumb-more-menu>span>button.thumb-plates-toggle[aria-expanded=true]::after{transform:rotate(180deg)}
+
+/* «Без музики» in a stream's own idea, above the tracks (3 December 2026) */
+.stream-idea-nomusic{display:flex;align-items:center;gap:9px;width:100%;margin:2px 0 8px;padding:9px 12px;border:1px solid #3d4048;border-radius:10px;background:#1a1b1f;color:#d7d9de;font-size:13px;text-align:left;cursor:pointer;box-shadow:none}
+.stream-idea-nomusic:hover{border-color:#5d616b;color:#fff}
+.stream-idea-nomusic svg{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;color:#a9adb7}
+.stream-idea-nomusic[aria-pressed=true]{border-color:var(--ui-accent);color:#fff;background:#1f2a24}
+.stream-idea-nomusic[aria-pressed=true]::after{content:'✓';margin-left:auto;color:var(--ui-accent)}

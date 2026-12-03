@@ -32,7 +32,7 @@ async function openNewEpisodeWizard({projectId=null,draft=null}={}){
   modal('Новий випуск',`<div class="episode-wizard"><div class="episode-name-field" id="episode-name-field">${episodeIcon('title')}<input id="new-project-name" aria-label="Ваша ідея випуску" maxlength="300" placeholder="Ваша ідея випуску"></div><div class="episode-own-titles" id="episode-own-titles" hidden></div><div class="episode-entry-tools" id="episode-entry-tools"><div class="episode-entry-options" id="episode-entry-options" role="group" aria-label="Спосіб створення"><button type="button" data-entry="title" aria-pressed="true">${episodeIcon('title')}<span>Власна ідея</span></button><button type="button" data-entry="topics" aria-pressed="false">${episodeIcon('topics')}<span>Ідеї</span></button><button type="button" data-entry="reference" aria-pressed="false">${episodeIcon('link')}<span>Клонувати ідею</span></button></div><button class="secondary" id="ideas-refresh" title="Оновити ідеї" aria-label="Оновити ідеї">${episodeIcon('refresh')}</button></div><div class="episode-reference" id="episode-reference" hidden><div class="episode-reference-input">${episodeIcon('link')}<input id="episode-reference-url" aria-label="Клонування ідеї" type="url" placeholder="Вставте посилання на YouTube" autocomplete="off"><button type="button" class="secondary" id="episode-reference-copy" disabled>${episodeIcon('magic')}<span>Клонувати</span></button></div><div id="episode-reference-status" role="status"></div></div><div id="episode-ideas"><p class="muted">Завантажуємо…</p></div></div>`,[
     // «Власна ідея» (user, 22 November 2026): «Створити» asks DeepSeek for five titles on the idea; the idea itself, word
     // for word, is the first choice, and a click on any title creates the episode with it
-    {label:'Створити',enabled:()=>connected()&&!!input.value.trim()&&(()=>{try{return !(ownStage==='music'&&!ownMusicIds.length);}catch{return true;}})(),run:()=>ownCreate()}
+    {label:'Створити',enabled:()=>connected()&&!!input.value.trim()&&(()=>{try{return !(ownStage==='music'&&!(ownMusicIds.length||ownNoMusic));}catch{return true;}})(),run:()=>ownCreate()}
   ]);
   $('modal-backdrop').classList.add('episode-ideas-open');
   const root=$('episode-ideas'),input=$('new-project-name'),create=$('modal-actions').querySelector('button');
@@ -59,7 +59,7 @@ async function openNewEpisodeWizard({projectId=null,draft=null}={}){
     entryButtons.forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.entry===entry)));
     $('episode-reference').hidden=entry!=='reference';
     if(ideasRefresh)ideasRefresh.hidden=entry!=='topics';
-    root.hidden=entry==='title'||entry==='reference'&&!reference;showCreate(entry==='title');if(ownTitles){ownTitles.hidden=entry!=='title'||!ownTitles.innerHTML;ownRefresh.hidden=entry!=='title'||ownStage==='idea'||ownStage==='music';if(entry==='title'&&ownStage==='music')create.disabled=!ownMusicIds.length;if(entry==='title'&&ownStage==='titles')create.hidden=true;}input.hidden=entry!=='title';titleTranslator.refresh();
+    root.hidden=entry==='title'||entry==='reference'&&!reference;showCreate(entry==='title');if(ownTitles){ownTitles.hidden=entry!=='title'||!ownTitles.innerHTML;ownRefresh.hidden=entry!=='title'||ownStage==='idea'||ownStage==='music';if(entry==='title'&&ownStage==='music')create.disabled=!(ownMusicIds.length||ownNoMusic);if(entry==='title'&&ownStage==='titles')create.hidden=true;}input.hidden=entry!=='title';titleTranslator.refresh();
     if(entry==='reference'){
       if(reference){input.value=entryTitles.reference||reference.title;input.hidden=false;drawReference();}
       $('episode-reference-url').focus();
@@ -78,12 +78,12 @@ async function openNewEpisodeWizard({projectId=null,draft=null}={}){
   // a stream picks its music between the idea and the titles (user, 2 December 2026: «хочу камін… далі я маю вибрати
   // музику сам… і далі воно вже на основі цього робить прев'юшку і робить заголовок»): the titles and the thumbnail
   // speak of that music, and the episode starts with it on the «Музика» row (backend/stream_episode.py)
-  const isStream=state.channel?.settings?.stream_24_7===true;let ownMusicIds=[],ownMusicAudio=null,ownMusicPlaying=null;
+  const isStream=state.channel?.settings?.stream_24_7===true;let ownMusicIds=[],ownNoMusic=false,ownMusicAudio=null,ownMusicPlaying=null;
   function ownMode(stage){
     ownStage=stage;ownRefresh.hidden=stage==='idea'||stage==='music';
     create.hidden=stage==='titles';
     create.innerHTML=episodeIcon('add')+`<span>${stage==='picked'?'Створити випуск':stage==='music'?'Підібрати заголовки':isStream?'Далі':'Створити'}</span>`;
-    create.disabled=!input.value.trim()||stage==='music'&&!ownMusicIds.length;
+    create.disabled=!input.value.trim()||stage==='music'&&!(ownMusicIds.length||ownNoMusic);
   }
   function ownMusicSilence(){if(ownMusicAudio){ownMusicAudio.pause();ownMusicAudio.stopShow?.();ownMusicAudio.removeAttribute('src');ownMusicAudio.load();ownMusicAudio=null;}if(ownMusicPlaying){ownMusicPlaying.classList.remove('playing');ownMusicPlaying.innerHTML=OWN_PLAY;ownMusicPlaying=null;}}
   const OWN_PLAY='<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="m7 4 9 6-9 6Z"/></svg>',OWN_PAUSE='<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M6 4h3v12H6zM11 4h3v12h-3z"/></svg>';
@@ -99,8 +99,13 @@ async function openNewEpisodeWizard({projectId=null,draft=null}={}){
     const clock=s=>{s=Math.max(0,Math.round(Number(s)||0));return `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;};
     const box=document.createElement('div');box.className='stream-idea-music';
     const head=document.createElement('p');head.className='stream-idea-music-head';
-    const paintHead=()=>{head.textContent=ownMusicIds.length?`Обрано треків: ${ownMusicIds.length}. Заголовки й прев’ю врахують цю музику.`:'Оберіть музику для трансляції: один трек або кілька підряд.';};
-    paintHead();box.append(head);
+    // «Без музики» beside the tracks (user, 3 December 2026: «можна було вибрати… без музики… просто відео»): the
+    // titles, metadata and thumbnail then say there is no music; picking a track takes it off
+    const silent=document.createElement('button');silent.type='button';silent.className='stream-idea-nomusic';
+    silent.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V6l10-2v9"/><circle cx="6" cy="18" r="3"/><path d="m3 3 18 18"/></svg><span>Без музики, лише звук відео</span>';
+    const paintHead=()=>{head.textContent=ownNoMusic?'Без музики. Заголовки й прев’ю скажуть, що музики немає.':ownMusicIds.length?`Обрано треків: ${ownMusicIds.length}. Заголовки й прев’ю врахують цю музику.`:'Оберіть музику для трансляції: один трек або кілька підряд. Або без музики.';silent.setAttribute('aria-pressed',String(ownNoMusic));};
+    silent.onclick=()=>{ownNoMusic=!ownNoMusic;if(ownNoMusic)ownMusicIds.length=0;list.querySelectorAll('.stream-idea-track').forEach(el=>el.repaint());paintHead();ownMode('music');};
+    paintHead();box.append(head,silent);
     // the categories as chips above the list, «Додані» (the author's own tracks from the «Фонотека») among them (user,
     // 2 December 2026: «немає відгалуження, додані треки, ті, що я додав»)
     const categories=[...new Set(rows.map(row=>row.category))];
@@ -129,7 +134,7 @@ async function openNewEpisodeWizard({projectId=null,draft=null}={}){
       const time=document.createElement('small');time.className='stream-music-time';time.textContent=clock(row.seconds);
       const mark=document.createElement('span');mark.className='stream-idea-mark';
       const paint=()=>{const at=ownMusicIds.indexOf(row.id);item.classList.toggle('chosen',at>=0);item.setAttribute('aria-checked',String(at>=0));mark.textContent=at>=0?String(at+1):'';};
-      const toggle=()=>{const at=ownMusicIds.indexOf(row.id);if(at>=0)ownMusicIds.splice(at,1);else ownMusicIds.push(row.id);list.querySelectorAll('.stream-idea-track').forEach(el=>el.repaint());paintHead();ownMode('music');};
+      const toggle=()=>{const at=ownMusicIds.indexOf(row.id);if(at>=0)ownMusicIds.splice(at,1);else{ownMusicIds.push(row.id);ownNoMusic=false;}list.querySelectorAll('.stream-idea-track').forEach(el=>el.repaint());paintHead();ownMode('music');};
       item.repaint=paint;
       item.addEventListener('click',event=>{if(event.target.closest('.sound-preview,.music-seek'))return;toggle();});
       item.addEventListener('keydown',event=>{if(event.target!==item)return;if(event.key===' '||event.key==='Enter'){event.preventDefault();toggle();}});
@@ -160,9 +165,9 @@ async function openNewEpisodeWizard({projectId=null,draft=null}={}){
   }
   let streamRequest=null;
   async function createEpisode(name){
-    if(isStream&&ownMusicIds.length&&entry==='title'){
+    if(isStream&&(ownMusicIds.length||ownNoMusic)&&entry==='title'){
       streamRequest||=crypto.randomUUID();
-      try{const result=await api(`/api/channels/${encodeURIComponent(cid)}/stream-episode`,'POST',{title:name,idea:ownIdea||name,music:ownMusicIds,request_id:streamRequest});
+      try{const result=await api(`/api/channels/${encodeURIComponent(cid)}/stream-episode`,'POST',{title:name,idea:ownIdea||name,music:ownNoMusic?[]:ownMusicIds,no_music:ownNoMusic,request_id:streamRequest});
         if(!connected())return;ownMusicSilence();closeModal();showProjectList();
         if(result.thumbnail_status==='failed')status('Випуск створено. Не вдалося запустити прев’ю: '+result.thumbnail_error,true);}
       catch(error){if(connected()){status(error.message,true);create.disabled=false;}}
@@ -183,10 +188,10 @@ async function openNewEpisodeWizard({projectId=null,draft=null}={}){
     ownIdea=idea;const version=++ownVersion,exclude=ownShown.slice();create.disabled=ownRefresh.disabled=true;ownTitles.hidden=false;
     ownTitles.innerHTML=`<p class="muted episode-own-loading">${exportSpinner}<span>GPT-6 Luna і Claude Haiku придумують заголовки…</span></p>`;
     try{
-      const data=await api(`/api/channels/${encodeURIComponent(cid)}/idea-titles`,'POST',{idea,exclude,...(isStream?{music:ownMusicIds}:{})});
+      const data=await api(`/api/channels/${encodeURIComponent(cid)}/idea-titles`,'POST',{idea,exclude,...(isStream?{music:ownNoMusic?[]:ownMusicIds,no_music:ownNoMusic}:{})});
       if(!connected()||version!==ownVersion)return;
       const choices=[...(idea.length<=100?[{title:idea,uk:'',own:true}]:[]),...data.titles];
-      ownTitles.innerHTML=(isStream&&ownMusicIds.length?`<button type="button" class="stream-idea-back">♪ Музика: ${ownMusicIds.length} ${ownMusicIds.length===1?'трек':ownMusicIds.length<5?'треки':'треків'} · змінити</button>`:'')+`<div class="episode-options episode-topic-options">${choices.map((row,i)=>`<button type="button" data-own-title="${i}" aria-pressed="false">${episodeIcon(row.own?'title':'episode')}<span><strong>${esc(row.title)}</strong>${!row.own&&row.uk?`<small>${esc(row.uk)}</small>`:''}</span>${row.own?'':ideaAuthorMark(row.model)}</button>`).join('')}</div>`;
+      ownTitles.innerHTML=(isStream&&(ownMusicIds.length||ownNoMusic)?`<button type="button" class="stream-idea-back">${ownNoMusic?'Без музики · змінити':`♪ Музика: ${ownMusicIds.length} ${ownMusicIds.length===1?'трек':ownMusicIds.length<5?'треки':'треків'} · змінити`}</button>`:'')+`<div class="episode-options episode-topic-options">${choices.map((row,i)=>`<button type="button" data-own-title="${i}" aria-pressed="false">${episodeIcon(row.own?'title':'episode')}<span><strong>${esc(row.title)}</strong>${!row.own&&row.uk?`<small>${esc(row.uk)}</small>`:''}</span>${row.own?'':ideaAuthorMark(row.model)}</button>`).join('')}</div>`;
       const back=ownTitles.querySelector('.stream-idea-back');if(back)back.onclick=()=>{ownVersion++;input.value=ownIdea;ownMusic(ownIdea);};
       ownTitles.querySelectorAll('[data-own-title]').forEach(button=>button.onclick=()=>{
         ownTitles.querySelectorAll('[data-own-title]').forEach(b=>b.setAttribute('aria-pressed',String(b===button)));

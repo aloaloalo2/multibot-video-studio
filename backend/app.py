@@ -2831,7 +2831,8 @@ class Handler(BaseHTTPRequestHandler):
             import episode_ideas
             try:
                 return self.json_response(episode_ideas.idea_titles(match.group(1), (body or {}).get("idea"), (body or {}).get("exclude") if isinstance((body or {}).get("exclude"), list) else None,
-                                                                    (body or {}).get("music") if isinstance((body or {}).get("music"), list) else None))
+                                                                    (body or {}).get("music") if isinstance((body or {}).get("music"), list) else None,
+                                                                    (body or {}).get("no_music") is True))
             except (ValueError, RuntimeError) as error:
                 raise store.StudioError(str(error), 400 if isinstance(error, ValueError) else 502) from None
         shared = re.fullmatch(r"/api/competitors(?:/(UC[A-Za-z0-9_-]{22}))?", path)

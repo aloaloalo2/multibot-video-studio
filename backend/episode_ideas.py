@@ -1708,7 +1708,7 @@ Return only JSON {"titles":[{"title":"...","uk":"..."}]} with exactly five entri
 """
 
 
-def idea_titles(cid: str, idea: str, exclude=None, music=None) -> dict:
+def idea_titles(cid: str, idea: str, exclude=None, music=None, no_music=False) -> dict:
     """Five DeepSeek titles for the author's own idea (user, 22 November 2026: «власна ідея… знизу варіанти заголовку від
     DeepSeek штук 5… перший ми вказуємо один в один, як оригінал»). The idea itself stays the first choice in the window."""
     idea = re.sub(r'\s+', ' ', str(idea or '')).strip()
@@ -1742,8 +1742,15 @@ def idea_titles(cid: str, idea: str, exclude=None, music=None) -> dict:
         notes = stream_episode.music_notes(music)
         if notes:
             data['chosen_music'] = notes
-    music_rule = ('The author already chose the music: chosen_music. Describe music only as it really is there (its category, genre or mood); '
-                  'never name an instrument, genre or sound it does not have. ' if notes else
+    if stream and no_music:
+        data['no_music'] = True
+    # with music the titles say what music it is, without it they say there is none (user, 3 December 2026: «коли
+    # вибираю музику… пише… що це атмосферна музика… якщо без музики, то пише без музики»)
+    music_rule = ('The author already chose the music: chosen_music. Most titles name the music by what it really is (its category, '
+                  'genre or mood, for example ambient music or calm piano when it is piano); never name an instrument, genre or '
+                  'sound it does not have. ' if notes else
+                  'The video has no music at all, only the natural sound of the scene: most titles say so plainly (no music, '
+                  'only natural sound); never name an instrument or a music genre. ' if stream and no_music else
                   'No music is chosen yet: never name an instrument or a music genre. ')
     title_prompt = ('Create exactly four natural YouTube titles for this ambience livestream idea, in the channel language. '
                     'Include the scene. ' + music_rule + 'Use a Russian reading translation in uk. '

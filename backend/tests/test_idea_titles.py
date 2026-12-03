@@ -51,6 +51,19 @@ class IdeaTitlesTest(unittest.TestCase):
         self.assertEqual(len(both['titles']), 8)
         self.assertEqual([row['model'] for row in one['titles']], ['openai/gpt-6-luna'] * 4)
 
+    def test_a_stream_without_music_asks_titles_that_say_so(self):
+        answer = {'titles': [{'title': f'Cozy fireplace with no music number {i}', 'uk': ''} for i in range(4)]}
+        with tempfile.TemporaryDirectory() as root, patch.object(store, 'DATA_ROOT', Path(root)), \
+                patch.object(store, 'get_channel_folder', return_value=Path(root) / 'K'), \
+                patch.object(store, 'read_channel_settings', return_value={'stream_24_7': True}), \
+                patch.object(episode_ideas.channel_topics, 'history', return_value=['Alt']), \
+                patch.object(episode_ideas.agent_storage, 'get_memory', return_value=''), \
+                patch.object(episode_ideas, 'deepseek', return_value=answer) as call:
+            episode_ideas.idea_titles('c' * 16, 'Fireplace in a log cabin', no_music=True)
+        prompt = call.call_args.args[0]
+        self.assertIn('no music at all', prompt)
+        self.assertIn('"no_music": true', prompt)
+
     def test_an_empty_idea_is_refused(self):
         with self.assertRaises(ValueError):
             episode_ideas.idea_titles('c' * 16, ' ')

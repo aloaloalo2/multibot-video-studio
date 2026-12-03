@@ -843,7 +843,8 @@ function completionMark(project){
   }
   if(uploadComplete&&streamPublish){
     // the blue check sits in its own small chip: bare, it had no size and lay across the cover (2 December 2026)
-    return `${streamPublish}${autoPublish?coming('Публікація починається'):publish}${published?`<span class="project-completion is-published">${published}${outDate?age:''}</span>`:''}`;
+    // the YouTube date first, then «У відеотеці» (user, 3 December 2026: «на першому місці… галочка 6 грудня»)
+    return `${published?`<span class="project-completion is-published">${published}${outDate?age:''}</span>`:''}${streamPublish}${autoPublish?coming('Публікація починається'):publish}`;
   }
   // the release date stands after the blue «published» check (user, 19 November 2026)
   return `<span class="project-completion${stage==='export'?' is-exported':''}" aria-label="${label}: готово">${outDate?'':age}${stage==='export'?'':`<span>${label}</span>`}${published?'':'<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m4 10 4 4 8-8"/></svg>'}${published}${outDate?age:''}</span>${streamPublish}${autoPublish?coming('Публікація починається'):publish}${exportGo}`;   // the blue check replaces the export's (user, 19 November 2026)
