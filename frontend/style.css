@@ -3925,3 +3925,7 @@ body.export-locked .project-name{cursor:text;user-select:text}
 #overview-channel-settings,#overview-channel-settings:focus-visible{border:0!important;box-shadow:none!important;outline:none}
 #overview-channel-settings:not([hidden]){display:inline-flex;align-items:center;justify-content:center;padding:0}
 #overview-channel-settings svg{display:block;margin:0}
+/* the round buttons at the bottom of the sidebar without a ring, the icon in the middle (user, 3 December 2026) */
+.sidebar-bottom .sidebar-round,.sidebar-bottom .sidebar-round:focus-visible{border:0!important;box-shadow:none!important;outline:none}
+.sidebar-bottom .sidebar-round:not([hidden]){display:inline-flex;align-items:center;justify-content:center;padding:0}
+.sidebar-bottom .sidebar-round svg{display:block;margin:0}
