@@ -43,10 +43,10 @@ CATEGORIES = [ADDED, 'дуже спокійна', 'спокійна', 'лоуф�
 RATE = 48000
 TARGET_LUFS = -20.0   # every track brought to one loudness, so a change of track is no jump
 RAMP = 1.5            # seconds a change of level takes
-FADE = 2.0            # seconds a track fades in and out, and two tracks cross
+FADE = 1.0            # seconds two tracks cross at a cut point: half before it, half after (2.0 smeared the hit it was cut on)
 RECENT = 4            # the channel's last films whose tracks a new film does not take again
 SOURCE = 'YouTube Audio Library'
-ANALYSIS_VERSION = 1
+ANALYSIS_VERSION = 2   # 2: sections end only where a track may be cut (3 December 2026)
 SECTION_SECONDS = 12.0   # a section is a whole number of bars as near this long as the tempo allows
 # how lively each mood of the library is, 0 (barely there) to 1 (driving)
 CATEGORY_ENERGY = {'дуже спокійна': .08, 'спокійна': .22, 'сумна': .22, 'лоуфай': .32, 'темна': .45, 'натхненна': .58, 'драматична': .72, 'драйвова': .85}
@@ -299,16 +299,8 @@ def measure(x, rate: int = 22050) -> dict:
         offsets = np.arange(best)
         scores = [onset[o::best].sum() for o in offsets]
         phase = float(offsets[int(np.argmax(scores))]) / fps
-    bar = 4 * 60.0 / bpm if bpm else SECTION_SECONDS
-    length = max(bar, round(SECTION_SECONDS / bar) * bar) if bpm else SECTION_SECONDS
-    starts, t = [], phase if phase > 1.0 else 0.0
-    if phase > 1.0:
-        starts.append(0.0)
-    while t < seconds - 0.6 * length:
-        starts.append(t)
-        t += length
-    if not starts:
-        starts = [0.0]
+    # a frame's time is where its window begins; a beat shows in the frame whose window it fills: half a window earlier
+    starts = [0.0] + [round(min(seconds, t + size / 2 / rate), 3) for t in cut_points(rms, onset, fps, seconds, bpm, phase)[1:]]
     sections = []
     for i, start in enumerate(starts):
         end = starts[i + 1] if i + 1 < len(starts) else seconds
@@ -316,6 +308,79 @@ def measure(x, rate: int = 22050) -> dict:
         sections.append({'start': round(start, 3), 'end': round(end, 3),
                          'rms': float(np.sqrt(np.mean(rms[a:b] ** 2))) if b > a else 0.0, 'flux': float(onset[a:b].mean()) if b > a else 0.0})
     return {'bpm': round(bpm, 1), 'phase': round(phase, 3), 'seconds': round(seconds, 2), 'sections': sections}
+
+
+MIN_SECTION, MAX_SECTION = 6.0, 32.0   # seconds between two cuts of one track
+
+
+def cut_points(rms, onset, fps: float, seconds: float, bpm: float, phase: float) -> list[float]:
+    """Where the track may be cut, read from its wave (user, 3 December 2026: «посеред епічного баса… посередині трека
+    точно відрізати не варто… по хвилях можна побачити… якщо тишина, бас або всплеск, в цей момент можна якраз таки
+    змінювати трек»): only on a bar's first beat, and there only where it goes quiet just before (a pause, the end of a
+    phrase) or where a hit begins on it (a bass drop, a crash); never inside a loud stretch that goes on through the bar
+    line. A cut on a fourth bar (a phrase) is preferred. Returns the section starts, the first at 0."""
+    import numpy as np
+    if not bpm:
+        return [round(t, 3) for t in np.arange(0.0, max(seconds - .6 * SECTION_SECONDS, 0.0) + 1e-6, SECTION_SECONDS)] or [0.0]
+    bar = 4 * 60.0 / bpm
+    # loudness measured over a beat: between the hits of a drum the frames are near silent, so a single frame says little
+    width = max(1, int(round(bar / 4 * fps)))
+    level = np.convolve(rms, np.ones(width) / width, mode='same')
+    loud = float(np.median(level)) or 1e-9
+    frame = lambda t: min(len(rms) - 1, max(0, int(round(t * fps))))
+    def mean(a, b):
+        i, j = frame(a), max(frame(a) + 1, frame(b))
+        return float(level[i:j].mean())
+    def peak(a, b):
+        i, j = frame(a), max(frame(a) + 1, frame(b))
+        return float(onset[i:j].max())
+    beat = bar / 4
+    scored = []
+    t, index = phase, 0
+    while t < seconds - MIN_SECTION:
+        # every beat, on the real onset nearest the grid (a tempo read a little off drifts a second in a minute); which
+        # beat starts the bar is often read wrong, so a pause or a hit counts on any beat and a bar line only adds a little
+        i, j = frame(t - .45 * beat), frame(t + .45 * beat) + 1
+        if j > i and onset[i:j].max() > 0:
+            t = (i + int(np.argmax(onset[i:j]))) / fps
+        if t >= MIN_SECTION * .5:
+            before, after = mean(t - .6 * beat, t - .1 * beat), mean(t + .5 * beat, t + 1.5 * beat)
+            # a hit is a beat stronger than the beats of the bar before it: a drop, a crash, a new part (every beat of a
+            # loud stretch is strong against the whole track, none against its own neighbours)
+            hit = peak(t - .06, t + .09) / (1.6 * max(peak(t - bar - .1, t - .15), 1e-9))
+            score = 0.0
+            if before < .55 * loud:
+                score += 1.0 + (.55 * loud - before) / loud          # quiet just before: a pause or a phrase's end
+            if hit >= 1.0 and after > 1.15 * before:
+                score += 1.0                                          # a hit starts on the beat: bass, crash, a new part
+            if after < .6 * before:
+                score += 1.0                                          # a loud part ends on the beat
+            if before > 1.2 * loud and after > 1.2 * loud and hit < 1.0 and after >= .6 * before:
+                score -= 2.0                                          # the middle of a loud stretch
+            # a steady track with no pause or hit is cut where its four-bar phrase repeats, not on any beat
+            if score >= 0 and index % 16 == 0:
+                score += .3                                           # the start of a four-bar phrase
+            elif score >= 0 and index % 4 == 0:
+                score += .15                                          # a bar line
+            scored.append((round(t, 3), score))
+        t += beat
+        index += 1
+    starts, last = [0.0], 0.0
+    while True:
+        window = [(t, sc) for t, sc in scored if last + MIN_SECTION <= t <= last + MAX_SECTION]
+        if not window:
+            break
+        good = [(t, sc) for t, sc in window if sc >= 1.0]
+        # the first good cut after a reasonable stretch; without one the best the window has, never a loud middle
+        ready = [(t, sc) for t, sc in good if t - last >= SECTION_SECONDS * .75]
+        # of cuts a beat or two apart (a pause begins, the next phrase starts after it) the clearest one
+        pick = (max((p for p in ready if p[0] <= ready[0][0] + 2.5), key=lambda p: p[1]) if ready else None) \
+            or (max(good, key=lambda p: p[1]) if good else max(window, key=lambda p: p[1]))
+        if pick[1] < 0 and window[-1][0] < seconds - MAX_SECTION:
+            pick = max(window, key=lambda p: p[1])
+        starts.append(pick[0])
+        last = pick[0]
+    return starts
 
 
 def analyze(row: dict) -> dict:
@@ -408,21 +473,35 @@ def lay_out(project: dict, plan: dict | None, total: float, tracks: list[dict]) 
             t, target = end, min(.75, max(.12, target + step if .12 <= target + step <= .75 else target - step))
     stretches[0][0] = 0.0
     stretches[-1][1] = max(stretches[-1][1], total)
+    # a long stretch of one character still turns: another track of that character every 35-65 s (user, 3 December
+    # 2026: a director's mark over three minutes kept one track for 210 s)
+    split = []
+    for start, end, target, category in stretches:
+        t = start
+        while end - t > 70:
+            cut = t + rng.uniform(35, 65)
+            split.append([t, cut, target, category])
+            t = cut
+        split.append([t, end, target, category])
+    stretches = split
 
     used_sections: set[tuple[str, int]] = set()
     used_tracks: set[str] = set()
     playing: dict | None = None   # {'track', 'position'}: where the music stands when the stretch ends
     pieces: list[dict] = []
+    t = 0.0
     for start, end, target, category in stretches:
-        t = start
+        # the turn of the story waits for the playing part to reach its cut point (a few seconds at most), so no track
+        # is cut in the middle of what it plays
+        turn = True
         while t < end - 1e-6:
             remaining = end - t
             options = []
             # at the start of a new stretch the story has turned: another track takes over
-            if playing and t > start + 1e-6 and playing['position'] < library[playing['track']]['seconds'] - 3:
+            if playing and not turn and playing['position'] < library[playing['track']]['seconds'] - 3:
                 info = library[playing['track']]
                 sec = _section_at(info, playing['position'])
-                span = min(remaining, max(1.0, sec['end'] - playing['position']))
+                span = max(1.0, sec['end'] - playing['position'])
                 # keeps playing: a fit within .3 of the mood costs little; the music is not cut for a small mismatch
                 options.append((3 * abs(sec['energy'] - target) - .35, playing['track'], playing['position'], span, None))
             for tid, info in library.items():
@@ -438,12 +517,12 @@ def lay_out(project: dict, plan: dict | None, total: float, tracks: list[dict]) 
                         cost += .3
                     if tid in recent:
                         cost += .25
-                    if playing and playing['track'] == tid and t <= start + 1e-6:
+                    if playing and playing['track'] == tid and turn:
                         cost += 10   # the same track again at a turn of the story is no change
                     if playing:
                         cost += .25 + .6 * _tempo_gap(info['bpm'], library[playing['track']]['bpm'])
                     cost += rng.uniform(0, .05)
-                    options.append((cost, tid, sec['start'], min(remaining, sec['end'] - sec['start'], room), (tid, index)))
+                    options.append((cost, tid, sec['start'], min(sec['end'] - sec['start'], room), (tid, index)))
             _, tid, position, span, key = min(options, key=lambda option: option[0])
             if key:
                 used_sections.add(key)
@@ -453,13 +532,10 @@ def lay_out(project: dict, plan: dict | None, total: float, tracks: list[dict]) 
             pieces.append({'start': t, 'end': t + span, 'track': tid, 'from': position})
             playing = {'track': tid, 'position': position + span}
             t += span
-    # the frames' levels on top, one segment a piece and a frame
-    segments = []
-    for piece in pieces:
-        cuts = sorted({piece['start'], piece['end'], *(b for _, b, *_ in marks if piece['start'] < b < piece['end'])})
-        for a, b in zip(cuts, cuts[1:]):
-            level = next((lv for fs, fe, _, lv in marks if fs <= (a + b) / 2 < fe), 1.0)
-            segments.append({'start': a, 'end': b, 'track': piece['track'], 'level': level, 'from': round(piece['from'] + a - piece['start'], 3)})
+            turn = False
+    # one segment a piece at the one level of the whole film; the last part may run past the film's end and stops there
+    segments = [{'start': piece['start'], 'end': min(piece['end'], total), 'track': piece['track'], 'level': 1.0,
+                 'from': round(piece['from'], 3)} for piece in pieces if piece['start'] < total - 1e-6]
     if segments:
         segments[-1]['end'] = max(segments[-1]['end'], total)
     return segments

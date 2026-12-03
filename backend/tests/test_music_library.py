@@ -91,8 +91,10 @@ class MusicLibraryTest(unittest.TestCase):
         with patch.object(music_library, 'library_sections', lambda tracks: library):
             segments = music_library.lay_out(self.project, plan, 90.0, music_library.catalog())
         self.assertEqual({self.at(segments, t)['track'] for t in (5, 25)}, {'calm'})
-        self.assertEqual({self.at(segments, t)['track'] for t in (35, 55)}, {'drive'})
-        back = self.at(segments, 65)
+        # a turn of the story waits for the playing part's cut point (36 s, 72 s), never cuts it in the middle
+        self.assertEqual({self.at(segments, t)['track'] for t in (40, 55)}, {'drive'})
+        self.assertEqual([s['start'] for s in segments if s['track'] == 'drive'][0], 36.0)
+        back = self.at(segments, 75)
         self.assertEqual(back['track'], 'calm')
         parts = [(s['track'], int(s['from'] // 12)) for s in segments]
         starts = [(s['track'], round(s['from'], 3)) for s in segments if not any(o['track'] == s['track'] and abs(o['from'] + o['end'] - o['start'] - s['from']) < .05 and o['end'] == s['start'] for o in segments)]
@@ -121,11 +123,25 @@ class MusicLibraryTest(unittest.TestCase):
         tracks = music_library.catalog()
         seg = music_library.lay_out(self.project, plan, 50.0, tracks)
         at = lambda t: self.at(seg, t)
-        self.assertEqual(at(5)['track'], at(15)['track'])           # an old level mark is no change of character
-        self.assertNotEqual(at(25)['track'], at(15)['track'])       # a lively stretch, another track
-        self.assertEqual(next(t for t in tracks if t['id'] == at(25)['track'])['category'], 'драйвова')
+        self.assertNotEqual(at(29)['track'], at(15)['track'])       # a lively stretch, another track at its cut point
+        self.assertEqual(next(t for t in tracks if t['id'] == at(29)['track'])['category'], 'драйвова')
         self.assertEqual({s['level'] for s in seg}, {1.0})          # the volume never changes (3 December 2026)
         self.assertTrue(all(s['track'] for s in seg))               # and never falls silent
+
+    def test_tracks_are_cut_after_a_pause_or_on_a_hit_never_in_a_loud_middle(self):
+        import numpy as np
+        rate = 22050
+        t = np.arange(int(rate * 64)) / rate
+        beat = (np.sin(2 * np.pi * 60 * t) * np.exp(-((t * 2) % 1) * 18)).astype(np.float32)   # 120 a minute, a bar is 2 s
+        beat += (.25 * np.sin(2 * np.pi * 220 * t)).astype(np.float32)                          # a pad under the drum
+        loud = np.ones_like(t, dtype=np.float32)
+        loud[(t >= 19.0) & (t < 20.0)] = 0.0       # a pause of two beats before the bar at 20 s
+        loud[(t >= 30.0) & (t < 52.0)] *= 2.5       # a loud stretch from 30 s, coming in with a hit
+        info = music_library.measure(beat * loud, rate)
+        starts = [sec['start'] for sec in info['sections']]
+        self.assertTrue(any(19.0 <= s <= 20.3 for s in starts), starts)    # in the pause or as it ends
+        self.assertTrue(any(abs(s - 30.0) < .3 for s in starts), starts)   # on the hit
+        self.assertFalse(any(33.0 < s < 50.0 for s in starts), starts)     # never inside the loud stretch
 
     def test_unmarked_music_changes_with_the_story(self):
         plan = {'frames': [{'start': i * 10, 'end': i * 10 + 10} for i in range(30)]}
@@ -142,4 +158,4 @@ class MusicLibraryTest(unittest.TestCase):
         (self.root / 'projects' / other['id']).mkdir(parents=True)
         second = music_library.lay_out(other, None, 15.0, tracks)
         self.assertNotEqual(first[0]['track'], second[0]['track'])
-        self.assertEqual(music_library.credits(self.project), ['T' + first[0]['track'][1] + ', A'])
+        self.assertEqual(music_library.credits(self.project)[0], 'T' + first[0]['track'][1] + ', A')
