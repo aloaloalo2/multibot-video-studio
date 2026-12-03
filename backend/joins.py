@@ -167,7 +167,7 @@ def anchor(project):
     for g in project.get('scene_groups', []):
         if g.get('role') != 'overlay':
             groups.setdefault(g['id'], g)
-    _INDEX = (project, {c['id']: c for t in project.get('tracks', []) for c in t.get('clips', [])}, groups)
+    _INDEX = (project, {c['id']: c for t in project.get('tracks', []) for c in t.get('clips', []) if 'id' in c}, groups)
     try:
         return _anchor(project)
     finally:
