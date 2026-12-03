@@ -38,6 +38,20 @@ class GroupTest(unittest.TestCase):
         self.assertEqual(before,[(w['text'],w['start'],w['end']) for w in clip['text_words']])
         for first,second in zip(clip['text_words'],clip['text_words'][1:]):
             if first['y']==second['y']:self.assertLess(first['x']+first['width']/2,second['x']-second['width']/2)
+    def test_narrower_text_box_lays_its_words_out_again(self):
+        # Астрофізика UA K016: the box went from .85 to .6 of the frame and its words ran into one another
+        p=self.project();clip=p['tracks'][0]['clips'][0]
+        clip.update(font_size=60,font_family='Exo 2',font_weight=600,width=.85,height=.12,text_role='full_frame',text='Шлях до станції понад',adapted=True,
+                    text_words=[dict(text=text,start=i*.3,x=.2+i*.2,y=.5,width=.1,height=.9) for i,text in enumerate(['Шлях','до','станції','понад'])])
+        import typography
+        typography.reflow(dict(width=1920,height=1080),clip,'Exo 2')   # laid out tight at .85
+        store.apply_universal_action(p,'update_clip',dict(clip_id='a',changes=dict(width=.6)))
+        words=clip['text_words']
+        self.assertEqual([round(w['start'],3) for w in words],[0,.3,.6,.9])
+        from font_catalog import font_path
+        path=str(font_path('Exo 2',600));box=1920*clip['width']
+        for word in words:   # each word's place is at least as wide as the word drawn at its size
+            self.assertGreaterEqual(word['width']*box,typography._length(path,int(clip['font_size']),600.0,word['text']))
     def test_stack_rows_move_whole_compositions_without_retiming(self):
         p=self.project();store.apply_universal_action(p,'group_clips',dict(clip_ids=['a','b'],title='Frame'))
         before={c['id']:(c['start'],c['duration']) for t in p['tracks'] for c in t['clips']}

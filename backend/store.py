@@ -2799,7 +2799,9 @@ def apply_universal_action(project: dict, action: str, payload: dict) -> bool:
                 raise StudioError("Невідомий ефект CapCut")
             clip["capcut_effect"] = changes["capcut_effect"]
         apply_text_binding(project,clip,changes)
-        if ('font_size' in changes or 'font_family' in changes) and 'text_words' not in changes:
+        # the words' places are fractions of the text's box: a narrower box without a new layout squeezed them into one
+        # another (user, 3 December 2026, Астрофізика UA K016: «Шляхдостанціїпонад… чому такі кадри погано формуються»)
+        if any(key in changes for key in ('font_size','font_family','width','height')) and 'text_words' not in changes:
             typography.reflow(project,clip,project.get('font_family',clip.get('font_family','Golos')))
     reconcile_scene_groups(project)
     _reconcile_joins(project)
