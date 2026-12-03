@@ -4007,8 +4007,5 @@ body.export-locked .project-name{cursor:text;user-select:text}
 .rename-idea{display:flex;gap:10px;align-items:flex-end;margin-top:14px}
 .rename-idea[hidden]{display:none}
 .rename-idea textarea{flex:1;resize:vertical;min-height:52px}
-.rename-idea-run{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
-.rename-idea-run svg,.rename-idea-run svg path{width:15px;height:15px;fill:#8d909a;stroke:none;transition:fill .15s}
-.rename-idea-run:hover svg,.rename-idea-run:hover svg path,.rename-idea-run.is-busy svg,.rename-idea-run.is-busy svg path{fill:#d97757}
-.rename-idea-run.is-busy svg{animation:rename-idea-spin 1.2s linear infinite}
+#modal-actions .primary.is-claude-busy svg,#modal-actions .primary.is-claude-busy svg path{width:16px;height:16px;fill:#d97757;stroke:none;animation:rename-idea-spin 1.2s linear infinite}
 @keyframes rename-idea-spin{to{transform:rotate(360deg)}}

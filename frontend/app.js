@@ -578,22 +578,32 @@ function renameIdea(project){
   const mark=typeof projectCostIcons==='object'?projectCostIcons.claude_code:StudioUI.icon('claude');   // the timeline's own Claude mark
   toggle.innerHTML=mark;actions.prepend(toggle);
   const box=document.createElement('div');box.className='rename-idea';box.hidden=true;
-  box.innerHTML='<textarea rows="2" maxlength="600" placeholder="Що змінити в назві? Пишіть українською, Claude напише мовою ролика"></textarea><button type="button" class="secondary rename-idea-run">'+mark+'<span>Написати</span></button>';
+  box.innerHTML='<textarea rows="2" maxlength="600" placeholder="Що змінити в назві? Пишіть українською, Claude напише мовою ролика"></textarea>';
   body.append(box);
-  const text=box.querySelector('textarea'),run=box.querySelector('.rename-idea-run');
-  toggle.addEventListener('click',()=>{box.hidden=!box.hidden;toggle.setAttribute('aria-expanded',String(!box.hidden));toggle.classList.toggle('is-open',!box.hidden);if(!box.hidden)text.focus();});
+  // while the idea field is open, the window's main button sends the idea instead of saving (user, 3 December 2026:
+  // «кнопку написати… заміни на зберегти… текст… відправити»)
+  const text=box.querySelector('textarea'),main=actions.querySelector('.primary'),saveLook=main.innerHTML;
+  const sendLook='<svg class="action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12 20 4l-6 16-3-7-7-1z"/><path d="m11 13 9-9"/></svg><span>Відправити</span>';
+  let busy=false;
+  const look=()=>{
+    if(busy){main.innerHTML=mark+'<span>Claude пише…</span>';main.classList.add('is-claude-busy');return;}
+    main.classList.remove('is-claude-busy');main.innerHTML=box.hidden?saveLook:sendLook;
+  };
+  const show=open=>{box.hidden=!open;toggle.setAttribute('aria-expanded',String(open));toggle.classList.toggle('is-open',open);look();if(open)text.focus();};
+  toggle.addEventListener('click',()=>show(box.hidden));
   const write=async()=>{
     const idea=text.value.trim();if(!idea){text.focus();return;}
-    run.disabled=true;run.classList.add('is-busy');run.querySelector('span').textContent='Claude пише…';
+    if(busy)return;busy=true;main.disabled=true;look();
     try{
       const result=await api(`/api/projects/${encodeURIComponent(project.id)}/title-idea`,'POST',{idea});
       if(!field.isConnected)return;
-      field.value=result.name;field.focus();field.setSelectionRange(0,0);text.value='';box.hidden=true;toggle.setAttribute('aria-expanded','false');toggle.classList.remove('is-open');
+      field.value=result.name;text.value='';busy=false;show(false);field.focus();field.setSelectionRange(0,0);
       status('Claude написав нову назву. Перевірте й натисніть «Зберегти».');
     }catch(error){status(error.message,true);}
-    finally{run.disabled=false;run.classList.remove('is-busy');run.querySelector('span').textContent='Написати';}
+    finally{busy=false;if(main.isConnected){main.disabled=false;look();}}
   };
-  run.addEventListener('click',write);
+  // caught before the window's own save handler on the button
+  actions.addEventListener('click',event=>{if(event.target.closest('.primary')&&(!box.hidden||busy)){event.preventDefault();event.stopPropagation();write();}},true);
   text.addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();event.stopPropagation();write();}});
 }
 
