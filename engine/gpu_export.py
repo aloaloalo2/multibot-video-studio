@@ -126,7 +126,12 @@ def available(project: dict, width: int, height: int, fps: int) -> bool:
         return False
     if os.uname().machine != 'arm64' or 'timeline_layers' not in project:
         return False
-    if width * height > 1920 * 1080 or fps > 30:
+    # up to 4K and 60 fps (user, 3 December 2026: «щоб… студія просто миттєво»): it was Full HD and 30 fps only, and a 4K
+    # or 50 fps film went through the processor several times slower; the hardware encoder must take the size
+    if width * height > 3840 * 2160 or fps > 60:
+        return False
+    import render
+    if not render.hardware_hevc_available(width, height, fps) and (width * height > 1920 * 1080 or fps > 30):
         return False
     root = Path(__file__).resolve().parent
     return (root / 'gpu_prepare.py').is_file() and (root / 'gpu_render.swift').is_file()

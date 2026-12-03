@@ -52,7 +52,7 @@ FONT_CANDIDATES = (
 @lru_cache(maxsize=16)
 def hardware_hevc_available(width: int, height: int, fps: int) -> bool:
     """Probe the actual output size before choosing the Mac hardware encoder (the answer kept beside the probe cache)."""
-    if sys.platform != "darwin" or not FFMPEG or width * height > 1920 * 1080 or fps > 60:
+    if sys.platform != "darwin" or not FFMPEG or width * height > 3840 * 2160 or fps > 60:   # Full HD only until 3 December 2026
         return False
     cache = _probe_cache()
     remembered = cache.get(f"hevc|{width}x{height}@{fps}")
