@@ -214,8 +214,8 @@ SHARPEN = (0, 100)   # sharpness, percent up
 
 def corrector(contrast=0, brightness=0, sharpness=0):
     """«Корекція» of one thumbnail version (user, 3 December 2026: «контраст, яскравість і різкість… в одну кнопку»):
-    contrast and brightness from −50 to +50 percent, as the page shows them with CSS filters (a factor of
-    1 + percent/100), and sharpness from 0 to 100 percent, Pillow's Sharpness at the same factor, which the page draws
+    brightness from −50 to +50 percent as CSS brightness() (a factor of 1 + percent/100), contrast from −50 to
+    +50 percent on the lightness only, and sharpness from 0 to 100 percent, Pillow's Sharpness at the same factor, which the page draws
     with the same 3×3 kernel in an SVG filter."""
     import store
     from PIL import ImageEnhance
@@ -230,9 +230,14 @@ def corrector(contrast=0, brightness=0, sharpness=0):
         rgb = picture.convert("RGB")
         if brightness:
             rgb = ImageEnhance.Brightness(rgb).enhance(1 + brightness / 100)
-        if contrast:   # around the middle grey, as CSS contrast() shows it in the page
-            factor = 1 + contrast / 100
-            rgb = rgb.point([max(0, min(255, round((v - 127.5) * factor + 127.5))) for v in range(256)] * 3)
+        if contrast:
+            # on the lightness alone, colours keep their saturation (user, 3 December 2026: «контраст… насиченості
+            # додає»): every channel moves by (factor − 1)·(Y − middle grey), Y = 0.299 R + 0.587 G + 0.114 B, the
+            # same matrix the page's SVG feColorMatrix draws
+            k = contrast / 100
+            rgb = rgb.convert("RGB", (1 + k * .299, k * .587, k * .114, -k * 127.5,
+                                      k * .299, 1 + k * .587, k * .114, -k * 127.5,
+                                      k * .299, k * .587, 1 + k * .114, -k * 127.5))
         if sharpness:
             rgb = ImageEnhance.Sharpness(rgb).enhance(1 + sharpness / 100)
         rgb.putalpha(alpha)

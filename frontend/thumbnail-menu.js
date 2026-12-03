@@ -32,14 +32,23 @@ function bindThumbnailMenu(section,project,saved){
   const sharpen=()=>{
     let svg=document.getElementById(filterId);
     if(!svg){svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.id=filterId;svg.setAttribute('width','0');svg.setAttribute('height','0');svg.style.position='absolute';
-      svg.innerHTML=`<filter id="${filterId}-f" color-interpolation-filters="sRGB"><feConvolveMatrix order="3" preserveAlpha="true" edgeMode="duplicate" divisor="1" kernelMatrix="0 0 0 0 1 0 0 0 0"/></filter>`;document.body.append(svg);}
+      svg.innerHTML=`<filter id="${filterId}-f" color-interpolation-filters="sRGB"><feConvolveMatrix order="3" preserveAlpha="true" edgeMode="duplicate" divisor="1" kernelMatrix="0 0 0 0 1 0 0 0 0"/></filter><filter id="${filterId}-c" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 1 0"/></filter>`;document.body.append(svg);}
     const f=1+values.sharpness/100,side=(1-f)/13,middle=(1-f)*5/13+f;
     svg.querySelector('feConvolveMatrix').setAttribute('kernelMatrix',[side,side,side,side,middle,side,side,side,side].map(v=>v.toFixed(5)).join(' '));
     return `url(#${filterId}-f)`;
   };
+  // contrast on the lightness alone, so colours keep their saturation (user, 3 December 2026: «контраст… насиченості
+  // додає»); the same matrix as backend/thumbnail_logo.corrector
+  const contrastFilter=()=>{
+    sharpen();
+    const k=values.contrast/100,r=k*.299,g=k*.587,b=k*.114,o=-k*.5;
+    document.getElementById(filterId).querySelector('feColorMatrix').setAttribute('values',
+      [1+r,g,b,0,o, r,1+g,b,0,o, r,g,1+b,0,o, 0,0,0,1,0].map(v=>v.toFixed(5)).join(' '));
+    return `url(#${filterId}-c)`;
+  };
   const paint=()=>{
     const img=picture();if(!img)return;
-    img.style.filter=changed()?`brightness(${1+values.brightness/100}) contrast(${1+values.contrast/100})${values.sharpness?' '+sharpen():''}`:'';
+    img.style.filter=changed()?`brightness(${1+values.brightness/100})${values.contrast?' '+contrastFilter():''}${values.sharpness?' '+sharpen():''}`:'';
     const box=panel();if(!box)return;
     box.querySelectorAll('input').forEach(input=>{input.value=values[input.dataset.key];input.nextElementSibling.textContent=(values[input.dataset.key]>0?'+':'')+values[input.dataset.key];});
     box.querySelectorAll('.thumb-adjust-actions button').forEach(b=>b.disabled=saving||!changed());
