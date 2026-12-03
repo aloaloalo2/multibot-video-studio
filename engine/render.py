@@ -19,6 +19,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from functools import lru_cache
@@ -762,6 +763,10 @@ def window_keyframes(points: list[dict], start: float, end: float) -> list[dict]
     return result
 
 
+# hardware encoder sessions one export opens at once (the M-series chips take a handful; other studio work needs some too)
+HARDWARE_SESSIONS = threading.BoundedSemaphore(int(os.environ.get("STUDIO_HW_SESSIONS", "3")))
+
+
 def render_scene(scene: dict, project_file: Path, output: Path, work: Path, width: int, height: int, fps: int, index: int) -> None:
     kind = normalized_kind(scene)
     duration = number(scene.get("duration", scene.get("length")), f"scene {index} duration")
@@ -1047,7 +1052,24 @@ def render_scene(scene: dict, project_file: Path, output: Path, work: Path, widt
     cmd += (["-filter_complex", ";".join(filters), "-map", f"[{current}]", "-an",
              "-t", f"{duration:.6f}", "-r", str(fps)]
             + video_encoder_options(hardware) + ["-movflags", "+faststart", str(output)])
-    run_ffmpeg(cmd, "scene", index=index)
+    if not hardware:
+        run_ffmpeg(cmd, "scene", index=index)
+        return
+    # the Mac's hardware encoder takes a few sessions at once: with more scenes side by side and the studio's other work
+    # (Razgon renders, other agents) it refused one («Could not open encoder», Karl, 3 December 2026) and the export
+    # failed. Scenes wait for a free session and a refused one is tried again after a pause; the joined film must keep
+    # one codec, so there is no switch to the software encoder here.
+    for attempt in range(4):
+        with HARDWARE_SESSIONS:
+            try:
+                run_ffmpeg(cmd, "scene", index=index)
+                return
+            except RuntimeError as error:
+                refused = any(mark in str(error) for mark in ("Could not open encoder", "Error reinitializing filters", "-12905", "-12903"))
+                if not refused or attempt == 3:
+                    raise
+        output.unlink(missing_ok=True)
+        time.sleep(2 + 3 * attempt)
 
 
 def transitions(scenes: list[dict]) -> list[tuple[str, float]]:
@@ -1936,8 +1958,18 @@ def render(project_file: Path, output: Path, validate_only: bool = False) -> dic
         if gpu_export.available(project, width, height, fps):
             try:
                 emit('gpu_start')
-                return gpu_export.render_gpu(sys.modules[__name__], project_file, output, project,
-                                             width, height, fps, total)
+                # a busy hardware encoder (-12905, «Frame write failed») is tried again once after a pause before the
+                # slow renderer takes over; the chunks drawn already are kept in the cache (Karl, 3 December 2026)
+                for attempt in range(2):
+                    try:
+                        return gpu_export.render_gpu(sys.modules[__name__], project_file, output, project,
+                                                     width, height, fps, total)
+                    except Exception as error:
+                        busy = any(mark in str(error) for mark in ("-12905", "-12903", "-11800"))
+                        if attempt or not busy or isinstance(error, KeyboardInterrupt):
+                            raise
+                        emit('gpu_retry', message='Апаратний кодер зайнятий, пробуємо ще раз')
+                        time.sleep(10)
             except Exception as error:
                 # The established renderer remains available if GPU setup,
                 # media decoding or verification fails. Cancellation raises
