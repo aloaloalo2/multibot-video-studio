@@ -1158,7 +1158,7 @@ button.subtle,.sidebar-add,.project-item,
 .export-quality .export-quality-option{display:flex;flex-direction:row;align-items:center;margin:0;gap:12px;padding:10px 14px;border:1px solid #35353a;border-radius:var(--ui-radius-field);background:#1b1b1e;cursor:pointer}
 .export-quality .export-quality-option:has(input:checked){border-color:var(--ui-accent);background:#24221c}
 .export-quality .export-quality-option input{accent-color:var(--ui-accent);margin:0;width:auto;flex:none}
-.export-quality .export-quality-option span{flex:1;display:flex;flex-direction:column;gap:2px;color:#d9dae0;font-size:13.5px}
+.export-quality .export-quality-option>span{flex:1;display:flex;flex-direction:column;gap:2px;color:#d9dae0;font-size:13.5px}
 .export-quality-option small{color:#9a9ca4;font-size:12px}
 .export-quality-option em{font-style:normal;font-variant-numeric:tabular-nums;color:#ffd166;font-weight:600;white-space:nowrap}
 /* One look for every tick box and choice in the studio: a dark rounded square that turns the studio's yellow with a dark
