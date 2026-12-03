@@ -23,10 +23,14 @@ def capcut_duration(kind):
 TYPES={'cut','crossfade','slide_left','slide_right','slide_up','slide_down','zoom_in','zoom_out'}|set(GRAPHIC_PRESETS)|set(CAPCUT)
 # what the library, the channel's «Переходи» and the montage may pick
 CHOICES=(TYPES-set(GRAPHIC_PRESETS)-{'cut'})|OFFERED
+# anchor() asks for the clips of every seam twice: it builds the index of clips and groups once for the whole pass
+# (3 December 2026: 296 rebuilds took a third of a second of opening a long project)
+_INDEX=None
 def members(project,ref):
-    clips={c['id']:c for t in project.get('tracks',[]) for c in t.get('clips',[])}
+    index=_INDEX if _INDEX is not None and _INDEX[0] is project else None
+    clips=index[1] if index else {c['id']:c for t in project.get('tracks',[]) for c in t.get('clips',[])}
     if isinstance(ref,str) and ref.startswith('group:'):
-        group=next((g for g in project.get('scene_groups',[]) if g['id']==ref[6:] and g.get('role')!='overlay'),None)
+        group=index[2].get(ref[6:]) if index else next((g for g in project.get('scene_groups',[]) if g['id']==ref[6:] and g.get('role')!='overlay'),None)
         if not group:raise ValueError('Scene not found')
         result=[clips[cid] for cid in group['clip_ids'] if cid in clips]
     elif isinstance(ref,str) and ref.startswith('clip:') and ref[5:] in clips:result=[clips[ref[5:]]]
@@ -158,6 +162,19 @@ def lead_seconds(project, join):
 def anchor(project):
     """Mark each transition with how long before its seam it starts (`lead`; `anchor: end` when it ends on the seam),
     the one rule the preview, the export and the sounds all read."""
+    global _INDEX
+    groups = {}
+    for g in project.get('scene_groups', []):
+        if g.get('role') != 'overlay':
+            groups.setdefault(g['id'], g)
+    _INDEX = (project, {c['id']: c for t in project.get('tracks', []) for c in t.get('clips', [])}, groups)
+    try:
+        return _anchor(project)
+    finally:
+        _INDEX = None
+
+
+def _anchor(project):
     for join in project.get('join_transitions', []):
         value = lead_seconds(project, join)
         join['lead'] = value
