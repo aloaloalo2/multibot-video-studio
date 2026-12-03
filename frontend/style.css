@@ -3921,3 +3921,7 @@ body.export-locked .project-name{cursor:text;user-select:text}
 #project-performance{display:inline-flex;align-items:center;justify-content:center;padding:0}
 #project-performance[hidden]{display:none}
 #project-performance svg{display:block;margin:0}
+/* the settings button beside the channel name: no ring either, the icon in the middle (user, 3 December 2026) */
+#overview-channel-settings,#overview-channel-settings:focus-visible{border:0!important;box-shadow:none!important;outline:none}
+#overview-channel-settings:not([hidden]){display:inline-flex;align-items:center;justify-content:center;padding:0}
+#overview-channel-settings svg{display:block;margin:0}
