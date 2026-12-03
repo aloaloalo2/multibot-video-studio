@@ -14,11 +14,13 @@ import render as native_render
 
 class NativeEffects(unittest.TestCase):
  def test_render_parallelism_is_bounded_for_large_projects_and_small_machines(self):
-  with patch.object(native_render.os, 'cpu_count', return_value=10):
-   self.assertEqual(native_render.render_parallelism(1920,1080,25),(3,2))
+  with patch.object(native_render.os, 'cpu_count', return_value=10), patch.object(native_render, 'memory_gb', return_value=32):
+   self.assertEqual(native_render.render_parallelism(1920,1080,25),(5,2))
    self.assertEqual(native_render.render_parallelism(3840,2160,25),(2,4))
    self.assertEqual(native_render.render_parallelism(1920,1080,60),(2,4))
-  with patch.object(native_render.os, 'cpu_count', return_value=4):
+  with patch.object(native_render.os, 'cpu_count', return_value=8), patch.object(native_render, 'memory_gb', return_value=8):
+   self.assertEqual(native_render.render_parallelism(1920,1080,25),(2,2))
+  with patch.object(native_render.os, 'cpu_count', return_value=4), patch.object(native_render, 'memory_gb', return_value=16):
    self.assertEqual(native_render.render_parallelism(1920,1080,25),(2,4))
  def test_static_background_optimization_preserves_each_frame(self):
   with tempfile.TemporaryDirectory() as tmp:

@@ -727,11 +727,23 @@ def alpha_mixer(target: str, values: list[float], fps: int, command_path: Path) 
     return chain + [f'{target}=aa={values[0]:.8f}']
 
 
+def memory_gb() -> float:
+    """The Mac's RAM in GB (16 when it cannot be read)."""
+    try:
+        return int(subprocess.run(['sysctl', '-n', 'hw.memsize'], capture_output=True, text=True, timeout=2).stdout) / 2**30
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return 16.0
+
+
 def render_parallelism(width: int, height: int, fps: int) -> tuple[int, int]:
-    """Bound concurrent FFmpeg work while keeping 1080p exports busy."""
-    if width * height <= 1920 * 1080 and fps <= 30 and (os.cpu_count() or 1) >= 8:
-        return 3, 2
-    return 2, 4
+    """Scenes rendered at once and FFmpeg filter threads each, fitted to the Mac (user, 3 December 2026: «студія сама
+    підлаштовувалась під… кожного ноутбука»): as many scenes as the cores carry, at most one per 3 GB (6 GB above Full HD
+    or 30 fps) of RAM, two to six. A 10-core 32 GB M5 renders five Full HD scenes at once instead of three."""
+    cores = os.cpu_count() or 1
+    light = width * height <= 1920 * 1080 and fps <= 30 and cores >= 8
+    threads = 2 if light else 4
+    workers = max(2, min(6, cores // threads, int(memory_gb() // (3 if light else 6))))
+    return workers, threads
 
 
 def window_keyframes(points: list[dict], start: float, end: float) -> list[dict]:
