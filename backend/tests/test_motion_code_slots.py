@@ -54,5 +54,30 @@ class StalledRenderTest(unittest.TestCase):
             self.assertIn('завис', answer['error'])
 
 
+    def test_a_render_that_works_without_writing_its_file_is_left_alone(self):
+        with tempfile.TemporaryDirectory() as folder:
+            fake = Path(folder) / 'busy.mjs'
+            fake.write_text("const end=Date.now()+4000;while(Date.now()<end){};"
+                            "console.log(JSON.stringify({ok:true}));")
+            out = Path(folder) / 'clip.mov'
+            with patch.object(motion_code, 'RENDERER', fake), patch.object(motion_code, '_modules', return_value=folder), \
+                    patch.object(motion_code, 'STALL_SECONDS', 2), patch.object(motion_code, 'STALL_CHECK', .3), \
+                    patch.object(motion_code, 'STALL_CPU', .05):
+                answer = motion_code._run_once(['--spec', 'x.json', '--out', str(out)], 60)
+            self.assertNotIn('завис', str(answer.get('error')))
+
+    def test_processor_time_counts_the_children_too(self):
+        import subprocess, sys
+        child = subprocess.Popen([sys.executable, '-c', 'import subprocess,sys;subprocess.run([sys.executable,"-c","x=sum(range(300000000))"])'])
+        try:
+            deadline, used = time.monotonic() + 20, 0.0
+            while used < 0.5 and time.monotonic() < deadline:
+                time.sleep(.5)
+                used = motion_code._tree_cpu(child.pid) or 0.0
+            self.assertGreater(used, 0.5)
+        finally:
+            child.kill(); child.wait()
+
+
 if __name__ == '__main__':
     unittest.main()

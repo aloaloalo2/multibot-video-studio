@@ -141,7 +141,41 @@ class background:
 
 
 STALL_CHECK = 15      # seconds between looks at a running render
-STALL_SECONDS = 180   # a render whose video has not grown for this long has hung (blur draws about a frame a second)
+STALL_SECONDS = 300   # a render that neither grew its video nor worked for this long has hung
+STALL_CPU = 1.0       # seconds of processor its node, Chromium and ffmpeg must use in the window to count as working
+
+
+def _tree_cpu(root: int) -> float | None:
+    """Processor seconds used so far by a process and everything it started (ps; no psutil on these Macs)."""
+    try:
+        listing = subprocess.run(["ps", "-A", "-o", "pid=,ppid=,time="], capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    children, spent = {}, {}
+    for line in listing.splitlines():
+        parts = line.split()
+        if len(parts) != 3:
+            continue
+        try:
+            pid, ppid = int(parts[0]), int(parts[1])
+        except ValueError:
+            continue
+        days, _, clock = parts[2].rpartition("-")
+        seconds = 0.0
+        try:
+            for piece in clock.split(":"):
+                seconds = seconds * 60 + float(piece)
+            seconds += int(days or 0) * 86400
+        except ValueError:
+            continue
+        children.setdefault(ppid, []).append(pid)
+        spent[pid] = seconds
+    total, todo = 0.0, [root]
+    while todo:
+        pid = todo.pop()
+        total += spent.get(pid, 0.0)
+        todo.extend(children.get(pid, []))
+    return total if root in spent else None
 
 
 def _run_once(arguments: list, timeout: int, pid: str | None = None) -> dict:
@@ -153,7 +187,7 @@ def _run_once(arguments: list, timeout: int, pid: str | None = None) -> dict:
     out = arguments[arguments.index("--out") + 1] if "--out" in arguments else None
     part = Path(f"{out}.{process.pid}.part.mov") if out else None
     started = last_change = time.monotonic()
-    size = -1
+    size, cpu = -1, _tree_cpu(process.pid) or 0.0
     try:
         while True:
             try:
@@ -162,15 +196,21 @@ def _run_once(arguments: list, timeout: int, pid: str | None = None) -> dict:
             except subprocess.TimeoutExpired:
                 if time.monotonic() - started >= timeout:
                     raise
-                # a render whose video stops growing has hung: one sat 17 minutes at 0% CPU with a 36-byte file and
-                # held one of the three slots every export shares until its timeout (3 December 2026)
+                # a render that stops both growing its video and working has hung: one sat 17 minutes at 0% CPU with
+                # a 36-byte file and held one of the three slots every export shares until its timeout (3 December
+                # 2026). The file alone is not enough: a heavy layer loading its page or ffmpeg holding its first
+                # frames writes nothing for minutes while it works, and the first version of this check killed such a
+                # render and the export with it (the German Oort cloud, K079, the same day: «баг зупинився експ»)
                 now = part.stat().st_size if part is not None and part.exists() else -1
-                if now != size:
+                used = _tree_cpu(process.pid)
+                working = used is not None and used - cpu >= STALL_CPU   # since the last sign of life
+                if now != size or working:
                     size, last_change = now, time.monotonic()
+                    cpu = used if used is not None else cpu
                 elif part is not None and time.monotonic() - last_change >= STALL_SECONDS:
                     process.kill()
                     process.communicate()
-                    return {"ok": False, "error": f"рендер завис: файл не ріс {STALL_SECONDS} с"}
+                    return {"ok": False, "error": f"рендер завис: {STALL_SECONDS} с без роботи"}
     except subprocess.TimeoutExpired:
         process.kill()
         process.communicate()
