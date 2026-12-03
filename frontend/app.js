@@ -1827,7 +1827,7 @@ function openChannelSettings(channel) {
   api(`/api/channels/${encodeURIComponent(channel.id)}/agent-memory`).then(data=>{if($('channel-agent-memory')!==memoryField)return;savedMemory=data.memory || '';memoryField.value=savedMemory;memoryField.disabled=false;memoryFeedback.textContent='';}).catch(error=>{if($('channel-agent-memory')===memoryField)memoryFeedback.textContent=error.message;});
   // 2K, 4K, 50 or 60 frames a second leave the Mac's fast GPU export (up to Full HD and 30 frames): say it before saving
   const videoNote=()=>{const big=$('settings-video-size').value!=='1920x1080'&&$('settings-video-size').value!=='1280x720',fast=Number($('settings-video-fps').value)<=30;
-    $('settings-video-note').textContent='Для нових проєктів. Якість можна змінити під час експорту.'+(big||!fast?' Увага: швидкий експорт на відеокарті Mac працює до Full HD і 30 кадрів/с, тож такий ролик експортуватиметься в кілька разів довше.':'');};
+    $('settings-video-note').textContent='Для нових проєктів. Якість можна змінити під час експорту.';};
   for(const id of ['settings-video-size','settings-video-fps'])$(id).addEventListener('change',videoNote);videoNote();
   const box=$('settings-weights');
   keys.forEach((key,index)=>{
