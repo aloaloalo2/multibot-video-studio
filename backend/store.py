@@ -1245,6 +1245,7 @@ def create_project(cid: str, name: str, episode_path: str | None = None) -> dict
         if plan_config.get('stream_24_7') is True:
             project['tracks'].insert(0, {'id':'music-1', 'name':'Музика', 'type':'universal', 'z_index':0, 'clips':[]})
             project['tracks'][1]['z_index'] = 1
+            project['tracks'][1]['name'] = 'Відео'   # a stream's picture row says what it holds (user, 3 December 2026)
         project["plan_mode"] = "direct" if plan_config.get("plan_mode") == "direct" else "director"
         project["project_kind"] = "animated" if plan_config.get("channel_kind") == "animated" else "regular"
         atomic_json(folder / "project.json", project)
