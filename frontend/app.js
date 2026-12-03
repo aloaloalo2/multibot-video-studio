@@ -575,9 +575,10 @@ function renameIdea(project){
   const actions=$('modal-actions'),body=$('modal-body'),field=$('rename-project-name');
   const toggle=document.createElement('button');toggle.type='button';toggle.className='rename-idea-toggle';
   toggle.title='Змінити назву з Claude';toggle.setAttribute('aria-label','Змінити назву з Claude');toggle.setAttribute('aria-expanded','false');
-  toggle.innerHTML=StudioUI.icon('claude');actions.prepend(toggle);
+  const mark=typeof projectCostIcons==='object'?projectCostIcons.claude_code:StudioUI.icon('claude');   // the timeline's own Claude mark
+  toggle.innerHTML=mark;actions.prepend(toggle);
   const box=document.createElement('div');box.className='rename-idea';box.hidden=true;
-  box.innerHTML='<textarea rows="2" maxlength="600" placeholder="Що змінити в назві? Пишіть українською, Claude напише мовою ролика"></textarea><button type="button" class="secondary rename-idea-run">'+StudioUI.icon('claude')+'<span>Написати</span></button>';
+  box.innerHTML='<textarea rows="2" maxlength="600" placeholder="Що змінити в назві? Пишіть українською, Claude напише мовою ролика"></textarea><button type="button" class="secondary rename-idea-run">'+mark+'<span>Написати</span></button>';
   body.append(box);
   const text=box.querySelector('textarea'),run=box.querySelector('.rename-idea-run');
   toggle.addEventListener('click',()=>{box.hidden=!box.hidden;toggle.setAttribute('aria-expanded',String(!box.hidden));toggle.classList.toggle('is-open',!box.hidden);if(!box.hidden)text.focus();});
