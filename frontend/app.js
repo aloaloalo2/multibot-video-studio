@@ -583,7 +583,7 @@ function renameField(project){
     if(!text||ukrainian(text)){note.hidden=true;note.textContent='';return;}
     note.hidden=false;note.classList.add('is-loading');note.textContent='Перекладаємо…';
     try{
-      const result=await api('/api/title-translation','POST',{text});
+      const result=await api(`/api/projects/${encodeURIComponent(project.id)}/title-translation`,'POST',{text});
       if(!note.isConnected||field.value.trim()!==text)return;
       note.classList.remove('is-loading');note.hidden=!result.translation;note.textContent=result.translation||'';
     }catch(error){if(note.isConnected){note.classList.remove('is-loading');note.hidden=true;asked='';}}
