@@ -97,7 +97,7 @@ function openTrendingIdea(video, preferredChannel='', onUsed=()=>{}){
   const channels=state.channels||[];
   // the channel comes first and alone; the rest of the form opens once it is chosen (user, 18 November 2026: «в першу
   // чергу мені потрібно вибрати канал… лише канал. Потім… вже далі йде основне»)
-  // never preselected: the author always picks the channel himself (user, 3 December 2026)
+  // never preselected: the author always picks the channel (user, 3 December 2026)
   const selected=null;
   const isStream=()=>channels.find(c=>c.id===root?.querySelector('[name=channel]').value)?.settings?.stream_24_7===true;
   const navigation=state.navigation,requestId=crypto.randomUUID();
