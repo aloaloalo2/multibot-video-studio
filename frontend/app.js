@@ -418,6 +418,9 @@ function renderChannels() {
     const row=document.createElement('div'); row.className='channel-item'+(state.channel?.id===channel.id?' active':''); row.setAttribute('role','listitem');
     const choose=document.createElement('button'); choose.className='channel-select'; choose.type='button';choose.innerHTML=`${channelIdentityIcon(channel)}<span class="channel-name">${esc(channel.name)}</span>`; choose.title=channel.name;choose.dataset.channelId=channel.id;const count=document.createElement('span');count.className='channel-count';count.hidden=true;choose.append(count);const spinner=document.createElement('span');spinner.className='channel-busy';spinner.hidden=!channelActivity.has(channel.id);spinner.setAttribute('role','status');spinner.setAttribute('aria-label','У каналі триває робота');choose.append(spinner);
     choose.addEventListener('click',()=>{acknowledgeChannelNotice(channel.id);selectChannel(channel.id).catch(error=>status(error.message,true));});
+    // the row lights up under the pointer to its very edge, so a click on that edge, outside the button, opens the channel
+    // too (user, 3 December 2026: «на краєчок… виділення приймає, але клік не працює»)
+    row.addEventListener('click',event=>{if(!choose.contains(event.target)&&!event.target.closest('button,a,input'))choose.click();});
     row.dataset.channelId=channel.id;row.append(choose); list.append(row);
   }
   wireChannelOrder(list);
