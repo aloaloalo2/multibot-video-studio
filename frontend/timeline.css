@@ -10,9 +10,9 @@
 .composition-gradient{width:100%;height:100%;display:block;}
 .gradient-colors{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;}
 .gradient-colors input{width:100%;height:30px;padding:1px!important;}
-/* the timeline starts 100 px lower than before, the rows left much empty room under them (user, 3 December 2026:
+/* the timeline starts 70 px lower than before (100 first, then «чуть-чуть вище»), the rows left much empty room under them (user, 3 December 2026:
    «нижче… пікселів 100… знизу дуже багато місця вільного») */
-.timeline-panel{margin:0 10px 6px;width:calc(100% - 20px);min-width:0;height:clamp(142px,calc(32vh - 100px),230px);min-height:142px;border:1px solid #1d1d1f;border-radius:10px;}
+.timeline-panel{margin:0 10px 6px;width:calc(100% - 20px);min-width:0;height:clamp(172px,calc(32vh - 70px),260px);min-height:172px;border:1px solid #1d1d1f;border-radius:10px;}
 .editor-open .workspace{padding-bottom:0;}
 .editor-open .workspace>.panel{border-bottom:0;border-bottom-left-radius:0;border-bottom-right-radius:0;}
 .editor-open .workspace>.preview-panel{border:0;}
