@@ -3894,3 +3894,5 @@ body.export-locked .project-name{cursor:text;user-select:text}
 .channel-heading .channel-add svg{width:16px;height:16px}
 #channel-sidebar:hover .channel-add,.channel-heading .channel-add:focus-visible{opacity:1}
 .channel-heading .channel-add:hover{color:var(--text,#fff)}
+/* the three bottom buttons spread evenly across the sidebar (user, 3 December 2026) */
+@media(min-width:561px){#channel-sidebar .sidebar-bottom{justify-content:space-between;padding-left:11px;padding-right:11px}}
