@@ -443,6 +443,9 @@ def prepare(ref: str) -> dict:
     channel = channels().get(project["channel_id"], {})
     return {"project": project["id"], "studio_channel": project["channel"].get("name"),
             "youtube_channel_id": channel.get("youtube_id"), "playlist": channel.get("playlist"),
+            # the name YouTube Studio shows for that channel when the author's YouTube channel is named apart from the
+            # studio's (Fireplaces goes to the channel called CORBIN, user 3 December 2026)
+            "youtube_channel_name": channel.get("youtube_name") or project["channel"].get("name"),
             "publish_interval_days": interval(project),
             "video": str(mp4), "video_name": mp4.name, "video_mb": round(mp4.stat().st_size / 1e6),
             "video_url": f"{base}/{video_name}", "cover_url": f"{base}/{cover_name}" if png else None,
