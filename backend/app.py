@@ -749,6 +749,24 @@ def _queued_render_worker(job: dict, *args) -> None:
 
 
 @job_timing.measure('rendering')
+def _current_destination(job: dict, destination: Path) -> Path:
+    """The export's file goes to the episode's folder as it is now: an episode renamed while it rendered (its folder
+    followed the new name) must not get its old folder made again for the file (user, 3 December 2026: «тільки що
+    папку воно створило і створило не по новій назві»)."""
+    try:
+        project = store.load_project(job['project_id'])
+        old, new = Path(job.get('episode_path') or ''), Path(project.get('episode_path') or '')
+        if not job.get('episode_path') or not project.get('episode_path') or old == new or not new.is_dir():
+            return destination
+        folder = new / destination.parent.relative_to(old)
+        moved = export_names.destination(folder, project.get('name'),
+            [e['destination'] for e in ACTIVE_EXPORTS.values() if e.get('destination') and e.get('job') is not job])
+        job['export_filename'], job['episode_path'] = moved.name, str(new)
+        return moved
+    except Exception:
+        return destination
+
+
 def _render_worker(job: dict, render_manifest: Path, staging: Path, destination: Path, command: list[str] | None = None, mixed: dict | None = None) -> None:
     with JOBS_LOCK:
         entry = ACTIVE_EXPORTS[job['id']]
@@ -856,6 +874,7 @@ def _render_worker(job: dict, render_manifest: Path, staging: Path, destination:
                     stage = 'verifying'
                 elif event.get('stage') == 'stream_copy_ready' and job.get('export_target') == 'both':
                     short = staging.with_name(staging.stem + '-short.mp4')
+                    destination = _current_destination(job, destination)
                     short_destination = destination.with_name(destination.stem + ' (Stream Studio).mp4')
                     _check_render(short)
                     stream_media.validate_optimized(short)
@@ -918,6 +937,8 @@ def _render_worker(job: dict, render_manifest: Path, staging: Path, destination:
                 os.replace(optimized, staging)
             finally:
                 optimized.unlink(missing_ok=True)
+        if not job.get('stream_output_path'):
+            destination = _current_destination(job, destination)
         destination.parent.mkdir(parents=True, exist_ok=True)
         with JOBS_LOCK:
             job.update(stage='saving', remaining_seconds=None)
@@ -1065,6 +1086,7 @@ def start_export(project: dict, confirmation: bool, bitrate=None, prepared: str 
             destination = export_names.destination(output_folder, project.get('name'),
                 [entry['destination'] for entry in ACTIVE_EXPORTS.values() if entry.get('destination')])
             job['export_filename'] = destination.name
+            job['episode_path'] = project['episode_path']
             save_job(job)
             ACTIVE_EXPORTS[jid] = {'job': job, 'process': None, 'cancel': False, 'project_guard': guard,
                                    'destination': str(destination)}
