@@ -1255,7 +1255,29 @@ def channel_completion_status(result, exports):
     except Exception:
         pass
     result['channel_notices'] = channel_activity.notices.update(result['active_channels'], tasks, channel_task_outcome)
+    try:
+        result['channel_runway'] = publish_runway()
+    except Exception:
+        result['channel_runway'] = {}
     return result
+
+
+def publish_runway() -> dict:
+    """Days a channel's videos are scheduled ahead: the latest scheduled date of its published episodes less today (user,
+    3 December 2026: «ще 2 дні не треба ніякі ролики робити»). Off in the studio's settings, empty."""
+    if not store.global_settings().get('publish_runway', True):
+        return {}
+    from datetime import date
+    latest = {}
+    for mark in store.PROJECTS_ROOT.glob('*/published.json'):
+        when = str((store.read_json(mark, {}) or {}).get('scheduled') or '')[:10]
+        if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', when):
+            continue
+        cid = (store.read_json(mark.parent / 'project.json', {}) or {}).get('channel_id')
+        if cid and when > latest.get(cid, ''):
+            latest[cid] = when
+    today = date.today()
+    return {cid: (date.fromisoformat(when) - today).days for cid, when in latest.items() if date.fromisoformat(when) > today}
 
 
 def paused_view(pid):

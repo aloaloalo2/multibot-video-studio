@@ -240,12 +240,17 @@ function renderChannelNotices(){
     badge.innerHTML=!busy&&unread?StudioUI.icon(stopped?'pause':'check'):'';
     const label=busy&&channelExporting.has(id)?'У каналі йде експорт':busy&&channelPublishing.has(id)&&!channelWork[id]?.length?'У каналі йде публікація на YouTube':busy&&channelWork[id]?.length?`У каналі йде: ${channelWork[id].join(' · ')}`:busy?'У каналі триває робота':stopped?'Робота зупинилась сама':'Роботу завершено';
     badge.setAttribute('aria-label',label);badge.title=label;
+    // 👌 N днів: videos scheduled that far ahead, shown only when no spinner or mark stands there (user, 3 December 2026)
+    let runway=button.querySelector('.channel-runway');const days=Number(channelRunway[id])||0;
+    if(!runway){runway=document.createElement('span');runway.className='channel-runway';button.append(runway);}
+    runway.hidden=!days||!badge.hidden;
+    if(days){const word=days%10===1&&days%100!==11?'день':[2,3,4].includes(days%10)&&![12,13,14].includes(days%100)?'дні':'днів';runway.textContent=`👌 ${days} ${word}`;runway.title=`Ролики заплановані ще на ${days} ${word}`;}
     const count=button.querySelector('.channel-count'),projects=busy?Number(channelProjectCounts[id])||0:0;
     if(count){count.hidden=!projects;count.textContent=projects?String(projects):'';count.title=projects?`Випусків у роботі: ${projects}`:'';}
   }
   if(acknowledged)saveChannelNotices();
 }
-let channelActivityPending=false,channelProjectCounts={},channelWork={};
+let channelActivityPending=false,channelProjectCounts={},channelWork={},channelRunway={};
 // the channel's own work (a voice sample in its settings) spins the channel with no episode card to spin: the page
 // names it beside «Випуски» and opens the settings (user, 17 November 2026: «там крутиться, тут нічого не крутиться»)
 function renderChannelWork(){
@@ -382,7 +387,7 @@ async function pollChannelActivity(){
     renderProjectActivities();paintLanguageTabBusy();
     const newProduction=(activity.activities||[]).some(task=>task.kind==='створення кадрів'&&(state.projects||[]).some(project=>project.id===task.project_id&&!['requested','in_progress'].includes(project.production_request?.status)));
     if(!state.project&&(previousStages.some(id=>!projectActivities.has(id))||newProduction))await refreshProjects();
-    channelProjectCounts=activity.channel_projects||{};channelWork=activity.channel_work||{};
+    channelProjectCounts=activity.channel_projects||{};channelWork=activity.channel_work||{};channelRunway=activity.channel_runway||{};
     for(const id of activity.active_channels||[])channelActivity.add(id);
     for(const id of activity.exporting_channels||[]){channelActivity.add(id);channelExporting.add(id);}
     // a channel publishing on YouTube turns in the card's light blue (user, 19 November 2026)
@@ -1880,12 +1885,12 @@ function normalizeWeights(values,keys){if(keys.some(key=>!Number.isInteger(value
 
 async function openStudioSettings(){
   try{
-    modal('Загальні налаштування студії',`${studioFolderMarkup()}${studioWordBlacklistMarkup()}${studioSpaceMarkup()}${serviceKeyMarkup()}${claudeLoginMarkup()}${studioUpdateMarkup()}<section class="settings-section" id="extension-section"><h3>Розширення Multi Bot</h3><p id="extension-state" class="extension-state">Шукаю розширення в Chrome…</p><button id="extension-update" class="secondary" type="button" hidden>Оновити розширення</button></section>`, [{label:'Зберегти',primary:true,run:async()=>{
+    modal('Загальні налаштування студії',`${studioFolderMarkup()}${studioWordBlacklistMarkup()}${studioRunwayMarkup()}${studioSpaceMarkup()}${serviceKeyMarkup()}${claudeLoginMarkup()}${studioUpdateMarkup()}<section class="settings-section" id="extension-section"><h3>Розширення Multi Bot</h3><p id="extension-state" class="extension-state">Шукаю розширення в Chrome…</p><button id="extension-update" class="secondary" type="button" hidden>Оновити розширення</button></section>`, [{label:'Зберегти',primary:true,run:async()=>{
       const generation=state.modalGeneration,section=$('studio-folder');
       try{
         if(await saveStudioFolder())await loadChannels();
         if(!section.isConnected || state.modalGeneration!==generation)return;
-        await saveStudioWordBlacklist();
+        await saveStudioWordBlacklist();await saveStudioRunway();
         if(!section.isConnected || state.modalGeneration!==generation)return;
         if(typeof saveTypedServiceKeys==='function')await saveTypedServiceKeys();
         if(state.modalGeneration===generation)closeModal();
@@ -1898,7 +1903,7 @@ async function openStudioSettings(){
     fillStudioUpdate();
     fillStudioSpace();
     fillStudioFolder();
-    fillStudioWordBlacklist();
+    fillStudioWordBlacklist();fillStudioRunway();
     await initServiceKeys();
   }catch(error){status(error.message,true);}
 }

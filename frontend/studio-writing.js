@@ -22,3 +22,17 @@ async function saveStudioWordBlacklist(){
     if(input.isConnected){input.value=data.settings.word_blacklist.join('\n');input.dataset.saved=JSON.stringify(data.settings.word_blacklist);}
   }catch(error){if(input.isConnected)$('studio-word-blacklist-feedback').textContent=error.message;throw error;}
 }
+
+// «👌 N днів» beside the channels: can be switched off (user, 3 December 2026)
+function studioRunwayMarkup(){
+  return `<section class="settings-section" id="studio-runway"><h3>Запас роликів</h3><label class="studio-runway-toggle"><input type="checkbox" id="studio-runway-input" disabled> Показувати біля каналу «👌 N днів»: на скільки днів уперед заплановані ролики</label></section>`;
+}
+async function fillStudioRunway(){
+  const input=$('studio-runway-input');
+  try{const data=await api('/api/settings');if(!input?.isConnected)return;input.checked=data.settings.publish_runway!==false;input.dataset.saved=String(input.checked);input.disabled=false;}catch{}
+}
+async function saveStudioRunway(){
+  const input=$('studio-runway-input');if(!input||input.disabled||String(input.checked)===input.dataset.saved)return;
+  await api('/api/settings','PATCH',{settings:{publish_runway:input.checked}});input.dataset.saved=String(input.checked);
+  if(typeof pollChannelActivity==='function')pollChannelActivity();
+}

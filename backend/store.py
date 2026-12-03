@@ -177,7 +177,7 @@ def video_bitrates(width: int, height: int, fps: int) -> tuple[int, int, int]:
     return tuple(int(rate * factor) for rate in VIDEO_BITRATES[size])
 
 
-GLOBAL_DEFAULTS = {"export_subfolder": "", "word_blacklist": []}
+GLOBAL_DEFAULTS = {"export_subfolder": "", "word_blacklist": [], "publish_runway": True}
 PLAN_CONFIG = "video-plan.json"
 MEDIA_EXTENSIONS = {".mp4": "video", ".mov": "video", ".webm": "video", ".mkv": "video", ".m4v": "video", ".jpg": "image", ".jpeg": "image", ".png": "image", ".webp": "image", ".bmp": "image", ".tif": "image", ".tiff": "image", ".wav": "audio", ".aiff": "audio", ".aif": "audio", ".mp3": "audio", ".m4a": "audio", ".aac": "audio", ".flac": "audio", ".ogg": "audio", ".opus": "audio"}
 LOCK = threading.RLock()
@@ -229,6 +229,7 @@ def update_global_settings(patch: dict) -> dict:
             settings['word_blacklist']=word_blacklist.normalize(settings['word_blacklist'])
         except ValueError as error:
             raise StudioError(str(error)) from None
+        settings['publish_runway'] = settings.get('publish_runway') is not False
         subfolder = settings["export_subfolder"]
         if not isinstance(subfolder, str) or len(subfolder) > 80 or subfolder in {".", ".."} or any(ch in subfolder for ch in "/\\\x00") or subfolder != subfolder.strip():
             raise StudioError("Папка експорту має бути однією назвою без роздільників")

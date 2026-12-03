@@ -3883,3 +3883,14 @@ body.export-locked .project-name{cursor:text;user-select:text}
 /* a running 4K job shows its percent on the video, always visible (3 December 2026) */
 .stream-video-frame .stream-upscale-button.is-busy:not([hidden]){opacity:1;pointer-events:auto;color:#fff;cursor:default}
 .stream-video-frame .stream-upscale-button:disabled{color:#fff}
+
+.channel-select .channel-runway{margin-left:auto;flex:none;font-size:11px;color:var(--muted,#9aa3a0);white-space:nowrap;padding-left:6px}
+.channel-select .channel-runway[hidden]{display:none}
+.studio-runway-toggle{display:flex;gap:8px;align-items:center}
+
+/* «+» to add a channel at the right of the «Канали» line, on hover of the channels (user, 3 December 2026) */
+.channel-heading{display:flex;align-items:center;justify-content:space-between}
+.channel-heading .channel-add{width:22px;height:22px;padding:0;border:0;background:none;color:var(--muted,#9aa3a0);display:grid;place-items:center;opacity:0;cursor:pointer;transition:opacity .15s,color .15s}
+.channel-heading .channel-add svg{width:16px;height:16px}
+#channel-sidebar:hover .channel-add,.channel-heading .channel-add:focus-visible{opacity:1}
+.channel-heading .channel-add:hover{color:var(--text,#fff)}
