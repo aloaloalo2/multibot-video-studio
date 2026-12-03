@@ -86,7 +86,7 @@ async function api(path, method='GET', body) {
 }
 // a started or stopped job shows on the channel and the card at once, not at the next 5-second read
 let soonActivityTimer=null;
-function soonChannelActivity(){clearTimeout(soonActivityTimer);soonActivityTimer=setTimeout(()=>{if(channelActivityPending)soonChannelActivity();else pollChannelActivity();},400);}
+function soonChannelActivity(){clearTimeout(soonActivityTimer);soonActivityTimer=setTimeout(()=>{if(activityReading())soonChannelActivity();else pollChannelActivity();},400);}
 // Reads a project does not need for its first picture wait while it opens: the browser keeps six connections to the
 // studio, and costs, exports, CapCut, frame counts and waveforms used to take them while the frame's own picture waited
 // behind (user, 3 December 2026: «карточки проєктів дуже довго відкриваються… це ж може бути миттєво»).
@@ -261,6 +261,11 @@ function renderChannelNotices(){
   if(acknowledged)saveChannelNotices();
 }
 let channelActivityPending=false,channelProjectCounts={},channelWork={},channelRunway={};
+// a read of the studio's state that hangs on a busy server no longer stops the next ones: it held the flag, every later
+// read returned at once, and the tab's count stood still until the page was reloaded (user, 3 December 2026: «треба аж
+// оновити сторінку, щоб… змінилася ця циферка»). After ACTIVITY_STUCK ms a new read starts and the old one's answer is dropped.
+const ACTIVITY_STUCK=30000;
+function activityReading(){return !!channelActivityPending&&Date.now()-channelActivityPending<ACTIVITY_STUCK;}
 // the channel's own work (a voice sample in its settings) spins the channel with no episode card to spin: the page
 // names it beside «Випуски» and opens the settings (user, 17 November 2026: «там крутиться, тут нічого не крутиться»)
 function renderChannelWork(){
@@ -367,12 +372,12 @@ function paintTabTitle(count=tabWorkCount){tabWorkCount=count;document.title=(co
 function youtubeSeconds(hours){return Math.min(42610,hours*3600);}
 function youtubeHoursLabel(hours){return hours>=12?'11:50 год':`${hours} год`;}
 async function pollChannelActivity(){
-  if(channelActivityPending)return;
+  if(activityReading())return;
   if(document.hidden){if(Date.now()-hiddenActivityPoll<20000)return;hiddenActivityPoll=Date.now();}
-  channelActivityPending=true;
+  const run=channelActivityPending=Date.now(),stale=()=>channelActivityPending!==run;
   try{
     const previousStages=[...projectActivities].filter(([,task])=>['створення зачинів','створення сценарію','створення метаданих','редактура сценарію','режисура','розпізнавання озвучки','озвучення сценарію'].includes(typeof task==='object'?task?.kind:task)).map(([id])=>id);
-    const activity=await api('/api/studio/status');channelActivity.clear();channelExporting.clear();channelPublishing.clear();projectActivities.clear();
+    const activity=await api('/api/studio/status');if(stale())return;channelActivity.clear();channelExporting.clear();channelPublishing.clear();projectActivities.clear();
     if(typeof discoverThumbnailActivity==='function')for(const task of activity.activities||[])if(task.kind==="прев'ю")discoverThumbnailActivity(task.project_id);
     // every kind of work per episode: the narration and the director can run side by side (backend/script_timing.py)
     const kinds=new Map(),seen=(id,kind)=>{if(!kinds.has(id))kinds.set(id,new Set());kinds.get(id).add(kind);},kitting=new Set();
@@ -405,6 +410,7 @@ async function pollChannelActivity(){
         projectActivities.set(task.project_id,{kind:'збільшення до 4K',stage:job.stage,done,total,progress:total?Math.min(100,Math.floor(done/total*100)):undefined,paused:!!job.paused,canPause:(data.controls||[]).includes('pause')});
       }
     }catch{}}));
+    if(stale())return;
     renderProjectActivities();paintLanguageTabBusy();
     const newProduction=(activity.activities||[]).some(task=>task.kind==='створення кадрів'&&(state.projects||[]).some(project=>project.id===task.project_id&&!['requested','in_progress'].includes(project.production_request?.status)));
     if(!state.project&&(previousStages.some(id=>!projectActivities.has(id))||newProduction))await refreshProjects();
@@ -418,7 +424,7 @@ async function pollChannelActivity(){
     }
     saveChannelNotices();renderChannelNotices();renderChannelWork();
   }catch(error){console.warn('Стан каналів тимчасово недоступний',error);}
-  finally{channelActivityPending=false;}
+  finally{if(channelActivityPending===run)channelActivityPending=false;}
 }
 (function channelActivityLoop(delay=5000){setTimeout(async()=>{await pollChannelActivity();channelActivityLoop();},delay);})(0);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)pollChannelActivity();});
@@ -839,7 +845,7 @@ function productionControl(id,working,part){
       // (user, 16 November 2026: «треба оновити сторінку чомусь щоб побачити»)
       for(const request of [...overviewProjectRequests.values()])await request.catch(()=>{});
       await refreshProjects().catch(()=>{});
-      for(let i=0;i<40&&channelActivityPending;i++)await new Promise(resolve=>setTimeout(resolve,100));
+      for(let i=0;i<40&&activityReading();i++)await new Promise(resolve=>setTimeout(resolve,100));
       if(typeof pollChannelActivity==='function')await pollChannelActivity();
       if(button.isConnected){button.disabled=false;button.removeAttribute('aria-busy');}
       if(result.errors?.length)status(result.errors.join(' · '),true);   // a step of the pause that could not go on
