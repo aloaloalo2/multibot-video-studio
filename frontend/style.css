@@ -3722,6 +3722,7 @@ button.create-action svg{width:17px;height:17px;flex:none;fill:none;stroke:curre
 #channel-overview button.create-action{zoom:calc(1 / var(--frame-zoom))}
 
 .timeline-toolbar .timeline-repeat{display:grid;place-items:center;width:25px;height:25px;padding:5px;border:0;border-radius:7px;background:transparent;color:#aeb1ba;cursor:pointer}
+.timeline-toolbar .timeline-repeat[hidden]{display:none}
 .timeline-toolbar .timeline-repeat svg{width:14px;height:14px}
 .timeline-toolbar .timeline-repeat:hover{background:#ffffff0d;color:#fff}
 .timeline-toolbar .timeline-repeat[aria-pressed="true"]{background:#ffffff1b;color:#fff}

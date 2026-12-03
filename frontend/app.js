@@ -622,7 +622,10 @@ async function selectProject(id,{updateUrl=true,view='editor'}={}) {
   state.project=data.project;state.episodeDraft=draft;
   // a stream repeats by itself; any other project takes the author's own saved choice (a stream's repeat stayed on in the
   // next film opened)
-  repeatTimeline=state.channel?.settings?.stream_24_7===true||savedTimelineRepeat();updateTimelineRepeat();
+  // the repeat button belongs to streams only: an ordinary film plays once (user, 3 December 2026: «в звичайних
+  // проектах… її не потрібно взагалі»)
+  const stream=streamPlayback();$('timeline-repeat').hidden=!stream;
+  repeatTimeline=stream&&(state.channel?.settings?.stream_24_7===true||savedTimelineRepeat());updateTimelineRepeat();
   markProjectSeen(id);
   setPreviewZoom(1);
   state.restoringProject=false;
