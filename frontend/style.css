@@ -3939,9 +3939,11 @@ body.export-locked .project-name{cursor:text;user-select:text}
 /* an export's bar is moved every frame by stepSmoothProgress: a CSS transition on top of it only lagged it */
 [data-smooth]{transition:none!important}
 
-/* a trend card's trash beside the competitor's name: shown while the pointer is on that line (3 December 2026) */
+/* a trend card's trash beside the competitor's name: shown while the pointer is on the card's lower
+   part, its titles and channel (3 December 2026: «при наведенні лише на нижню частину достатньо»; the 20 px line alone
+   was too thin to find) */
 .trend-channel-row{position:relative}
 .trend-channel-remove{flex:none;display:grid;place-items:center;width:22px;height:22px;margin-right:auto;padding:0;border:0;border-radius:6px;background:transparent;color:#90929c;opacity:0;cursor:pointer;transition:opacity .15s,color .15s,background .15s}
 .trend-channel-remove svg{width:15px;height:15px}
-.trend-channel-row:hover .trend-channel-remove,.trend-channel-remove:focus-visible{opacity:1}
+.trend-details:hover .trend-channel-remove,.trend-channel-remove:focus-visible{opacity:1}
 .trend-channel-remove:hover{color:#ff8a80;background:rgba(255,255,255,.06)}
