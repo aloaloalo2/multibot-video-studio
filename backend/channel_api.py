@@ -172,6 +172,17 @@ def get(self, path, query, *, ensure_idle):
         store.get_channel_folder(match.group(1))
         return self.json_response({"plate": channel_plate.state(match.group(1)), "logo": channel_branding.logo_info(match.group(1))})
 
+    match = re.fullmatch(r"/api/channels/([0-9a-f]{16})/thumbnail-plates(?:/([0-9a-f]{16})\.png)?", path)
+    if match:   # the channel's gallery of plates for thumbnails
+        import thumbnail_plates
+        store.get_channel_folder(match.group(1))
+        if match.group(2):
+            target = thumbnail_plates.path(*match.groups())
+            if not target.is_file():
+                raise store.StudioError("Плашку не знайдено", 404)
+            return self.serve_media(target, cache=True)
+        return self.json_response({"plates": thumbnail_plates.listing(match.group(1))})
+
     match = re.fullmatch(r"/api/channels/([0-9a-f]{16})/(thumbnail-hero|icon|logo)", path)
     if match:
         cid, kind = match.groups()
@@ -292,6 +303,15 @@ def mutate(self, method, path, body, *, ensure_idle, choose_folder):
             return self.json_response(style_lab.previews(match.group(1), bool(body.get("assets", True)), body.get("animation"), body.get("style")))
         except style_lab.StyleLabError as error:
             raise store.StudioError(str(error), 409) from None
+
+    match = re.fullmatch(r"/api/channels/([0-9a-f]{16})/thumbnail-plates(?:/([0-9a-f]{16}))?", path)
+    if match:
+        import thumbnail_plates
+        if method == "POST" and not match.group(2):
+            return self.json_response(thumbnail_plates.add(match.group(1), body.get("data")))
+        if method == "DELETE" and match.group(2):
+            return self.json_response(thumbnail_plates.remove(*match.groups()))
+        raise store.StudioError("Невідомий запит", 404)
 
     match = re.fullmatch(r"/api/channels/([0-9a-f]{16})/thumbnail-hero", path)
     if match and method in {"POST", "DELETE"}:

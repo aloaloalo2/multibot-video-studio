@@ -4017,3 +4017,14 @@ body.export-locked .project-name{cursor:text;user-select:text}
 /* the translate mark, not a flag: an emoji reads as part of the name (user, 3 December 2026) */
 .rename-translation::before{content:'';display:inline-block;width:15px;height:15px;margin-right:7px;vertical-align:-2px;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 8 6 6M4 14l6-6 2-3M2 5h12M7 2h1m14 20-5-10-5 10m2-4h6'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 8 6 6M4 14l6-6 2-3M2 5h12M7 2h1m14 20-5-10-5 10m2-4h6'/%3E%3C/svg%3E") center/contain no-repeat}
 .rename-translation.is-loading{opacity:.6}
+
+/* «Плашка»: the channel's gallery of plates in the thumbnail's «⋯» menu (3 December 2026) */
+.thumb-more-menu>span>button.thumb-plates-toggle[aria-expanded=true]{background:#373941;color:#fff}
+.thumb-plates{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:6px 8px 8px}.thumb-plates[hidden]{display:none}
+.thumb-more-menu .thumb-plates .thumb-plate{position:relative;display:grid;place-items:center;aspect-ratio:1;width:100%;min-height:0;padding:6px;border:1px solid #3d4048;border-radius:8px;background:#15161a repeating-conic-gradient(#1d1f24 0 25%,#15161a 0 50%) 0 0/12px 12px;cursor:pointer;box-shadow:none}
+.thumb-more-menu .thumb-plates .thumb-plate:hover{border-color:#7b7f8a;background-color:#15161a}
+.thumb-plate img{max-width:100%;max-height:100%;object-fit:contain;pointer-events:none}
+.thumb-more-menu .thumb-plates .thumb-plate-add{background:#1a1b1f;border-style:dashed;color:#a9adb7}
+.thumb-more-menu .thumb-plates .thumb-plate-add svg{width:20px;height:20px;stroke-width:2}
+.thumb-plate-remove{position:absolute;top:2px;right:2px;display:none;width:18px;height:18px;border-radius:50%;background:#000c;color:#fff;font-size:13px;line-height:18px;text-align:center}
+.thumb-plate:hover .thumb-plate-remove,.thumb-plate-remove:focus-visible{display:block}

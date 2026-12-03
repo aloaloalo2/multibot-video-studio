@@ -4,23 +4,59 @@
 // picture's bottom left (thumbnail-menu.js) makes a new version with it and the rest (backend/thumbnail_logo.edit).
 // The size last used for the channel comes back next time, so only the place is left to choose; a click beside the
 // logo hides its frame to see the picture as it will be (user, 18 November 2026).
-// Both live in the picture's «⋯» menu (user, 3 December 2026): the channel's logo is «Плашка», and «Логотип +» (`own`)
-// lays a PNG the author picks the same way, sent with the save as a data URL.
-function bindThumbnailLogo(section,project,data,saved,own=false){
-  const frame=section.querySelector('.thumb-view-frame');let logo=own?null:data.channel_logo;
-  const button=document.createElement('button');button.type='button';button.className=own?'thumb-own-logo-toggle':'thumb-logo-toggle';button.hidden=true;
-  StudioUI.action(button,{label:own?'Логотип':'Плашка',icon:own?'plus':'plate'});button.setAttribute('aria-pressed','false');
-  button.title=own?'Додати свою картинку PNG на прев’ю':logo?'Додати плашку каналу на прев’ю':'Спершу додайте логотип у налаштуваннях каналу';
-  let item=null,layer=null,place=null,saving=false,outside=null;
-  const sizeKey=(own?'thumbOwnLogoWidth:':'thumbLogoWidth:')+(project.channel_id||'');
-  const file=own?Object.assign(document.createElement('input'),{type:'file',accept:'image/png,image/webp,image/jpeg',hidden:true}):null;
-  file?.addEventListener('change',()=>{
+// One «Плашка» in the «⋯» menu since 3 December 2026 (user: «плашка і логотип об'єднані… галерея вже наших
+// логотипів… квадратик… плюсик… закинемо туди… свою плашку»): it opens the channel's gallery right in the menu, the
+// channel's logo first, then the plates the author added (backend/thumbnail_plates.py, kept for all the channel's
+// episodes), and a square with a plus that adds one from a file and lays it at once. A chosen plate is laid on the
+// picture the same way; an added plate goes to the save as a data URL.
+function bindThumbnailLogo(section,project,data,saved){
+  const frame=section.querySelector('.thumb-view-frame'),cid=project.channel_id||'';let logo=null,plates=null;
+  const button=document.createElement('button');button.type='button';button.className='thumb-plates-toggle';button.hidden=true;
+  StudioUI.action(button,{label:'Плашка',icon:'plate'});button.setAttribute('aria-expanded','false');button.title='Галерея плашок каналу';
+  const gallery=document.createElement('div');gallery.className='thumb-plates';gallery.hidden=true;
+  let item=null,layer=null,place=null,outside=null;
+  const sizeKey='thumbLogoWidth:'+cid;
+  const file=Object.assign(document.createElement('input'),{type:'file',accept:'image/png,image/webp,image/jpeg',hidden:true});
+  const dataUrl=blob=>new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||''));reader.onerror=reject;reader.readAsDataURL(blob);});
+  const lay=async plate=>{
+    try{
+      const url=plate.own?await dataUrl(await (await fetch(plate.url)).blob()):null;
+      logo={url:plate.url,width:plate.width,height:plate.height,...(url?{data:url}:{})};open();
+    }catch{status('Не вдалося відкрити плашку',true);}
+  };
+  const draw=()=>{
+    const tile=(plate,label)=>`<button type="button" class="thumb-plate" data-id="${esc(plate.id||'')}" title="${esc(label)}"><img src="${esc(plate.url)}" alt="" draggable="false">${plate.own?'<span class="thumb-plate-remove" role="button" tabindex="0" title="Прибрати з галереї" aria-label="Прибрати з галереї">×</span>':''}</button>`;
+    const channel=data.channel_logo?tile({...data.channel_logo,id:'channel'},'Плашка каналу'):'';
+    gallery.innerHTML=channel+(plates||[]).map(p=>tile({...p,own:true},'Ваша плашка')).join('')+
+      `<button type="button" class="thumb-plate thumb-plate-add" title="Додати свою плашку PNG" aria-label="Додати свою плашку"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg></button>`;
+  };
+  const load=async()=>{
+    if(plates)return;
+    try{plates=(await api(`/api/channels/${encodeURIComponent(cid)}/thumbnail-plates`)).plates||[];}catch{plates=[];}
+    if(!gallery.hidden)draw();
+  };
+  gallery.addEventListener('click',async event=>{
+    const remove=event.target.closest('.thumb-plate-remove');
+    if(remove){
+      event.preventDefault();event.stopPropagation();const id=remove.closest('.thumb-plate').dataset.id;
+      try{plates=(await api(`/api/channels/${encodeURIComponent(cid)}/thumbnail-plates/${id}`,'DELETE')).plates||[];draw();}catch(error){status(error.message,true);}
+      return;
+    }
+    const tile=event.target.closest('.thumb-plate');if(!tile)return;
+    if(tile.classList.contains('thumb-plate-add')){file.click();return;}
+    if(tile.dataset.id==='channel'){logo=data.channel_logo;open();return;}
+    const plate=(plates||[]).find(p=>p.id===tile.dataset.id);if(plate)lay({...plate,own:true});
+  });
+  file.addEventListener('change',async()=>{
     const chosen=file.files?.[0];file.value='';if(!chosen)return;
     if(chosen.size>12*1024*1024){status('Картинка завелика: до 12 МБ',true);return;}
-    const reader=new FileReader();
-    reader.onload=()=>{const url=String(reader.result||''),img=new Image();img.onload=()=>{logo={url,width:img.naturalWidth,height:img.naturalHeight,data:url};open();};img.onerror=()=>status('Не вдалося відкрити картинку',true);img.src=url;};
-    reader.readAsDataURL(chosen);
+    try{
+      const result=await api(`/api/channels/${encodeURIComponent(cid)}/thumbnail-plates`,'POST',{data:await dataUrl(chosen)});
+      plates=result.plates||[];draw();lay({...result.plate,own:true});
+    }catch(error){status(error.message,true);}
   });
+  const toggle=show=>{gallery.hidden=!show;button.setAttribute('aria-expanded',String(show));if(show){draw();load();}};
+  button.addEventListener('click',()=>toggle(gallery.hidden));
   const lastWidth=()=>{try{const v=Number(localStorage.getItem(sizeKey));return v>=.03&&v<=.8?v:.14;}catch{return .14;}};
   const keepWidth=()=>{try{if(place)localStorage.setItem(sizeKey,String(place.width));}catch{}};
   const picture=()=>frame.querySelector(':scope>img');
@@ -40,7 +76,7 @@ function bindThumbnailLogo(section,project,data,saved,own=false){
     if(!layer)return;const b=box(),w=place.width*b.width;
     Object.assign(layer.style,{left:`${b.left+place.x*b.width}px`,top:`${b.top+place.y*b.height}px`,width:`${w}px`,height:`${w*logo.height/logo.width}px`});
   };
-  const close=()=>{const had=!!layer;if(outside)document.removeEventListener('pointerdown',outside,true);outside=null;layer?.remove();layer=place=null;frame.classList.remove('is-placing-logo');button.setAttribute('aria-pressed','false');if(had)changed();};
+  const close=()=>{const had=!!layer;if(outside)document.removeEventListener('pointerdown',outside,true);outside=null;layer?.remove();layer=place=null;frame.classList.remove('is-placing-logo');if(had)changed();};
   // resize from a left corner: the right edge stays; from the top-left the bottom edge stays too
   const drag=(event,resize)=>{
     event.preventDefault();event.stopPropagation();
@@ -60,14 +96,14 @@ function bindThumbnailLogo(section,project,data,saved,own=false){
   // no save of its own: the one «Зберегти» at the picture's bottom left (thumbnail-menu.js) saves it with the rest
   const changed=()=>frame.dispatchEvent(new CustomEvent('thumb-edit-change'));
   (frame.thumbEdits||(frame.thumbEdits=new Set())).add({
-    layer:()=>layer&&place?{x:place.x,y:place.y,width:place.width,...(own?{image:logo.data}:{})}:null,
+    layer:()=>layer&&place?{x:place.x,y:place.y,width:place.width,...(logo.data?{image:logo.data}:{})}:null,
     done:()=>{keepWidth();close();},
   });
   const open=()=>{
     if(!logo||!item?.name||!picture())return;
     close();place={x:.03,y:.04,width:lastWidth()};
     layer=document.createElement('div');layer.className='thumb-logo-layer';layer.title='Перетягніть логотип; точка ліворуч змінює розмір';
-    layer.innerHTML=`<img src="${logo.url}" alt="${own?'Свій логотип':'Плашка каналу'}" draggable="false"><span class="thumb-logo-resize top" aria-hidden="true"></span><span class="thumb-logo-resize bottom" aria-hidden="true"></span><span class="thumb-logo-resize right" aria-hidden="true"></span><button type="button" class="thumb-logo-remove" title="Прибрати логотип" aria-label="Прибрати логотип">×</button>`;
+    layer.innerHTML=`<img src="${logo.url}" alt="Плашка" draggable="false"><span class="thumb-logo-resize top" aria-hidden="true"></span><span class="thumb-logo-resize bottom" aria-hidden="true"></span><span class="thumb-logo-resize right" aria-hidden="true"></span><button type="button" class="thumb-logo-remove" title="Прибрати логотип" aria-label="Прибрати логотип">×</button>`;
     layer.addEventListener('pointerdown',event=>{layer.classList.remove('quiet');if(!event.target.closest('.thumb-logo-remove,.thumb-logo-resize'))drag(event,false);});
     layer.querySelector('.thumb-logo-resize.top').addEventListener('pointerdown',event=>drag(event,'top'));
     layer.querySelector('.thumb-logo-resize.bottom').addEventListener('pointerdown',event=>drag(event,'bottom'));
@@ -76,16 +112,15 @@ function bindThumbnailLogo(section,project,data,saved,own=false){
     outside=event=>{if(layer&&!event.target.closest('.thumb-logo-layer,.thumb-edit-bar,.thumb-more'))layer.classList.add('quiet');};
     document.addEventListener('pointerdown',outside,true);
     layer.querySelector('.thumb-logo-remove').addEventListener('click',close);
-    frame.append(layer);frame.classList.add('is-placing-logo');button.setAttribute('aria-pressed','true');
+    frame.append(layer);frame.classList.add('is-placing-logo');toggle(false);
     clamp();paint();changed();
   };
-  button.addEventListener('click',()=>{if(layer)close();else if(own)file.click();else if(logo)open();else status('Спершу додайте логотип у налаштуваннях каналу.',true);});
   if(typeof ResizeObserver==='function')new ResizeObserver(()=>{if(layer){clamp();paint();}}).observe(frame);
   return next=>{
-    if(item?.key!==next.key)close();item=next;
+    if(item?.key!==next.key)close();item=next;toggle(false);
     // only the episode's own versions: a translated thumbnail has its own versions in «Мови»
-    const slot=frame.querySelector(`.thumb-more-menu [data-slot="${own?'own':'plate'}"]`);
-    if(slot&&button.parentNode!==slot){slot.replaceChildren(button);if(file)slot.append(file);}
+    const slot=frame.querySelector('.thumb-more-menu [data-slot="plate"]');
+    if(slot&&button.parentNode!==slot)slot.replaceChildren(button,gallery,file);
     button.hidden=!(next.code==='original'&&next.name);
   };
 }

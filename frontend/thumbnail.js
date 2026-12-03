@@ -354,7 +354,6 @@ function buildThumbnailGallery(section,project,data){
   // «Логотип» beside «Порівняти»: the channel's logo laid by hand, saved as a new version that becomes the cover
   const madeVersion=name=>{thumbnailSelection.set(id,name);buildThumbView(section,project);};
   const logoTool=typeof bindThumbnailLogo==='function'?bindThumbnailLogo(section,project,data,madeVersion):()=>{};
-  const ownLogoTool=typeof bindThumbnailLogo==='function'?bindThumbnailLogo(section,project,data,madeVersion,true):()=>{};
   // «⋯» on the picture: download, compare, «Плашка», «Логотип +», contrast and brightness (thumbnail-menu.js)
   const menuTool=typeof bindThumbnailMenu==='function'?bindThumbnailMenu(section,project,madeVersion):()=>{};
   const draw=()=>{
@@ -372,7 +371,7 @@ function buildThumbnailGallery(section,project,data){
     input.value=thumbnailDrafts.get(`${id}:${key}`)||'';
     menuTool(item);
     compare(item,items,data);
-    logoTool(item);ownLogoTool(item);
+    logoTool(item);
     choose.hidden=!item.name||item.current;draw();showThumbnailState(id);markThumbnailCard(id);
     if(focus){workspace.scrollIntoView({behavior:'smooth',block:'nearest'});input.focus({preventScroll:true});}
   };

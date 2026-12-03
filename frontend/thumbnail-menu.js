@@ -15,7 +15,7 @@ function thumbnailMenuMarkup(item){
   const original=item.code==='original'&&item.name;
   return `<div class="thumb-preview-tools"><div class="thumb-more"><button type="button" class="thumb-more-toggle" title="Інструменти прев’ю" aria-label="Інструменти прев’ю" aria-haspopup="menu" aria-expanded="false">${icon('more')}</button>`+
     `<div class="thumb-more-menu" role="menu" hidden><a role="menuitem" class="thumb-more-item" href="${href}" download="Прев’ю ${esc(item.label)}.png">${icon('download')}<span>Завантажити</span></a>`+
-    `<span data-slot="compare"></span><span data-slot="plate"></span><span data-slot="own"></span>`+
+    `<span data-slot="compare"></span><span data-slot="plate"></span>`+
     (original?`<button type="button" role="menuitemcheckbox" class="thumb-more-item thumb-adjust-toggle" aria-checked="false" aria-expanded="false">${icon('sliders')}<span>Корекція</span><i class="thumb-adjust-check" aria-hidden="true"></i></button><div class="thumb-adjust" hidden>`+
       [['contrast','Контраст',-50,50],['brightness','Яскравість',-50,50],['sharpness','Різкість',0,100]].map(([key,label,min,max])=>`<label class="thumb-adjust-row"><span>${label}</span><input type="range" min="${min}" max="${max}" step="1" value="0" data-key="${key}" title="Подвійний клік повертає 0"><output>0</output></label>`).join('')+
       `<div class="thumb-adjust-actions"><button type="button" class="secondary thumb-adjust-cancel" disabled>Скасувати</button></div></div>`:'')+
@@ -89,7 +89,7 @@ function bindThumbnailMenu(section,project,saved){
     if(event.target.closest('.thumb-adjust-toggle')){const open=!!panel()?.hidden;expand(open);if(!open)reset();return;}
     if(event.target.closest('.thumb-adjust-cancel')){reset();return;}
     if(event.target.closest('.thumb-edit-save')){save();return;}
-    if(event.target.closest('.thumb-adjust'))return;
+    if(event.target.closest('.thumb-adjust,.thumb-plates-toggle,.thumb-plate-remove,.thumb-plate-add'))return;   // the plates' gallery stays open
     if(event.target.closest('.thumb-more-menu a,.thumb-more-menu button'))shut();   // another chosen item closes the menu
   });
   // a click beside the menu closes it; the sliders keep their values on the picture until «Скинути» or another picture
