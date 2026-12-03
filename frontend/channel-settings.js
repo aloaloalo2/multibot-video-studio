@@ -120,13 +120,20 @@ function organizeChannelSettings(channel){
       const money=v=>Number.isFinite(v)?'$'+(v<10?v.toFixed(2):v.toFixed(0)):'—';
       const names=[['claude_code','Claude ≈'],['openrouter','OpenRouter'],['heygen','HeyGen'],['elevenlabs','ElevenLabs'],['fishaudio','Fish Audio']];
       const monthNames=['Січень','Лютий','Березень','Квітень','Травень','Червень','Липень','Серпень','Вересень','Жовтень','Листопад','Грудень'];
-      // every month apart, the newest open on top and the closed ones folded (user, 3 December 2026)
-      const months=(data.months||[]).map((month,index)=>{
+      // the table of today and this month by service, as before, and under it every closed month kept, folded, the
+      // newest first (user, 3 December 2026: «так само… скільки Хейген потратив… але поділено по місяцях збережено»)
+      const cell=v=>`<td>${money(v)}</td>`;
+      const current=names.filter(([k])=>data.services[k]&&(data.services[k].month||data.services[k].day));
+      const table=`<table class="ai-spend channel-spend-table"><thead><tr><th></th><th>Сьогодні</th><th>Місяць</th></tr></thead><tbody>`
+        +(current.length?current.map(([k,name])=>`<tr><th>${name}</th>${cell(data.services[k].day)}${cell(data.services[k].month)}</tr>`).join(''):'<tr><th>Цього місяця витрат ще немає</th><td></td><td></td></tr>')
+        +`<tr class="ai-spend-total"><th>Усього</th>${cell(data.total.day)}${cell(data.total.month)}</tr></tbody></table>`;
+      const thisMonth=new Date().toISOString().slice(0,7);
+      const past=(data.months||[]).filter(month=>month.month<thisMonth).map(month=>{
         const [year,number]=month.month.split('-').map(Number);
         const rows=names.filter(([k])=>month.services[k]).map(([k,name])=>`<tr><th>${name}</th><td>${money(month.services[k])}</td></tr>`).join('');
-        return `<details class="channel-spend-month"${index===0?' open':''}><summary><span>${monthNames[number-1]} ${year}</span><b>${money(month.total)}</b></summary><table class="ai-spend channel-spend-table"><tbody>${rows}</tbody></table></details>`;
+        return `<details class="channel-spend-month"><summary><span>${monthNames[number-1]} ${year}</span><b>${money(month.total)}</b></summary><table class="ai-spend channel-spend-table"><tbody>${rows}<tr class="ai-spend-total"><th>Усього</th><td>${money(month.total)}</td></tr></tbody></table></details>`;
       }).join('');
-      box.innerHTML=`<p class="channel-spend-today">Сьогодні <b>${money(data.total.day)}</b></p>${months||'<p class="channel-spend-note">Витрат ще немає</p>'}`;
+      box.innerHTML=table+(past?`<div class="channel-spend-months">${past}</div>`:'');
     }catch(error){box.innerHTML=`<p class="channel-spend-note">${error.message}</p>`;}
   }
   const avatarIcon=tabs.avatar.firstElementChild;
