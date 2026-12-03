@@ -66,7 +66,7 @@ function brandingSections(channel,projectDefaults=''){
       ${/* two more fonts to combine with the main one in motion design and captions (user, 26 November 2026) */''}
       ${[['second','Другий шрифт'],['extra','Додатковий шрифт']].map(([key,label])=>`<div class="channel-typeface"><span id="channel-${key}-font-label">${label}</span><select id="style-${key}-font" hidden><option value="">Немає</option>${studioFontOptionsHtml()}</select>
         <details class="channel-font-picker"><summary aria-labelledby="channel-${key}-font-label channel-${key}-font-current"><span id="channel-${key}-font-current"></span><span aria-hidden="true">⌄</span></summary><div class="channel-font-menu" role="listbox" aria-labelledby="channel-${key}-font-label"></div></details></div>`).join('')}
-      <div class="logo-preview" id="logo-preview"><canvas id="style-card-text" width="1920" height="1080" aria-hidden="true" hidden></canvas><img id="logo-preview-image" class="logo-mark" alt=""><span id="style-stage-state" class="style-stage-state" role="status" aria-live="polite"></span></div>
+      <div class="logo-preview" id="logo-preview"><canvas id="style-card-text" width="1920" height="1080" aria-hidden="true" hidden></canvas><img id="logo-preview-image" class="logo-mark" alt="" draggable="false"><span id="style-stage-state" class="style-stage-state" role="status" aria-live="polite"></span></div>
       <div><p id="style-caption" class="style-caption"></p>
         <div id="style-strip" class="style-strip" role="radiogroup" aria-label="Стиль анімації"></div><input id="style-copy-file" type="file" accept="image/png,image/jpeg,image/webp" hidden>
         <details class="style-fine look-row"><summary><span class="look-row-thumb look-row-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></span><strong>Налаштування стилю</strong><small id="style-fine-summary"></small><svg class="channel-settings-chevron" viewBox="0 0 20 20" aria-hidden="true"><path d="m7 4 6 6-6 6"/></svg></summary>
@@ -166,9 +166,13 @@ function bindBranding(channel){
   frame.classList.add('style-zoomable');frame.title='Натисніть, щоб збільшити';
   // zoomed, the picture moves under a hand (user, 20 November 2026: «рука, щоб посовувати могла»): a drag pans it, a
   // click without a drag goes back
-  const ZOOM=2.5;let pan=null;
-  const zoomTo=(x,y)=>{frame.style.backgroundSize=`${ZOOM*100}%`;frame.style.backgroundPosition=`${x.toFixed(2)}% ${y.toFixed(2)}%`;cardCanvas.style.transformOrigin=frame.style.backgroundPosition;cardCanvas.style.transform=`scale(${ZOOM})`;frame.dataset.x=x;frame.dataset.y=y;};
-  const unzoom=()=>{frame.classList.remove('is-zoomed','is-panning');frame.style.backgroundSize='';frame.style.backgroundPosition='';cardCanvas.style.transform='';frame.title='Натисніть, щоб збільшити';};
+  // the plate is zoomed with the picture, not hidden (user, 3 December 2026: «зблизив і не бачу цієї плашки»)
+  const ZOOM=2.5;let pan=null,zoomAt=null;
+  const zoomTo=(x,y)=>{zoomAt={x,y};frame.style.backgroundSize=`${ZOOM*100}%`;frame.style.backgroundPosition=`${x.toFixed(2)}% ${y.toFixed(2)}%`;cardCanvas.style.transformOrigin=frame.style.backgroundPosition;cardCanvas.style.transform=`scale(${ZOOM})`;frame.dataset.x=x;frame.dataset.y=y;place(image);};
+  const unzoom=()=>{zoomAt=null;frame.classList.remove('is-zoomed','is-panning');frame.style.backgroundSize='';frame.style.backgroundPosition='';cardCanvas.style.transform='';frame.title='Натисніть, щоб збільшити';place(image);};
+  // a click brings its spot to the middle, and a click near a corner shows the very corner (user, 3 December 2026:
+  // «нажимаю в угол… зближує, але не в той угол»): the spot used to stay under the pointer, so a corner never came in
+  const centred=v=>Math.max(0,Math.min(100,(v/100-.5/ZOOM)/(1-1/ZOOM)*100));
   frame.addEventListener('pointerdown',event=>{
     if(!frame.style.backgroundImage||event.button!==0)return;
     pan={x:event.clientX,y:event.clientY,moved:false,fx:Number(frame.dataset.x||50),fy:Number(frame.dataset.y||50)};
@@ -189,7 +193,7 @@ function bindBranding(channel){
     if(frame.classList.contains('is-zoomed')){unzoom();return;}
     const box=frame.getBoundingClientRect();
     frame.classList.add('is-zoomed');frame.title='Потягніть, щоб посунути; натисніть, щоб повернути';
-    zoomTo((event.clientX-box.left)/box.width*100,(event.clientY-box.top)/box.height*100);
+    zoomTo(centred((event.clientX-box.left)/box.width*100),centred((event.clientY-box.top)/box.height*100));
   });
   frame.addEventListener('pointercancel',()=>{pan=null;frame.classList.remove('is-panning');});
   let version=settings.logo?.version || 0,present=false,styles=null,cards=null,chosen=animation.style || null,filmStyle=null,request=0,filmRequest=0;
@@ -205,8 +209,13 @@ function bindBranding(channel){
     mark.style.width=size+'%';mark.style.opacity=String(Number($('logo-opacity').value)/100);
     mark.style.left=col==='left'?margin+'%':col==='right'?'auto':'50%';mark.style.right=col==='right'?margin+'%':'auto';
     mark.style.top=row==='top'?(margin*16/9)+'%':row==='middle'?'50%':'auto';mark.style.bottom=row==='bottom'?(margin*16/9)+'%':'auto';
-    mark.style.transform=`translate(${col==='center'?'-50%':'0'},${row==='middle'?'-50%':'0'})`;
+    const shift=`translate(${col==='center'?'-50%':'0'},${row==='middle'?'-50%':'0'})`;
     mark.hidden=!present||!$('logo-enabled').checked;
+    if(mark===image&&zoomAt){
+      // the same zoom as the picture: the frame's point at the background position stays put, all else grows ZOOM times
+      const ox=zoomAt.x/100*frame.clientWidth,oy=zoomAt.y/100*frame.clientHeight;
+      mark.style.transformOrigin=`${ox-mark.offsetLeft}px ${oy-mark.offsetTop}px`;mark.style.transform=`scale(${ZOOM}) ${shift}`;
+    }else{mark.style.transformOrigin='';mark.style.transform=shift;}
   };
   // the file itself in its tile, its size, and the placing controls only while there is a logo to place
   const draw=()=>{

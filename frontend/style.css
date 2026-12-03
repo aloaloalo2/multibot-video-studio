@@ -3261,7 +3261,7 @@ select option{background:#232327;color:#f1f1f2}
 .channel-settings-workspace .style-zoomable{cursor:zoom-in;touch-action:none;user-select:none}
 .channel-settings-workspace .style-zoomable.is-zoomed{cursor:grab}
 .channel-settings-workspace .style-zoomable.is-panning{cursor:grabbing}
-.channel-settings-workspace .style-zoomable.is-zoomed .logo-mark{opacity:0!important}
+.channel-settings-workspace .style-zoomable .logo-mark{pointer-events:none;-webkit-user-drag:none;user-select:none}
 .channel-settings-workspace .style-zoomable:after{content:'';position:absolute;right:8px;bottom:8px;width:26px;height:26px;border-radius:50%;
   background:rgba(12,12,14,.62) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f1f1f2' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='6'/%3E%3Cpath d='m15 15 5 5M8 10.5h5M10.5 8v5'/%3E%3C/svg%3E") center/15px no-repeat;opacity:0;transition:opacity .15s;pointer-events:none}
 .channel-settings-workspace .style-zoomable:hover:after{opacity:1}
