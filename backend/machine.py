@@ -42,7 +42,22 @@ def motion_renders(**machine) -> int:
     return at_once(.5, .5, .25, 2, 8, **machine)
 
 
-# a CapCut drawing (numpy and scipy in its own Python), about 1 GB: 4 on 10 cores and 32 GB, 3 on 8 cores and 16 GB,
+# a CapCut drawing (numpy and scipy in its own Python), about 1 GB: 4 on 10 cores and 32 GB, 2 on 8 cores and 16 GB,
 # 1 on 4 cores and 8 GB (it was 2 everywhere until 3 December 2026)
 def capcut_drawings(**machine) -> int:
     return at_once(.4, 1.0, .15, 1, 6, **machine)
+
+
+# The renders of an export run under the studio's server and the author's own programs: at the same priority 20
+# Chromiums and Razgon's workers left the server a tenth of a core, a project took 4–7 s to open and the list of
+# projects 22 s while an export prepared (3 December 2026, «відкрився… за 4 сек аж»). A lower priority takes nothing
+# from a render while the processor is free: it only goes second when the server or the author asks.
+YIELD = 10
+
+
+def yielding(command: list) -> list:
+    """The command run at the renders' lower priority (an already lowered one is left as it is)."""
+    command = list(command)
+    if command and command[0] == "nice":
+        return command
+    return ["nice", "-n", str(YIELD), *command]

@@ -107,12 +107,17 @@ try {
         if (error) { ff.stdin.destroy(); throw new Error(`${(f / fps).toFixed(2)} с: ${error}`); }
         const png = await shot();
         if (!ff.stdin.write(png)) await new Promise(resolve => ff.stdin.once('drain', resolve));
+        /* progress:start (left out of the render cache's key) the export's card counts the frames of a long clip */
+        if (f % 5 === 4) try { fs.writeFileSync(`${part}.frame`, `${f + 1}/${frames}`); } catch {}
+        /* progress:end */
       }
       ff.stdin.end();
       await closed;
       fs.renameSync(part, out);
+      /* progress:start */ try { fs.unlinkSync(`${part}.frame`); } catch {} /* progress:end */
     } catch (error) {
       try { fs.unlinkSync(part); } catch {}
+      /* progress:start */ try { fs.unlinkSync(`${part}.frame`); } catch {} /* progress:end */
       throw error;
     }
     say({ ok: true, frames });

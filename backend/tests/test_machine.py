@@ -15,5 +15,10 @@ class MachineTest(unittest.TestCase):
         self.assertGreater(machine.memory(), 0)
 
 
+    def test_renders_go_second_to_the_server(self):
+        self.assertEqual(machine.yielding(["ffmpeg", "-i", "x"]), ["nice", "-n", "10", "ffmpeg", "-i", "x"])
+        self.assertEqual(machine.yielding(["nice", "-n", "15", "node"]), ["nice", "-n", "15", "node"])
+
+
 if __name__ == "__main__":
     unittest.main()

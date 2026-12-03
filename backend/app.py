@@ -631,7 +631,7 @@ def _render_razgon_blocks(job: dict, entry: dict, mixed: dict, render_manifest: 
             return
         planned = store.read_json(render_manifest) or {}
         early, after = razgon_export.leads(planned, mixed), razgon_export.tails(planned, mixed)
-        process = subprocess.Popen(razgon_export.frames_command(mixed, early, after), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True)
+        process = subprocess.Popen(machine.yielding(razgon_export.frames_command(mixed, early, after)), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True)
         entry['process'] = process
     try:
         for line in process.stdout:
@@ -748,7 +748,7 @@ def _render_worker(job: dict, render_manifest: Path, staging: Path, destination:
             # the engine's render cache lives with the episode (next to its renders/), so it goes with the episode folder
             # an export never draws a still's window: a CapCut window left over in this process drew every other seam as a cut
             env = {**{k: v for k, v in os.environ.items() if k not in STILL_ONLY_ENV}, "MULTIBOT_RENDER_CACHE": str(render_manifest.parent.parent / "render-cache")}
-            process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True, env=env)
+            process = subprocess.Popen(machine.yielding(command), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True, env=env)
             entry['process'] = process
         def terminate_group():
             try: os.killpg(process.pid, signal.SIGKILL)
@@ -881,7 +881,7 @@ def _render_worker(job: dict, render_manifest: Path, staging: Path, destination:
             with JOBS_LOCK:
                 job.update(stage='optimizing', progress=90, remaining_seconds=None)
                 save_job(job)
-                process = subprocess.Popen(stream_media.optimized_command(staging, optimized, job.get('fps') or 25), stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, start_new_session=True)
+                process = subprocess.Popen(machine.yielding(stream_media.optimized_command(staging, optimized, job.get('fps') or 25)), stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, start_new_session=True)
                 entry['process'] = process
             try:
                 _, error = process.communicate()

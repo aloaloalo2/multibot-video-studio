@@ -86,8 +86,8 @@ def spec(project: dict, clip: dict) -> dict:
             "assets": {name: f"/api/projects/{project['id']}/assets/{aid}/file" for name, aid in (clip.get("code_assets") or {}).items()}}
 
 
-# the text check's parts (check:…) and the renderer's launch options (launch:…, the graphics card since 3 December 2026)
-CHECK_PART = re.compile(rb"[ \t]*/\* (check|launch):start.*?/\* \1:end \*/(?:[ \t]*\n)?", re.S)
+# the text check's parts (check:…) the renderer's launch options (launch:…, the graphics card) and its frame count (progress:…), 3 December 2026
+CHECK_PART = re.compile(rb"[ \t]*/\* (check|launch|progress):start.*?/\* \1:end \*/(?:[ \t]*\n)?", re.S)
 
 
 def fingerprint(data: dict) -> str:
@@ -214,7 +214,8 @@ def _tree_cpu(root: int) -> float | None:
 
 
 def _run_once(arguments: list, timeout: int, pid: str | None = None) -> dict:
-    calm = ["nice", "-n", "15"] if getattr(_CALM, "on", False) else []
+    # an export's renders under the server and the author's own programs (machine.yielding), a warm-up lower still
+    calm = ["nice", "-n", "15"] if getattr(_CALM, "on", False) else ["nice", "-n", str(machine.YIELD)]
     process = subprocess.Popen([*calm, "node", str(RENDERER), "--studio", STUDIO_URL, "--modules", str(_modules()), *arguments],
                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     with _RUNNING_LOCK:
@@ -237,6 +238,13 @@ def _run_once(arguments: list, timeout: int, pid: str | None = None) -> dict:
                 # frames writes nothing for minutes while it works, and the first version of this check killed such a
                 # render and the export with it (the German Oort cloud, K079, the same day: «баг зупинився експ»)
                 now = part.stat().st_size if part is not None and part.exists() else -1
+                report = getattr(_FRAMES, "report", None)
+                if report and part is not None:
+                    try:
+                        drawn, whole = (int(n) for n in Path(f"{part}.frame").read_text().split("/"))
+                        report(drawn / max(1, whole))
+                    except (OSError, ValueError):
+                        pass
                 used = _tree_cpu(process.pid)
                 working = used is not None and used - cpu >= STALL_CPU   # since the last sign of life
                 if now != size or working:
@@ -334,6 +342,7 @@ class _OrderedSlots:
 
 BACKGROUND_RANK = float("inf")
 _RANK = threading.local()
+_FRAMES = threading.local()   # .report(part drawn) of the clip this thread renders
 
 
 class ranked:
@@ -378,20 +387,29 @@ def render_all(project: dict, progress=None) -> None:
     if len(todo) < 2:
         return
 
-    done = [0]
+    share: dict = {}   # clip id → the part of it drawn, 0…1
     lock = threading.Lock()
     rank, calm = getattr(_RANK, "value", None), getattr(_CALM, "on", False)
 
+    def tell(key, part):
+        # the export's preparation shows on the card as it goes (user, 29 November 2026), frame by frame inside a clip:
+        # two long clips left showed 0% for minutes, «не нрав як стопориться» (3 December 2026)
+        if progress:
+            with lock:
+                share[key] = max(share.get(key, 0.0), min(1.0, part))
+                progress(sum(share.values()), len(todo))
+
     def one(clip):
         _RANK.value, _CALM.on = rank, calm   # the helper threads wait in the slots as the thread that asked
+        key = clip.get("id") or id(clip)
+        _FRAMES.report = lambda part: tell(key, part)
         try:
             render(project, clip)
         except (store.StudioError, OSError, subprocess.SubprocessError):
             pass
-        if progress:   # the export's preparation shows on the card as it goes (user, 29 November 2026)
-            with lock:
-                done[0] += 1
-                progress(done[0], len(todo))
+        finally:
+            _FRAMES.report = None
+        tell(key, 1.0)
     with ThreadPoolExecutor(RENDER_AT_ONCE) as pool:
         list(pool.map(one, todo))
 
