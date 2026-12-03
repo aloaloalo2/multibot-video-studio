@@ -410,6 +410,12 @@ def prepare(ref: str) -> dict:
     if cancelled(project["id"]) and not any(row.get("project") == project["id"] for row in read_json(QUEUE, [])):
         raise studio.Failure(CANCELLED)
     folder = Path(project["episode_path"])
+    # a stream's «Метаданные.txt» the studio is still writing (backend/stream_episode.ensure_metadata): wait for it
+    writing = DATA / "projects" / project["id"] / "stream-metadata.json"
+    for _ in range(60):
+        if (folder / "Метаданные.txt").is_file() or (read_json(writing, {}) or {}).get("status") != "running":
+            break
+        time.sleep(5)
     data = metadata(folder)
     rows = {row.get("id"): row for row in read_json(DATA / "music-library" / "catalog.json", []) or [] if isinstance(row, dict)}
     own = uploaded_music(project["id"], rows)
@@ -568,6 +574,7 @@ def main(argv=None) -> int:
             file.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
             if args[0] == "failed":
                 record(project["id"], "failed")   # the attempt's time and cost, listed apart as a failed attempt
+                take(project["id"])   # off the queue: the card reads «Публікація зупинилась» with «Продовжити»
             print("ok")
         elif args[:1] == ["monetization"] and len(args) in (3, 4) and args[2] in ("ok", "failed"):
             # monetization on in every video (user, 20 November 2026: «монетизація… включена треба ставити

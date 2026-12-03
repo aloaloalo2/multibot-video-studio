@@ -5,6 +5,7 @@ episode starts with the tracks on its «Музика» row and its thumbnail dra
 import json
 import re
 import threading
+import time
 
 import music_library
 import store
@@ -75,13 +76,35 @@ def write_metadata(pid: str, idea: str, notes: list[dict]) -> str:
 
 
 def metadata_later(pid: str, idea: str, notes: list[dict]) -> None:
+    state = store.project_dir(pid) / 'stream-metadata.json'
+    store.atomic_json(state, {'status': 'running', 'at': time.time()})   # the publication waits for it
+
     def run():
-        state = store.project_dir(pid) / 'stream-metadata.json'
         try:
             store.atomic_json(state, {'status': 'done', 'file': write_metadata(pid, idea, notes)})
         except Exception as error:   # the episode stays; the publication says the file is missing
             store.atomic_json(state, {'status': 'failed', 'error': str(error)[:300]})
     threading.Thread(target=run, name=f'stream-metadata-{pid}', daemon=True).start()
+
+
+def ensure_metadata(pid: str) -> None:
+    """«Опублікувати» on a stream without «Метаданные.txt»: it is written now, from the episode's name, its idea and
+    the music on its timeline, and the publishing session waits for it (tools/youtube_publish.py)."""
+    import episode_metadata
+    project = store.load_project(pid)
+    if not project.get('stream_project') or episode_metadata.exists(project):
+        return
+    state = store.read_json(store.project_dir(pid) / 'stream-metadata.json', {}) or {}
+    if state.get('status') == 'running' and time.time() - float(state.get('at') or 0) < 600:
+        return
+    source = store.read_json(store.project_dir(pid) / 'idea-source.json', {}) or {}
+    idea = str(source.get('idea') or project.get('name') or '')
+    ids = [c.get('asset_id') for t in project.get('tracks') or [] for c in t.get('clips') or [] if c.get('asset_id')]
+    try:
+        notes = music_notes([i for i in ids if isinstance(i, str)])
+    except Exception:
+        notes = []
+    metadata_later(pid, idea, notes)
 
 
 def create(cid: str, body: dict) -> dict:

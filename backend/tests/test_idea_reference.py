@@ -84,10 +84,12 @@ class CloneEpisodeTest(unittest.TestCase):
         store.atomic_json(self.root / 'reference.json', self.data)
 
     def test_stream_reference_creates_one_project_and_starts_one_thumbnail_without_openings(self):
+        import stream_episode
         import thumbnail_gen
         body = {'reference_id': VIDEO, 'title': 'A peaceful fireplace', 'request_id': 'stream-thumbnail-test'}
         with patch.object(store, 'read_channel_settings', return_value={'stream_24_7': True}), \
              patch.object(thumbnail_gen, 'start', return_value={'status': 'running'}) as thumbnail, \
+             patch.object(stream_episode, 'metadata_later') as metadata, \
              patch.object(ideas, 'launch') as openings:
             code, first = self.request(f'/api/channels/{self.cid}/idea-reference/stream-thumbnail', 'POST', body)
             self.assertEqual(code, 202, first)
@@ -98,6 +100,7 @@ class CloneEpisodeTest(unittest.TestCase):
             thumbnail.assert_called_once()
             self.assertIs(thumbnail.call_args.kwargs['use_hero'], False)
             openings.assert_not_called()
+            metadata.assert_called_once()   # «Метаданные.txt» for the publication, written once
             self.assertEqual(reference.for_project(first['project_id'])[0], self.data)
 
     def test_clone_has_project_bound_reference_and_idempotent_openings_without_consuming_topics(self):

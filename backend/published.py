@@ -13,6 +13,7 @@ import contextlib
 import plistlib
 import subprocess
 import time
+import traceback
 from pathlib import Path
 
 import store
@@ -222,6 +223,11 @@ def enqueue(pid: str) -> dict:
     project = store.load_project(pid)
     if (store.read_json(path(pid), {}) or {}).get('at'):
         raise store.StudioError('Цей випуск уже опубліковано', 409)
+    try:
+        import stream_episode
+        stream_episode.ensure_metadata(pid)
+    except Exception:
+        traceback.print_exc()
     (store.project_dir(pid) / 'publishing.json').unlink(missing_ok=True)   # a stopped attempt starts again
     with queue_lock():
         rows = [row for row in queue() if row.get('project') != pid]
@@ -273,9 +279,13 @@ def publishing(item: dict) -> str | None:
     це мав би в студії бачити»); None otherwise or once it is on YouTube."""
     if (item.get('published') or {}).get('at'):
         return None
-    if any(row.get('project') == item['id'] for row in queue()):
-        return 'queued'
     state = store.read_json(store.project_dir(item['id']) / 'publishing.json', {}) or {}
+    row = next((row for row in queue() if row.get('project') == item['id']), None)
+    if row is not None:
+        # a session that took the episode and failed before the upload left it in the queue: the card turned for
+        # good with nothing on it (user, 3 December 2026: «просто спінер»); its failure is what the card says
+        if not (state.get('failed') and float(state.get('updated') or state.get('at') or 0) >= float(row.get('at') or 0)):
+            return 'queued'
     if not state.get('at'):
         return None
     if state.get('failed'):

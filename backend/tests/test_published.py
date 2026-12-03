@@ -150,3 +150,19 @@ class BetweenEpisodesTest(OpenSessionTest):
         import json, time
         (store.PROJECTS_ROOT / ('b' * 24) / 'published.json').write_text(json.dumps({'at': time.time(), 'source': 'finder-blue-tag'}))
         self.assertTrue(published.enqueue('a' * 24)['open_session'])
+
+
+class FailedInQueueTest(unittest.TestCase):
+    """A session that took an episode and failed before the upload: the card says «зупинилась», not an endless spinner."""
+
+    def test_a_failure_after_queueing_reads_stopped(self):
+        import published
+        item = {'id': 'p', 'published': None}
+        with tempfile.TemporaryDirectory() as root, \
+                patch.object(published, 'queue', return_value=[{'project': 'p', 'at': 100}]), \
+                patch.object(store, 'project_dir', return_value=Path(root)):
+            self.assertEqual(published.publishing(item), 'queued')
+            store.atomic_json(Path(root) / 'publishing.json', {'at': 120, 'updated': 120, 'failed': 'prepare: немає метаданих'})
+            self.assertEqual(published.publishing(item), 'stopped')
+            store.atomic_json(Path(root) / 'publishing.json', {'at': 50, 'updated': 50, 'failed': 'old'})
+            self.assertEqual(published.publishing(item), 'queued')   # an older failure, queued again since

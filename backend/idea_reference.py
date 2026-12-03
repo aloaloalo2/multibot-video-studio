@@ -149,6 +149,10 @@ def start_stream_thumbnail(cid, body, *, source=None, receipt_path=None):
         store.atomic_json(store.project_dir(pid) / 'idea-source.json', {**reference, 'use_thumbnail': use_thumbnail, 'use_hero': False})
         result = {'project_id': pid, 'reference_id': reference['id'], 'title': title, 'thumbnail_status': 'starting'}
         store.atomic_json(receipt, result)
+        # its «Метаданные.txt» too, as a stream made from music gets it: without it the publication stopped at prepare
+        # and the card only turned (user, 3 December 2026: «крутиться публікація… по факту… нічого в Ютубі»)
+        import stream_episode
+        stream_episode.metadata_later(pid, title, [])
         try:
             thumbnail_gen.start(pid, title, title, writer='claude_openrouter', use_hero=False)
             result['thumbnail_status'] = 'running'
