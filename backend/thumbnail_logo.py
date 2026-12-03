@@ -110,49 +110,121 @@ def stamp(picture: Path, logo: dict | None, work: Path) -> bool:
     return True
 
 
-def place(pid: str, base: str, x, y, width) -> dict:
-    """The channel's logo laid by hand on one thumbnail version (user, 17 November 2026: «кнопку… логотип… вона зразу
-    додає логотип на картинку, яку я можу пересовувати… видалити… зменшити, збільшити»). `x`, `y` are the logo's top-left
-    corner and `width` its width, all as fractions of the picture. The result is a new version, made the cover, with the
-    picture it came from kept as it was; nothing is drawn by a model."""
+OWN_BYTES = 12 * 1024 * 1024   # an own logo dropped on a thumbnail: a PNG of up to 12 MB
+
+
+def own_mark(value) -> Image.Image:
+    """The author's own picture for «Логотип +» (user, 3 December 2026: «додаємо… свою картинку якусь, PNG-шку»): a
+    data URL of a PNG, WebP or JPEG, read with its transparency."""
+    import base64
+    import io
+    import re
+    import store
+    match = re.fullmatch(r"data:image/(png|webp|jpeg);base64,([A-Za-z0-9+/=\s]+)", value or "")
+    if not match:
+        raise store.StudioError("Оберіть картинку PNG", 400)
+    try:
+        raw = base64.b64decode(match.group(2), validate=False)
+    except ValueError:
+        raise store.StudioError("Не вдалося прочитати картинку", 400) from None
+    if len(raw) > OWN_BYTES:
+        raise store.StudioError("Картинка завелика: до 12 МБ", 413)
+    try:
+        with Image.open(io.BytesIO(raw)) as picture:
+            return picture.convert("RGBA")
+    except (OSError, UnidentifiedImageError, Image.DecompressionBombError):
+        raise store.StudioError("Не вдалося відкрити картинку", 400) from None
+
+
+def new_version(pid: str, base: str, change, note: str) -> dict:
+    """A new thumbnail version made from `base` by `change(image) -> image`, made the cover; `base` stays as it was and
+    nothing is drawn by a model."""
     import store
     import thumbnail_compare
     import thumbnail_gen
-    values = (x, y, width)
-    if any(type(v) not in (int, float) or not math.isfinite(v) for v in values) or not 0.02 <= width <= 0.8:
-        raise store.StudioError("Невірне місце чи розмір логотипа", 400)
-    project = store.load_project(pid)
-    logo = channel_branding.logo_path(project["channel_id"])
-    if not logo.is_file():
-        raise store.StudioError("У каналу ще немає логотипа. Додайте його в налаштуваннях каналу.", 409)
     source = thumbnail_gen.version_file(pid, base)
     work = thumbnail_gen.keep_dir(pid)
     with thumbnail_gen.LOCK:
         if pid in thumbnail_gen.ACTIVE:
             raise store.StudioError("Зачекайте, доки домалюється нове прев'ю", 409)
         try:
-            with Image.open(logo) as mark_file:
-                mark = mark_file.convert("RGBA")
             with Image.open(source) as picture:
                 image = picture.convert("RGBA")
         except (OSError, UnidentifiedImageError, Image.DecompressionBombError):
-            raise store.StudioError("Не вдалося відкрити прев'ю або логотип", 409) from None
-        w = max(1, round(image.width * width))
-        h = max(1, round(w * mark.height / mark.width))
-        left = round(min(max(x, 0.0), 1.0) * image.width)
-        top = round(min(max(y, 0.0), 1.0) * image.height)
-        left, top = min(left, image.width - w), min(top, image.height - h)   # the whole logo stays on the picture
-        image.alpha_composite(mark.resize((w, h), Image.Resampling.LANCZOS), (max(0, left), max(0, top)))
+            raise store.StudioError("Не вдалося відкрити прев'ю", 409) from None
+        image = change(image)
         number = 1 + max([int(m.group(1)) for p in work.glob("Превью *.png") if (m := thumbnail_gen.VERSION.fullmatch(p.name))] or [0])
         name = f"Превью v{number}.png"
         staged = work / (".logo-" + name)
         image.convert("RGB").save(staged, format="PNG", optimize=True)
         staged.replace(work / name)
-        (work / f"Промпт прев'ю v{number}.txt").write_text(
-            f"[Правка {base}] Логотип каналу ({round(width * 100)}% ширини)\n", encoding="utf-8")
+        (work / f"Промпт прев'ю v{number}.txt").write_text(f"[Правка {base}] {note}\n", encoding="utf-8")
         try:
             thumbnail_compare.record(pid, name, base=base)
         except (OSError, ValueError, store.StudioError):
             pass   # the comparison is a help; the picture is made
     thumbnail_gen.choose(pid, name)
     return {"name": name, "versions": thumbnail_gen.versions(pid)}
+
+
+def place(pid: str, base: str, x, y, width, image: str | None = None) -> dict:
+    """A logo laid by hand on one thumbnail version (user, 17 November 2026: «кнопку… логотип… вона зразу
+    додає логотип на картинку, яку я можу пересовувати… видалити… зменшити, збільшити»): the channel's own file
+    («Плашка»), or a picture the author picks (`image`, «Логотип +», 3 December 2026). `x`, `y` are its top-left corner
+    and `width` its width, all as fractions of the picture."""
+    import store
+    values = (x, y, width)
+    if any(type(v) not in (int, float) or not math.isfinite(v) for v in values) or not 0.02 <= width <= 0.8:
+        raise store.StudioError("Невірне місце чи розмір логотипа", 400)
+    if image:
+        mark = own_mark(image)
+        note = f"Свій логотип ({round(width * 100)}% ширини)"
+    else:
+        project = store.load_project(pid)
+        logo = channel_branding.logo_path(project["channel_id"])
+        if not logo.is_file():
+            raise store.StudioError("У каналу ще немає логотипа. Додайте його в налаштуваннях каналу.", 409)
+        try:
+            with Image.open(logo) as mark_file:
+                mark = mark_file.convert("RGBA")
+        except (OSError, UnidentifiedImageError, Image.DecompressionBombError):
+            raise store.StudioError("Не вдалося відкрити логотип", 409) from None
+        note = f"Логотип каналу ({round(width * 100)}% ширини)"
+
+    def lay(picture: Image.Image) -> Image.Image:
+        w = max(1, round(picture.width * width))
+        h = max(1, round(w * mark.height / mark.width))
+        left = round(min(max(x, 0.0), 1.0) * picture.width)
+        top = round(min(max(y, 0.0), 1.0) * picture.height)
+        left, top = min(left, picture.width - w), min(top, picture.height - h)   # the whole logo stays on the picture
+        picture.alpha_composite(mark.resize((w, h), Image.Resampling.LANCZOS), (max(0, left), max(0, top)))
+        return picture
+    return new_version(pid, base, lay, note)
+
+
+ADJUST = (-50, 50)   # percent either way
+
+
+def adjust(pid: str, base: str, contrast=0, brightness=0) -> dict:
+    """Contrast and brightness of one thumbnail version (user, 3 December 2026: «контрастність… яскравість»), in percent
+    from −50 to +50, as the preview shows them with CSS filters (a factor of 1 + percent/100)."""
+    import store
+    from PIL import ImageEnhance
+    values = (contrast, brightness)
+    if any(type(v) not in (int, float) or not math.isfinite(v) or not ADJUST[0] <= v <= ADJUST[1] for v in values):
+        raise store.StudioError("Невірна контрастність чи яскравість", 400)
+    if not contrast and not brightness:
+        raise store.StudioError("Змініть контрастність чи яскравість", 400)
+
+    def change(picture: Image.Image) -> Image.Image:
+        alpha = picture.getchannel("A")
+        rgb = picture.convert("RGB")
+        if brightness:
+            rgb = ImageEnhance.Brightness(rgb).enhance(1 + brightness / 100)
+        if contrast:   # around the middle grey, as CSS contrast() shows it in the page
+            factor = 1 + contrast / 100
+            rgb = rgb.point([max(0, min(255, round((v - 127.5) * factor + 127.5))) for v in range(256)] * 3)
+        rgb.putalpha(alpha)
+        return rgb
+    parts = [f"контрастність {contrast:+g}%" if contrast else "", f"яскравість {brightness:+g}%" if brightness else ""]
+    return new_version(pid, base, change, ", ".join(p for p in parts if p).capitalize())

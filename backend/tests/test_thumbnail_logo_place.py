@@ -48,6 +48,27 @@ class PlaceTest(unittest.TestCase):
         with self.assertRaisesRegex(store.StudioError, "логотипа"):
             thumbnail_logo.place("p", "Превью v2.png", 0.1, 0.1, 0.2)
 
+    def test_an_own_picture_is_laid_instead_of_the_channel_logo(self):
+        import base64, io
+        buf = io.BytesIO()
+        Image.new("RGBA", (100, 100), (0, 255, 0, 255)).save(buf, format="PNG")
+        url = "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
+        self.logo.unlink()   # the channel needs no logo for an own picture
+        thumbnail_logo.place("p", "Превью v2.png", 0.0, 0.0, 0.1, url)
+        with Image.open(self.work / "Превью v3.png") as made:
+            self.assertEqual(made.getpixel((10, 10))[:3], (0, 255, 0))
+        with self.assertRaises(store.StudioError):
+            thumbnail_logo.place("p", "Превью v2.png", 0.0, 0.0, 0.1, "data:text/plain;base64,aGk=")
+
+    def test_brightness_and_contrast_make_a_new_version(self):
+        Image.new("RGB", (1280, 720), (100, 100, 100)).save(self.work / "Превью v2.png")
+        thumbnail_logo.adjust("p", "Превью v2.png", 0, 30)
+        with Image.open(self.work / "Превью v3.png") as made:
+            self.assertEqual(made.getpixel((5, 5))[:3], (130, 130, 130))
+        for bad in ((0, 0), (80, 0), ("x", 0)):
+            with self.assertRaises(store.StudioError):
+                thumbnail_logo.adjust("p", "Превью v2.png", *bad)
+
 
 if __name__ == "__main__":
     unittest.main()

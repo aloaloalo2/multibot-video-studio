@@ -3950,3 +3950,22 @@ body.export-locked .project-name{cursor:text;user-select:text}
 /* the competitor's line sits at the foot of every trend card, level across a row of cards whatever the titles above
    it (3 December 2026: «до низу приклей канали… десь вище десь нижче») */
 .overview-projects .trend-card .trend-details .trend-channel-row{margin-top:auto}
+
+/* the thumbnail's tools in one «⋯» menu on the picture (frontend/thumbnail-menu.js, 3 December 2026) */
+.thumb-more{position:relative}
+.thumb-more-toggle{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;min-height:0;padding:0;border:1px solid #5a5d67;border-radius:9px;color:#e0e2e9;background:#23252be8;backdrop-filter:blur(10px)}
+.thumb-more-toggle:hover,.thumb-more-toggle[aria-expanded=true]{background:#42454e}
+.thumb-more-menu{position:absolute;right:0;bottom:calc(100% + 6px);z-index:6;display:grid;min-width:190px;padding:5px;border:1px solid #3d4048;border-radius:11px;background:#1f2126f5;backdrop-filter:blur(12px);box-shadow:0 10px 30px #0008}
+.thumb-more-menu[hidden]{display:none}
+.thumb-more-menu>span:empty{display:none}.thumb-more-menu>span{display:contents}
+.thumb-more-menu .thumb-more-item,.thumb-more-menu>span>button{display:flex;align-items:center;justify-content:flex-start;gap:10px;width:100%;min-height:0;padding:8px 10px;border:0;border-radius:8px;background:transparent;box-shadow:none;color:#e3e5ea;font-size:13px;text-align:left;text-decoration:none;cursor:pointer}
+.thumb-more-menu>span>button[hidden]{display:none}
+.thumb-more-menu .thumb-more-item:hover,.thumb-more-menu>span>button:hover{background:#373941;color:#fff}
+.thumb-more-menu svg,.thumb-more-menu .ui-icon{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;color:#a9adb7}
+.thumb-more-menu>span>button[aria-pressed=true]{color:#fff}.thumb-more-menu>span>button[aria-pressed=true]::after{content:'✓';margin-left:auto;color:#a9adb7}
+.thumb-view-frame.is-menu-open .thumb-preview-tools,.thumb-view-frame.is-adjusting .thumb-preview-tools{opacity:1;transform:none;pointer-events:auto}
+.thumb-adjust-bar{position:absolute;left:12px;bottom:12px;z-index:5;display:grid;gap:6px;width:min(300px,calc(100% - 80px));padding:10px 12px;border:1px solid #3d4048;border-radius:11px;background:#1f2126f0;backdrop-filter:blur(12px)}
+.thumb-adjust-row{display:grid;grid-template-columns:96px 1fr 30px;align-items:center;gap:8px;font-size:12px;color:#a9adb7}
+.thumb-adjust-row.active{color:#eef0f3}
+.thumb-adjust-row input{width:100%;accent-color:#c9ccd5}.thumb-adjust-row output{text-align:right;font-variant-numeric:tabular-nums}
+.thumb-adjust-actions{display:flex;justify-content:flex-end;gap:6px;margin-top:2px}.thumb-adjust-actions button{min-height:30px;padding:4px 12px;font-size:13px}

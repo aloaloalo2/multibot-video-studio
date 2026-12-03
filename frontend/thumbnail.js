@@ -352,7 +352,11 @@ function buildThumbnailGallery(section,project,data){
   const grid=section.querySelector('.thumb-gallery-grid'),filters=section.querySelector('.thumb-filters'),frame=section.querySelector('.thumb-view-frame'),choose=section.querySelector('.thumb-set-cover'),workspace=section.querySelector('.thumb-workspace'),editor=section.querySelector('.thumb-compose'),input=section.querySelector('.thumb-edit-input');
   const compare=typeof bindThumbnailComparison==='function'?bindThumbnailComparison(section,project):()=>{};
   // «Логотип» beside «Порівняти»: the channel's logo laid by hand, saved as a new version that becomes the cover
-  const logoTool=typeof bindThumbnailLogo==='function'?bindThumbnailLogo(section,project,data,name=>{thumbnailSelection.set(id,name);buildThumbView(section,project);}):()=>{};
+  const madeVersion=name=>{thumbnailSelection.set(id,name);buildThumbView(section,project);};
+  const logoTool=typeof bindThumbnailLogo==='function'?bindThumbnailLogo(section,project,data,madeVersion):()=>{};
+  const ownLogoTool=typeof bindThumbnailLogo==='function'?bindThumbnailLogo(section,project,data,madeVersion,true):()=>{};
+  // «⋯» on the picture: download, compare, «Плашка», «Логотип +», contrast and brightness (thumbnail-menu.js)
+  const menuTool=typeof bindThumbnailMenu==='function'?bindThumbnailMenu(section,project,madeVersion):()=>{};
   const draw=()=>{
     const codes=['all',...new Set(items.map(x=>x.code))];
     filters.innerHTML=codes.map(code=>`<button type="button" data-code="${code}" aria-pressed="${code===filter}">${code==='all'?'Усі':code==='original'?'Оригінал':`${flags[code] || '🌐'} ${esc(items.find(x=>x.code===code).label)}`}</button>`).join('');
@@ -362,12 +366,13 @@ function buildThumbnailGallery(section,project,data){
   const show=(key,focus=false)=>{
     const item=items.find(x=>x.key===key);if(!item)return;
     selected=key;thumbnailSelection.set(id,key);workspace.hidden=false;editor.dataset.code=item.code;
-    frame.innerHTML=`<img src="${item.url}" alt="${esc(item.label)} ${esc(item.detail)}"><div class="thumb-preview-tools"><a class="thumb-preview-download" title="Завантажити прев’ю" aria-label="Завантажити прев’ю" href="${item.url}&delivery=clean-png-v1&download=${encodeURIComponent(`Прев’ю ${item.label}.png`)}" download="Прев’ю ${esc(item.label)}.png"><svg viewBox="0 0 24 24"><path d="M12 3v12m-4-4 4 4 4-4M4 16v5h16v-5"/></svg></a></div>`;
+    frame.innerHTML=`<img src="${item.url}" alt="${esc(item.label)} ${esc(item.detail)}">${thumbnailMenuMarkup(item)}`;
     section.querySelector('.thumb-preview-language').textContent=`${item.flag} ${item.label} · ${item.detail}`;
     const target=editor.querySelector('.thumb-compose-target');target.querySelector('img').onerror=function(){if(this.getAttribute('src')!==item.url)this.src=item.url;};target.querySelector('img').src=item.thumb||item.url;target.querySelector('small').textContent=`${item.flag} ${item.label} · ${item.detail}`;
     input.value=thumbnailDrafts.get(`${id}:${key}`)||'';
+    menuTool(item);
     compare(item,items,data);
-    logoTool(item);
+    logoTool(item);ownLogoTool(item);
     choose.hidden=!item.name||item.current;draw();showThumbnailState(id);markThumbnailCard(id);
     if(focus){workspace.scrollIntoView({behavior:'smooth',block:'nearest'});input.focus({preventScroll:true});}
   };

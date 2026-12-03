@@ -10,6 +10,8 @@ const StudioUI=(()=>{
     pause:'<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>',
     check:'<path d="m5 12 4 4L19 6"/>',
     refresh:'<path d="M3 10a9 9 0 1 1 1 7M3 4v6h6"/>',
+    plate:'<rect x="3" y="14" width="18" height="6" rx="2"/><path d="M6 17h7"/><rect x="3" y="4" width="18" height="7" rx="2" opacity=".45"/>',
+    plus:'<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M12 8v8M8 12h8"/>',
   };
   const icon=name=>`<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name]||paths.image}</svg>`;
   function preference(key,allowed,fallback){try{const value=localStorage.getItem('videokey-ui:'+key);return allowed.includes(value)?value:fallback;}catch{return fallback;}}
