@@ -42,6 +42,7 @@ import covers
 import channel_transfer
 import channel_api
 import trending_videos
+import trending_popular
 import title_translation
 import channel_translation_voices
 import style_lab
@@ -1392,6 +1393,8 @@ def studio_work_status(exports):
         result['busy'].append('перенесення службових файлів після запуску')
     if trending_videos.busy():
         result['busy'].append('оновлення добірки конкурентів')
+    if trending_popular.busy():
+        result['busy'].append('оновлення популярних відео конкурентів')
     if title_translation.busy():
         result['busy'].append('переклад заголовка')
     if channel_translation_voices.busy():
@@ -2294,6 +2297,8 @@ class Handler(BaseHTTPRequestHandler):
             return None
         if path == "/api/trending-videos":
             return self.json_response(trending_videos.view())
+        if path == "/api/trending-videos/popular":
+            return self.json_response(trending_popular.view())
         editing = re.fullmatch(r'/api/projects/([0-9a-f]{24})/script-editing(?:/(status|[0-9a-f]{32}))?', path)
         if editing:
             return self.json_response(script_editing.availability(editing.group(1)) if editing.group(2)=='status' else script_editing.view(*editing.groups()))
@@ -2762,6 +2767,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.json_response(trending_videos.dismiss(body))
         if path == "/api/trending-videos/refresh" and method == "POST":
             return self.json_response(trending_videos.refresh())
+        if path == "/api/trending-videos/popular/refresh" and method == "POST":
+            return self.json_response(trending_popular.refresh())
         stream = re.fullmatch(r"/api/projects/([0-9a-f]{24})/stream-workspace", path)
         if stream and method == "PATCH":
             return self.json_response(stream_workspace.save(stream.group(1), body))

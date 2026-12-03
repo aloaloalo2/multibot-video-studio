@@ -308,6 +308,11 @@ def use_idea(body):
                     'author': entry['name']} for competitor, entry in cache.items() if competitor in linked
                    for v in entry.get('videos', []) if v.get('id') == identity), None)
     if source is None:
+        import trending_popular   # a film from the «Популярні» tab
+        video, author = trending_popular.find(identity)
+        if video:
+            source = {'id': identity, 'title': video['title'], 'url': 'https://www.youtube.com/watch?v='+identity, 'author': author}
+    if source is None:
         raise store.StudioError('Відео вже немає у збереженій добірці. Оновіть сторінку.', 404)
     if use_thumbnail:
         source = idea_reference.inspect(cid, source['url'], known={'title': source['title'], 'author': source['author']})
