@@ -28,6 +28,13 @@ const padHead = Math.max(0, Number(spec.pad_head) || 0), padTail = Math.max(0, N
 const frames = Math.max(1, Math.round((Number(spec.duration) + padHead + padTail) * fps));
 const say = value => process.stdout.write(JSON.stringify(value) + '\n');
 
+/* launch:start (left out of the render cache's key: the drawing is the same, only faster) */
+// on a Mac the canvas draws on the graphics card, as Razgon's render.mjs does: without it Chromium drew in software
+// (SwiftShader), and a frame that blurs 520 dots took 12 s instead of 1, 40 minutes for a clip of 8 s (3 December 2026)
+{ const gl = args.gl || (process.platform === 'darwin' ? 'gpu' : 'auto'), launch = chromium.launch.bind(chromium);
+  const extra = ['--ignore-gpu-blocklist', ...(gl === 'gpu' ? ['--enable-gpu', '--use-angle=default'] : [])];
+  chromium.launch = (options = {}) => launch({ ...options, args: [...(options.args || []), ...extra] }); }
+/* launch:end */
 const browser = await chromium.launch({ args: ['--disable-gpu-vsync', '--force-color-profile=srgb'] });
 let exitCode = 0;
 try {

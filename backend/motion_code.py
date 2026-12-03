@@ -86,7 +86,8 @@ def spec(project: dict, clip: dict) -> dict:
             "assets": {name: f"/api/projects/{project['id']}/assets/{aid}/file" for name, aid in (clip.get("code_assets") or {}).items()}}
 
 
-CHECK_PART = re.compile(rb"[ \t]*/\* check:start.*?/\* check:end \*/(?:[ \t]*\n)?", re.S)
+# the text check's parts (check:…) and the renderer's launch options (launch:…, the graphics card since 3 December 2026)
+CHECK_PART = re.compile(rb"[ \t]*/\* (check|launch):start.*?/\* \1:end \*/(?:[ \t]*\n)?", re.S)
 
 
 def fingerprint(data: dict) -> str:
