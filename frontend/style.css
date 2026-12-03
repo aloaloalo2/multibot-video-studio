@@ -3910,3 +3910,6 @@ body.export-locked .project-name{cursor:text;user-select:text}
 /* the plus is shown by the pointer's height (frontend/studio-writing.js), not by :hover of the rows */
 #channel-sidebar .channel-heading .channel-add{opacity:0!important;transition:opacity .15s,background-color .12s,color .12s!important}
 #channel-sidebar.show-channel-add .channel-heading .channel-add,#channel-sidebar .channel-heading .channel-add:focus-visible{opacity:1!important}
+
+/* a 24/7 stream channel sees only the automation of streams, the others not the stream library (user, 3 December 2026) */
+.channel-settings-open[data-project-type="stream_24_7"] .auto-step.not-stream,.channel-settings-open[data-project-type="stream_24_7"] .auto-switch.not-stream,.channel-settings-open:not([data-project-type="stream_24_7"]) .auto-switch.stream-only{display:none!important}

@@ -239,12 +239,12 @@ function organizeChannelSettings(channel){
       ['Переклад',icons.translate,[['settings-auto-translation',icons.translate],['settings-auto-translation-voice',icons.dub]]],
     ];
     for(const [title,icon,items] of groups){
-      const group=document.createElement('section');group.className='auto-step';
+      const group=document.createElement('section');group.className='auto-step'+(title==='Готовий ролик'?'':' not-stream');
       group.innerHTML=`<header class="auto-step-head"><span class="auto-step-icon">${icon}</span><h4>${title}</h4></header><div class="auto-step-items"></div>`;
       const list=group.querySelector('.auto-step-items');
       for(const [id,itemIcon] of items){
         const label=$(id)?.closest('label');if(!label)continue;
-        label.classList.add('auto-switch');label.insertAdjacentHTML('afterbegin',`<span class="auto-switch-icon">${itemIcon}</span>`);
+        label.classList.add('auto-switch');if(id==='settings-auto-export')label.classList.add('not-stream');if(id==='settings-auto-stream-upload')label.classList.add('stream-only');label.insertAdjacentHTML('afterbegin',`<span class="auto-switch-icon">${itemIcon}</span>`);
         label.append(label.querySelector('input'));   // the switch on the right
         list.append(label);
       }
