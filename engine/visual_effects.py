@@ -23,10 +23,14 @@ def brightness_filter(value):
  if value==1:return []
  return ['lutrgb='+':'.join(channel+"='clip(val*"+str(value)+"\\,0\\,255)'" for channel in ('r','g','b'))]
 
+SHARPNESS_STRENGTH = 3
+
+
 def sharpness_filter(value):
-    """The layer's sharpness (0..1), as Pillow's Sharpness at 1 + value and the preview's SVG kernel: (1 − f)·smooth +
-    f·picture with smooth the 3×3 kernel 1 1 1 / 1 5 1 / 1 1 1 over 13, in whole numbers over 1300 (user, 3 December 2026)."""
-    p=round(float(value)*100)
+    """The layer's sharpness (0..1), as Pillow's Sharpness at 1 + STRENGTH·value and the preview's SVG kernel: (1 − f)·smooth +
+    f·picture with smooth the 3×3 kernel 1 1 1 / 1 5 1 / 1 1 1 over 13, in whole numbers over 1300 (user, 3 December 2026).
+    STRENGTH is 3 since the same day («різкість не змінює нічого»: at 1 + value even 100% was hard to see)."""
+    p=round(float(value)*100*SHARPNESS_STRENGTH)
     if p<=0:return []
     m=' '.join([f'-{p}']*4+[str(1300+8*p)]+[f'-{p}']*4)
     planes=':'.join(f"{i}m='{m}':{i}rdiv=1/1300" for i in range(3))

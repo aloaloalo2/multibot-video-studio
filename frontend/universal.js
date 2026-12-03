@@ -101,7 +101,7 @@ function layerContrastFilter(amount){
 }
 // the layer's sharpness as the export draws it (visual_effects.sharpness_filter): Pillow's Sharpness kernel
 function layerSharpnessFilter(amount){
-  const p=Math.max(0,Math.min(100,Math.round(Number(amount)*100))),id='stream-layer-sharpness-'+p;
+  const p=Math.max(0,Math.min(300,Math.round(Number(amount)*300))),id='stream-layer-sharpness-'+p;   // three times Pillow's 1 + value, as engine/visual_effects.SHARPNESS_STRENGTH
   if(!document.getElementById(id)){
     const ns='http://www.w3.org/2000/svg';let svg=document.getElementById('stream-contrast-defs');
     if(!svg){svg=document.createElementNS(ns,'svg');svg.id='stream-contrast-defs';svg.setAttribute('width','0');svg.setAttribute('height','0');svg.style.position='absolute';document.body.append(svg);}
