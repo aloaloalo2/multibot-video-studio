@@ -1194,7 +1194,7 @@ function renderProject() {
   $('trending-page').hidden=!trending;
   $('trending-videos').classList.toggle('active',trending);
   $('trending-videos').setAttribute('aria-current',trending?'page':'false');
-  if(trending){channelName.textContent='Зараз у тренді';}
+  if(trending){channelName.textContent='Тренди';}
   $('channel-overview').hidden=trending || !!state.project || state.restoringProject;
   $('project-loading').hidden=!state.restoringProject || !!state.project;
   $('editor-workspace').hidden=!state.project || state.view!=='editor';
