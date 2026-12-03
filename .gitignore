@@ -14,3 +14,6 @@ docs/telegram-bot-instructions.txt
 Pixabay/
 /razgon-2d-studio/
 .locks/
+
+# Each channel keeps its own prop library on this Mac: it belongs to the channel, not to the studio code (user, 3 December 2026)
+razgon-plugin/razgon-2d-studio-plugin/skills/make-2d-video/kit/library/channels/

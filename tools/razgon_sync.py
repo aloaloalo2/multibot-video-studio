@@ -42,6 +42,9 @@ MANIFEST = ".videokey-kit.json"
 HOME = APP_ROOT / "razgon-2d-studio"
 OLD_HOME = YOUTUBE / "What If" / "razgon-2d-studio"
 NEVER = {"projects", "node_modules", "build", "assets", ".git"}
+# a channel's prop library belongs to the channel and stays on its Mac: it left the kit in git (user, 3 December 2026:
+# «у кожного проекта канала своя бібліотека… на гіті це лишнє»), and a copy of it is never removed for that
+CHANNEL_LIBRARIES = "library/channels/"
 
 
 def digest(path: Path) -> str:
@@ -151,7 +154,7 @@ def sync(target: Path, kit: Path = KIT, dry: bool = False) -> dict:
             shutil.copy2(source, path)
         record[rel] = new
     for rel, old in written.items():
-        if rel in files or Path(rel).parts[0] in NEVER:
+        if rel in files or Path(rel).parts[0] in NEVER or rel.startswith(CHANNEL_LIBRARIES):
             continue
         path = target / rel
         if path.is_file() and digest(path) == old:

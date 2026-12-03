@@ -51,6 +51,16 @@ class RazgonSyncTest(unittest.TestCase):
         # still the author's next time too
         self.assertEqual(razgon_sync.sync(self.copy, self.kit)["kept"], ["engine/styles.js"])
 
+    def test_a_channels_library_that_left_the_kit_stays_in_the_copy(self):
+        prop = self.kit / "library" / "channels" / "c1" / "props" / "ball.png"
+        prop.parent.mkdir(parents=True)
+        prop.write_bytes(b"png")
+        razgon_sync.sync(self.copy, self.kit)
+        prop.unlink()   # the library is no longer in git: an update takes it out of the kit
+        report = razgon_sync.sync(self.copy, self.kit)
+        self.assertEqual(report["removed"], [])
+        self.assertTrue((self.copy / "library" / "channels" / "c1" / "props" / "ball.png").is_file())
+
     def test_a_copy_that_differs_before_any_sync_is_left_alone(self):
         (self.copy / "render.mjs").write_text("the author's newer renderer")
         report = razgon_sync.sync(self.copy, self.kit)
