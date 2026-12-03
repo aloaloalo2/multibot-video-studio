@@ -3,6 +3,7 @@ from collections import OrderedDict
 from functools import lru_cache
 from pathlib import Path
 import hashlib
+import os
 import subprocess
 import tempfile
 import threading
@@ -81,11 +82,12 @@ def _build_loop_preview(source, name, info):
     name.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=name.parent) as folder:
         output = Path(folder) / 'proxy.mp4'
+        threads = str(max(2, (os.cpu_count() or 2) // 3))   # more on a bigger Mac (3 December 2026), a third of the cores at most
         subprocess.run([
-            'ffmpeg', '-nostdin', '-v', 'error', '-threads', '2', '-i', str(source),
+            'ffmpeg', '-nostdin', '-v', 'error', '-threads', threads, '-i', str(source),
             '-map', '0:v:0', '-an', '-sn', '-filter_threads', '1',
             '-vf', 'scale=w=1280:h=1280:force_original_aspect_ratio=decrease:force_divisible_by=2',
-            '-c:v', 'libx264', '-threads', '2', '-preset', 'veryfast', '-crf', '24',
+            '-c:v', 'libx264', '-threads', threads, '-preset', 'veryfast', '-crf', '24',
             '-maxrate', '2M', '-bufsize', '4M', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', str(output),
         ], check=True, timeout=30, capture_output=True)
         if used + output.stat().st_size > _LOOP_PREVIEW_CACHE_LIMIT:
