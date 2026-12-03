@@ -208,6 +208,16 @@ def cover(project: dict) -> Path | None:
     return None
 
 
+def cover_edited(project: dict) -> bool:
+    """Whether the cover now is a version the author changed: a «Правка», a correction, a plate or a logo laid on it
+    (`[Правка …]` in its prompt, thumbnail_gen.versions' writer «edit»)."""
+    try:
+        rows = studio.call("GET", f"/api/projects/{project['id']}/thumbnail").get("versions", [])
+    except studio.Failure:
+        return False
+    return any(row.get("current") and not row.get("earlier") and row.get("writer") == "edit" for row in rows)
+
+
 COVER_LIMIT = 2 * 1024 * 1024   # YouTube refuses a thumbnail over 2 MB
 
 
@@ -410,8 +420,10 @@ def prepare(ref: str) -> dict:
                                "вона вимагає (наприклад, для Kevin MacLeod: назва, автор, incompetech.com, CC BY 4.0). "
                                "Якщо ліцензію знайти не вдалося, зупинись і скажи автору.")
     mp4, png = video(project), cover(project)
-    # a 24/7 stream goes out without a thumbnail of ours: YouTube's own frame stays (user, 2 December 2026)
-    if is_stream(project):
+    # a 24/7 stream goes out without a thumbnail of ours, YouTube's own frame stays (user, 2 December 2026), unless the
+    # author changed the cover in the studio (user, 3 December 2026: «якщо ми в прев'юшку вносили зміни… прикріпляємо…
+    # якщо не вносили нічого… не публікуємо»)
+    if is_stream(project) and not cover_edited(project):
         png = None
     # names unique to the episode and the cover's version: a browser never hands Studio another episode's cached cover
     # (19 November 2026: Titan's upload first got the black-hole film's cover from the cache)
