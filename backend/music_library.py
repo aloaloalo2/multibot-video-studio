@@ -506,6 +506,10 @@ def lay_out(project: dict, plan: dict | None, total: float, tracks: list[dict]) 
                 options.append((3 * abs(sec['energy'] - target) - .35, playing['track'], playing['position'], span, None))
             for tid, info in library.items():
                 for index, sec in enumerate(info['sections']):
+                    # the film opens on a track's own beginning, never in its middle (user, 3 December 2026: «коли
+                    # починається ролик, то там має бути початок трека»); later turns may start any part
+                    if not pieces and sec['start'] > .5:
+                        continue
                     room = info['seconds'] - sec['start']
                     if room < min(remaining, 10.0):
                         continue

@@ -101,6 +101,18 @@ class MusicLibraryTest(unittest.TestCase):
         self.assertEqual(len(starts), len(set(starts)))          # no stretch of a track starts at the same place twice
         self.assertTrue(parts)
 
+    def test_the_film_opens_on_the_beginning_of_a_track(self):
+        # the loud middle of a track fits the opening mood best, yet the film must start where the track starts
+        library = {'song': {'bpm': 100.0, 'category': 'драйвова', 'seconds': 120.0,
+                            'sections': [{'start': 0.0, 'end': 20.0, 'energy': .1}] + [{'start': 20.0 * i, 'end': 20.0 * i + 20, 'energy': .8} for i in range(1, 6)]},
+                   'other': {'bpm': 100.0, 'category': 'драйвова', 'seconds': 120.0,
+                             'sections': [{'start': 0.0, 'end': 30.0, 'energy': .2}] + [{'start': 30.0 * i, 'end': 30.0 * i + 30, 'energy': .8} for i in range(1, 4)]}}
+        plan = {'frames': [{'start': 0.0, 'end': 60.0, 'music': 'драйвова'}]}
+        with patch.object(music_library, 'library_sections', lambda tracks: library):
+            segments = music_library.lay_out(self.project, plan, 60.0, music_library.catalog())
+        self.assertEqual(segments[0]['start'], 0.0)
+        self.assertEqual(segments[0]['from'], 0.0)
+
     def test_a_track_that_goes_on_is_one_run_and_a_return_from_another_part_a_new_one(self):
         segments = [{'start': 0.0, 'end': 10.0, 'track': 't0abcdef', 'level': 1.0, 'from': 0.0},
                     {'start': 10.0, 'end': 20.0, 'track': 't0abcdef', 'level': 1.0, 'from': 10.0},
