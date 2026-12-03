@@ -57,6 +57,27 @@ class ClaimTest(unittest.TestCase):
         self.assertEqual([row["project"] for row in json.loads(y.QUEUE.read_text())], ["b" * 24])
 
 
+    def test_a_second_session_stops_on_an_episode_another_live_session_publishes(self):
+        """3 December 2026: the studio opened a new session and the waiting one took the same stream too."""
+        state = y.DATA / "projects" / ("a" * 24) / "publishing.json"
+        state.write_text(json.dumps({"at": 1, "owner": {"session": "first", "pid": 4242}}))
+        with patch.dict(os.environ, {"CLAUDE_CODE_SESSION_ID": "second", "CLAUDE_PID": "5151"}):
+            with patch.object(y, "alive", return_value=True):
+                with self.assertRaises(y.studio.Failure) as caught:
+                    y.guard("a" * 24)
+                self.assertIn("інша сесія", str(caught.exception))
+                self.assertEqual(y.main(["step", "a" * 24, "Відео у формі"]), 1)   # its marks are refused too
+            with patch.object(y, "alive", return_value=False):
+                y.guard("a" * 24)   # the owner is gone: the episode may be taken again
+        with patch.dict(os.environ, {"CLAUDE_CODE_SESSION_ID": "first", "CLAUDE_PID": "4242"}):
+            with patch.object(y, "alive", return_value=True):
+                y.guard("a" * 24)   # the owner itself goes on
+        state.write_text(json.dumps({"at": 1, "failed": "x", "owner": {"session": "first", "pid": 4242}}))
+        with patch.dict(os.environ, {"CLAUDE_CODE_SESSION_ID": "second", "CLAUDE_PID": "5151"}):
+            with patch.object(y, "alive", return_value=True):
+                y.guard("a" * 24)   # after failed another session may continue
+
+
 if __name__ == "__main__":
     unittest.main()
 

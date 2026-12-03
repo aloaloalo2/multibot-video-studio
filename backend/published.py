@@ -217,6 +217,23 @@ def open_claude(project: dict) -> bool:
         return False
 
 
+def owned(state: dict) -> bool:
+    """A live Claude session took this episode with prepare and has not said failed (tools/youtube_publish.guard): a
+    second «Опублікувати» must not hand it to another session (user, 3 December 2026: «друга сесія запустилася
+    одночасно. І перша сесія підхопила»)."""
+    import os
+    import subprocess
+    owner = state.get('owner') or {}
+    if not owner.get('pid') or state.get('failed') or state.get('cancelled'):
+        return False
+    try:
+        os.kill(int(owner['pid']), 0)
+        command = subprocess.run(['ps', '-o', 'command=', '-p', str(owner['pid'])], capture_output=True, text=True, timeout=5).stdout
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return False
+    return 'claude' in command.lower()
+
+
 def enqueue(pid: str) -> dict:
     """«Опублікувати» on the card: the episode waits for the publishing session, which listens with
     `tools/youtube_publish.py wait` (user, 19 November 2026: «просто відправити в Клод, щоб він опублікував»)."""
@@ -228,6 +245,9 @@ def enqueue(pid: str) -> dict:
         stream_episode.ensure_metadata(pid)
     except Exception:
         traceback.print_exc()
+    state = store.read_json(store.project_dir(pid) / 'publishing.json', {}) or {}
+    if owned(state):
+        raise store.StudioError('Цей випуск уже публікує сесія Claude', 409)
     (store.project_dir(pid) / 'publishing.json').unlink(missing_ok=True)   # a stopped attempt starts again
     with queue_lock():
         rows = [row for row in queue() if row.get('project') != pid]

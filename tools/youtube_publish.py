@@ -396,6 +396,36 @@ def wait(poll: float = 5.0) -> str:
         time.sleep(poll)
 
 
+BUSY = ("Цей випуск уже публікує інша сесія Claude (вона жива і не позначала failed). Зупинись: не завантажуй, не "
+        "заповнюй і не плануй його, не запускай wait знову, скажи автору одним реченням, що публікацію веде інша сесія, "
+        "і завершуй.")
+
+
+def me() -> dict:
+    """The Claude session running this command: its id and the pid of its claude process."""
+    session, pid = os.environ.get("CLAUDE_CODE_SESSION_ID"), os.environ.get("CLAUDE_PID")
+    return {"session": session, "pid": int(pid)} if session and pid and pid.isdigit() else {}
+
+
+def alive(owner: dict) -> bool:
+    try:
+        os.kill(int(owner["pid"]), 0)
+        command = subprocess.run(["ps", "-o", "command=", "-p", str(owner["pid"])], capture_output=True, text=True, timeout=5).stdout
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+        return False
+    return "claude" in command.lower()
+
+
+def guard(pid: str) -> None:
+    """One episode, one session (user, 3 December 2026: «Різні сесії… його публікують… домовлялися… так не буде
+    ніколи»): the session whose prepare took the episode owns it while it lives and has not said failed. Another session
+    that reaches it through wait, an old task or a resumed turn is stopped at prepare and at every mark."""
+    state = read_json(DATA / "projects" / pid / "publishing.json", {}) or {}
+    owner, mine = state.get("owner") or {}, me()
+    if owner.get("session") and owner.get("session") != mine.get("session") and not state.get("failed") and alive(owner):
+        raise studio.Failure(BUSY)
+
+
 def cancelled(pid: str) -> bool:
     """The author pressed «Скасувати» on the card (backend/published.cancel): the session stops this episode."""
     return bool(read_json(DATA / "projects" / pid / "publishing.json", {}).get("cancelled"))
@@ -409,6 +439,7 @@ def prepare(ref: str) -> dict:
     project = studio.find_project(ref)
     if cancelled(project["id"]) and not any(row.get("project") == project["id"] for row in read_json(QUEUE, [])):
         raise studio.Failure(CANCELLED)
+    guard(project["id"])
     folder = Path(project["episode_path"])
     # a stream's «Метаданные.txt» the studio is still writing (backend/stream_episode.ensure_metadata): wait for it
     writing = DATA / "projects" / project["id"] / "stream-metadata.json"
@@ -437,8 +468,10 @@ def prepare(ref: str) -> dict:
     if png:
         png = upload_cover(project, png)
     cover_name = f"cover-{project['id']}-{int(png.stat().st_mtime)}{png.suffix}" if png else None
+    with queue_lock():
+        guard(project["id"])
+        (DATA / "projects" / project["id"] / "publishing.json").write_text(json.dumps({"at": time.time(), "owner": me()}), encoding="utf-8")
     base = serve({video_name: mp4, **({cover_name: png} if png else {})})
-    (DATA / "projects" / project["id"] / "publishing.json").write_text(json.dumps({"at": time.time()}), encoding="utf-8")
     take(project["id"])   # off the queue: the card now reads «Публікація»
     channel = channels().get(project["channel_id"], {})
     return {"project": project["id"], "studio_channel": project["channel"].get("name"),
@@ -567,6 +600,7 @@ def main(argv=None) -> int:
             # the session marks each step («Відео у формі», «Розклад 21.11 15:00»); a card whose session goes quiet
             # for 15 minutes or says «failed» reads «Публікація зупинилась» with «Продовжити» (backend/published.py)
             project = studio.find_project(args[1])
+            guard(project["id"])
             if cancelled(project["id"]):
                 print(CANCELLED)
                 return 3
@@ -583,6 +617,7 @@ def main(argv=None) -> int:
             # monetization on in every video (user, 20 November 2026: «монетизація… включена треба ставити
             # обов'язково»): done asks for this mark like for the end screen
             project = studio.find_project(args[1])
+            guard(project["id"])
             if cancelled(project["id"]):
                 print(CANCELLED)
                 return 3
@@ -596,6 +631,7 @@ def main(argv=None) -> int:
             # the end screen and the playlist are part of every publication (user, 19 November 2026: «кінцеву
             # заставку теж не вибирається»): done asks for this mark, so no session skips them quietly
             project = studio.find_project(args[1])
+            guard(project["id"])
             if cancelled(project["id"]):
                 print(CANCELLED)
                 return 3
@@ -627,6 +663,7 @@ def main(argv=None) -> int:
                 raise studio.Failure("Спершу перевір у «Контенті»: await __vk.verify(VIDEO_ID) має дати ok і proof; "
                                      "тоді done P VIDEO_ID \"дата час\" PROOF. Чернетку не позначай опублікованою.")
             project = studio.find_project(args[1])
+            guard(project["id"])
             if cancelled(project["id"]):
                 print(CANCELLED + " Якщо ролик уже встиг стати запланованим, скажи це автору: він вирішить, видаляти його чи ні.")
                 return 3
