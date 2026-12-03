@@ -104,3 +104,29 @@ class OrphanRenderTest(unittest.TestCase):
                 os.kill(orphan, 9)
             except OSError:
                 pass
+
+
+class SlotLineTest(unittest.TestCase):
+    def test_the_slots_know_who_draws_and_who_waits(self):
+        slots = motion_code._OrderedSlots(1)
+        seen = []
+        slots.on_change = lambda: seen.append(slots.ranks())
+        go, inside = threading.Event(), threading.Event()
+
+        def first():
+            with motion_code.ranked(1.0), slots:
+                inside.set()
+                go.wait(5)
+
+        def second():
+            with motion_code.ranked(2.0), slots:
+                pass
+        a = threading.Thread(target=first); a.start(); inside.wait(5)
+        b = threading.Thread(target=second); b.start()
+        deadline = time.time() + 5
+        while time.time() < deadline and slots.ranks() != ({1.0}, {2.0}):
+            time.sleep(.01)
+        self.assertEqual(slots.ranks(), ({1.0}, {2.0}))   # the first export draws, the second waits: № 1 on its card
+        go.set(); a.join(5); b.join(5)
+        self.assertEqual(slots.ranks(), (set(), set()))
+        self.assertTrue(seen)

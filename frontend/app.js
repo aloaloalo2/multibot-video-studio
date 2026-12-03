@@ -884,7 +884,7 @@ async function startCardExport(project){
   catch(error){if(state.projectExports.get(id)===placeholder)state.projectExports.delete(id);updateOverviewExports();status(error.message,true);}
 }
 // a job whose motion-code clips are rendered before it joins the queue (app._prepare_then_export)
-function exportQueueLabel(job){if(job?.stage==='preparing'&&!job.queue_position)return 'Готуємо експорт';return `Експорт у черзі${Number(job?.queue_position)>0?` · №${Number(job.queue_position)}`:''}`;}
+function exportQueueLabel(job){if(job?.stage==='preparing'&&Number(job.prep_position)>0)return `Підготовка в черзі · №${Number(job.prep_position)}`;if(job?.stage==='preparing'&&!job.queue_position)return 'Готуємо експорт';return `Експорт у черзі${Number(job?.queue_position)>0?` · №${Number(job.queue_position)}`:''}`;}
 function updateOverviewExports(){
   for(const card of $('overview-projects').querySelectorAll('[data-project-id]')){
     const job=state.projectExports.get(card.dataset.projectId),active=!!job&&['queued','running','cancelling'].includes(job.status);

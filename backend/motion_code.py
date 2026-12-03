@@ -319,6 +319,21 @@ class _OrderedSlots:
 
     def __init__(self, size: int):
         self.free, self.waiting, self.count, self.condition = size, [], 0, threading.Condition()
+        self.held: dict = {}            # rank → slots it holds now
+        self.mine = threading.local()   # the ranks this thread holds, last first
+        self.on_change = None           # called (outside the lock) when who draws or waits changes
+
+    def ranks(self) -> tuple[set, set]:
+        """The ranks drawing now and those waiting for a slot."""
+        with self.condition:
+            return set(self.held), {rank for rank, _ in self.waiting}
+
+    def _changed(self):
+        if self.on_change:
+            try:
+                self.on_change()
+            except Exception as error:   # noqa: BLE001 - a label must never stop a render
+                print(f"[motion-code] queue label: {error}", flush=True)
 
     def __enter__(self):
         rank = getattr(_RANK, "value", None)
@@ -328,16 +343,26 @@ class _OrderedSlots:
             self.count += 1
             me = (rank, self.count)
             self.waiting.append(me)
+        self._changed()
+        with self.condition:
             while not (self.free > 0 and min(self.waiting) == me):
                 self.condition.wait()
             self.waiting.remove(me)
             self.free -= 1
+            self.held[rank] = self.held.get(rank, 0) + 1
+            self.mine.__dict__.setdefault("ranks", []).append(rank)
             self.condition.notify_all()
+        self._changed()
 
     def __exit__(self, *failure):
         with self.condition:
             self.free += 1
+            rank = self.mine.ranks.pop()
+            self.held[rank] -= 1
+            if not self.held[rank]:
+                del self.held[rank]
             self.condition.notify_all()
+        self._changed()
 
 
 BACKGROUND_RANK = float("inf")

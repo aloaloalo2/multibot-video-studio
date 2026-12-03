@@ -669,6 +669,31 @@ def _render_razgon_blocks(job: dict, entry: dict, mixed: dict, render_manifest: 
         save_job(job)
 
 
+def prep_positions() -> None:
+    """Each export whose code clips wait for a free slot gets its place in that line, «Підготовка в черзі · № 2» on its
+    card (user, 3 December 2026: «варто було б»): the slots served them in order, but the card said only «Готуємо
+    експорт» at 0%. An export whose clips are drawing now, or that has none left to wait for, shows no number."""
+    import motion_code
+    drawing, waiting = motion_code._SLOTS.ranks()
+    with JOBS_LOCK:
+        line = sorted((entry for entry in ACTIVE_EXPORTS.values()
+                       if entry.get('preparing') and entry.get('rank') is not None and not entry['cancel']),
+                      key=lambda entry: entry['rank'])
+        place = 0
+        for entry in line:
+            job = entry['job']
+            position = None
+            if entry['rank'] not in drawing and entry['rank'] in waiting:
+                place += 1
+                position = place
+            if job.get('prep_position') != position:
+                if position is None:
+                    job.pop('prep_position', None)
+                else:
+                    job['prep_position'] = position
+                save_job(job)
+
+
 def _export_queue_positions() -> None:
     """Called under JOBS_LOCK; queued jobs are ordered by their accepted submission."""
     waiting = [entry['job'] for entry in ACTIVE_EXPORTS.values()
@@ -1081,9 +1106,9 @@ def _prepare_then_export(project: dict, bitrate=None, stream_optimized=False) ->
         job = {"id": uuid.uuid4().hex[:24], "project_id": pid, "status": "queued", "progress": 0, "stage": "preparing",
                "remaining_seconds": None, "output_path": None, "error": None}
         save_job(job)
-        entry = {'job': job, 'process': None, 'cancel': False, 'preparing': True}
+        accepted = time.time()
+        entry = {'job': job, 'process': None, 'cancel': False, 'preparing': True, 'rank': accepted}
         ACTIVE_EXPORTS[job["id"]] = entry
-    accepted = time.time()
 
     def work():
         import motion_code
@@ -1102,6 +1127,11 @@ def _prepare_then_export(project: dict, bitrate=None, stream_optimized=False) ->
             motion_code.render_all(store.load_project(pid), prepared)
         except Exception as failure:   # noqa: BLE001 - the export's own call reports a clip that still fails
             print(f"[export] {pid}: motion code not rendered ahead: {failure}", flush=True)
+        with JOBS_LOCK:
+            entry.pop('rank', None)
+            if job.pop('prep_position', None) is not None:
+                save_job(job)
+        prep_positions()
         # the job stays in ACTIVE_EXPORTS until start_export puts the export itself in its place: taken out here, it read
         # «Експорт перервано: студію перезапустили» for the minutes the manifest took, and the restart guard did not see
         # it (2 December 2026, Karl Brenner: a slow motion-code layer rendered inside that gap)
@@ -3397,6 +3427,8 @@ def keep_sounds() -> None:
 # settled and hidden projects come back before the slower housekeeping
 import music_sync  # noqa: E402
 
+
+__import__("motion_code")._SLOTS.on_change = prep_positions
 
 STARTUP_TASKS = (
     __import__("motion_code").stop_orphans,   # renders left by the server before a forced restart (3 December 2026)
