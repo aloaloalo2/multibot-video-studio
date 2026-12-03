@@ -17,6 +17,7 @@ import threading
 import time
 from pathlib import Path
 
+import machine
 import store
 
 MAX_CODE = 200_000
@@ -265,7 +266,7 @@ def prune(project: dict) -> int:
     return freed
 
 
-RENDER_AT_ONCE = 3   # one Chromium each, some 0.3–0.5 GB; a clip of 20 s takes about 25 s alone
+RENDER_AT_ONCE = machine.motion_renders()   # one Chromium each, some 0.3–0.5 GB; as many as this computer holds
 # for the whole process: every thread that built a manifest (the CapCut warm-up, stills, an export) started its own three
 # and the server ran fifteen Chromiums at once, the same clips twice (26 November 2026)
 class _OrderedSlots:

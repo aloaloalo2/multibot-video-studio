@@ -25,6 +25,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import joins
+import machine
 import store
 import job_timing
 import script_drafts
@@ -1536,10 +1537,12 @@ def export_still(project: dict, moment: float, frames: int = 1, cpu: bool = Fals
 
 CAPCUT_SCRIPT = APP_ROOT / "engine" / "capcut_fx.py"
 CAPCUT_LOCK = threading.Lock()
-# two seams drawn at once: one at a time took ten minutes to prepare a film's fifty transitions (25 November 2026)
-CAPCUT_SLOTS = threading.BoundedSemaphore(2)
+# seams drawn at once, as many as this computer holds (backend/machine.py): one at a time took ten minutes to prepare a
+# film's fifty transitions (25 November 2026), two everywhere until 3 December 2026
+CAPCUT_SLOTS = threading.BoundedSemaphore(machine.capcut_drawings())
 CAPCUT_JOIN_LOCKS: dict = {}
 EFFECT_PREVIEWS: dict = {}   # effect name → its drawn looping preview
+EFFECT_LOCKS: dict = {}     # effect name → the lock its first drawing holds
 
 
 def capcut_run(arguments: list[str], timeout: int = 900) -> Path:
@@ -2470,11 +2473,15 @@ class Handler(BaseHTTPRequestHandler):
                 raise store.StudioError("Ефект не знайдено", 404)
             # a drawn effect is served at once: behind the lock it waited for transitions being drawn (11 s each) and
             # the effects showed late on the frames (user, 25 November 2026: «довго грузяться… ефекти не видно»)
+            # each effect behind its own lock: behind the one CAPCUT_LOCK the editor's three or four effects waited for
+            # each other, 13–24 s for previews already drawn on the disk (3 December 2026)
             target = EFFECT_PREVIEWS.get(match.group(1))
             if target is None or not target.is_file():
-                with CAPCUT_LOCK:
-                    target = capcut_run(["--effect", match.group(1)], timeout=300)
-                EFFECT_PREVIEWS[match.group(1)] = target
+                with EFFECT_LOCKS.setdefault(match.group(1), threading.Lock()):
+                    target = EFFECT_PREVIEWS.get(match.group(1))
+                    if target is None or not target.is_file():
+                        target = capcut_run(["--effect", match.group(1)], timeout=300)
+                        EFFECT_PREVIEWS[match.group(1)] = target
             return self.serve_media(target)
         match = re.fullmatch(r"/api/capcut/media/(transition-direct-capcut-[0-9a-f]{24}\.mp4)", path)
         if match:
