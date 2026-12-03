@@ -128,9 +128,11 @@ def collect(identity, secret=None):
     if meta.get('externalId') != identity:
         raise ValueError('Channel identity mismatch')
     token, context = popular_token(initial), context_of(raw)
-    if not token or not context:
-        raise ValueError('The channel has no popular sort')
-    videos = popular_cards(yp.continuation(token, context))[:PER_CHANNEL]
+    if token and context:
+        videos = popular_cards(yp.continuation(token, context))[:PER_CHANNEL]
+    else:
+        # a small channel (a dozen films or fewer) has no sort menu: all its films are on the page, sorted here
+        videos = sorted(popular_cards(initial), key=lambda v: -v['views'])[:PER_CHANNEL]
     if not videos:
         raise ValueError('No public channel videos found')
     if secret:

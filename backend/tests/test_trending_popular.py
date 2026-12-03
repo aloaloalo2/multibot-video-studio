@@ -67,6 +67,15 @@ class PopularTests(unittest.TestCase):
         self.assertEqual(len(entry['videos']), popular.PER_CHANNEL)
         self.assertEqual(entry['videos'][0]['views'], 1000)
 
+    def test_a_small_channel_without_a_sort_menu_gives_its_page_sorted_by_views(self):
+        initial = {'metadata': {'channelMetadataRenderer': {'externalId': 'UC' + 'a' * 22, 'title': 'Small'}},
+                   'items': [lockup('AAAAAAAAAAA', 'low', '120 views', '1 week ago', '5:00'), lockup('BBBBBBBBBBB', 'high', '9,400 views', '2 weeks ago', '6:00')]}
+        with patch.object(popular.yp, 'page', return_value=''), patch.object(popular.yp, 'embedded', return_value=initial), \
+                patch.object(popular.yp, 'continuation', side_effect=AssertionError('no request')):
+            entry = popular.collect('UC' + 'a' * 22)
+        self.assertEqual([v['id'] for v in entry['videos']], ['BBBBBBBBBBB', 'AAAAAAAAAAA'])
+        self.assertEqual(entry['videos'][0]['views'], 9400)
+
 
 if __name__ == '__main__':
     unittest.main()
