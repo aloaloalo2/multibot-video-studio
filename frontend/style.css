@@ -183,7 +183,7 @@ button.danger:hover:not(:disabled){background:#523034}
 .project-card.cover-ready .project-cover{opacity:1}
 .project-card.opening{cursor:progress;border-color:#6bf2ae80}
 .project-card.opening .project-open{cursor:progress}
-.project-card.opening::after{content:"";position:absolute;left:0;top:0;z-index:7;height:2px;width:38%;border-radius:2px;background:#6bf2ae;pointer-events:none;animation:project-opening .85s ease-in-out infinite}
+.project-card>.project-opening-bar{position:absolute;left:0;top:0;z-index:7;height:2px;width:38%;border-radius:2px;background:#6bf2ae;pointer-events:none;animation:project-opening .85s ease-in-out infinite}
 @keyframes project-opening{from{transform:translateX(-100%)}to{transform:translateX(265%)}}
 .project-card.cover-instant .project-cover{transition:transform .6s cubic-bezier(.2,.7,.2,1)}   /* a picture already loaded stands at once */
 .project-card.has-cover:hover .project-cover,.project-card.has-cover:focus-within .project-cover{transform:scale(1.045)}

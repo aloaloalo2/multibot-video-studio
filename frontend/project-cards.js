@@ -39,8 +39,10 @@ function createProjectCard(project){
     if(event.target.closest('.project-export-go')){event.stopPropagation();startCardExport(current());return;}
     const latest=current(),count=latest.scene_count??latest.scenes?.length??0;
     // the card answers the click at once; the episode itself comes as soon as the server has read it
-    card.classList.add('opening');
-    selectProject(latest.id,{view:directMontage(latest)||count?'editor':'plan'}).catch(error=>status(error.message,true)).finally(()=>card.classList.remove('opening'));
+    // the running strip is an element of its own: as the card's ::after it took the place of the dark shade under the
+    // title, which vanished on the click (user, 3 December 2026)
+    card.classList.add('opening');const bar=document.createElement('span');bar.className='project-opening-bar';card.append(bar);
+    selectProject(latest.id,{view:directMontage(latest)||count?'editor':'plan'}).catch(error=>status(error.message,true)).finally(()=>{card.classList.remove('opening');bar.remove();});
   });
   // the pointer on a card: its episode is read already, so the click that follows opens it without the wait
   let intent=null;
