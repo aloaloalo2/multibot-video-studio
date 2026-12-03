@@ -114,28 +114,25 @@ class MusicLibraryTest(unittest.TestCase):
         self.assertFalse((self.root / 'music-library' / 'files' / 't1abcdef.mp3').exists())
         self.assertTrue((self.root / 'music-library' / 'files' / 't0abcdef.mp3').exists())
 
-    def test_the_directors_marks_choose_tracks_levels_and_silence(self):
+    def test_the_directors_marks_choose_tracks_at_one_level(self):
         plan = {'frames': [{'start': 0, 'end': 10, 'music': 'спокійна'}, {'start': 10, 'end': 20, 'music': 'тихіше'},
                            {'start': 20, 'end': 30, 'music': 'драйвова'}, {'start': 30, 'end': 40, 'music': 'тиша'},
                            {'start': 40, 'end': 50}]}
         tracks = music_library.catalog()
         seg = music_library.lay_out(self.project, plan, 50.0, tracks)
         at = lambda t: self.at(seg, t)
-        self.assertEqual(at(5)['track'], at(15)['track'])           # a calm stretch goes on in one track
-        self.assertEqual(at(15)['level'], music_library.LEVELS['тихіше'])
+        self.assertEqual(at(5)['track'], at(15)['track'])           # an old level mark is no change of character
         self.assertNotEqual(at(25)['track'], at(15)['track'])       # a lively stretch, another track
         self.assertEqual(next(t for t in tracks if t['id'] == at(25)['track'])['category'], 'драйвова')
-        self.assertEqual(at(35)['level'], 0.0)                      # no music there
-        self.assertEqual(at(45)['level'], 1.0)
-        out = self.root / 'bed.flac'
-        music_library.render(seg, 50.0, out)
-        import numpy as np
-        raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', str(out), '-f', 'f32le', '-ac', '1', '-ar', '48000', '-'], capture_output=True, check=True).stdout
-        x = np.frombuffer(raw, '<f4')
-        rms = lambda a, b: float(np.sqrt(np.mean(x[int(a * 48000):int(b * 48000)] ** 2)))
-        self.assertLess(rms(33, 37), rms(23, 27) / 20)              # quiet in the silent stretch
-        self.assertLess(rms(13, 17), rms(3, 7) * .8)                # «тихіше» is lower
-        self.assertGreater(rms(43, 47), rms(33, 37) * 20)           # the music comes back
+        self.assertEqual({s['level'] for s in seg}, {1.0})          # the volume never changes (3 December 2026)
+        self.assertTrue(all(s['track'] for s in seg))               # and never falls silent
+
+    def test_unmarked_music_changes_with_the_story(self):
+        plan = {'frames': [{'start': i * 10, 'end': i * 10 + 10} for i in range(30)]}
+        seg = music_library.lay_out(self.project, plan, 300.0, music_library.catalog())
+        changes = sum(1 for a, b in zip(seg, seg[1:]) if a['track'] != b['track'])
+        self.assertGreaterEqual(changes, 3)                         # a turn every half a minute to a minute
+        self.assertEqual({s['level'] for s in seg}, {1.0})
 
     def test_a_film_without_marks_uses_tracks_the_channel_did_not_just_play(self):
         tracks = music_library.catalog()

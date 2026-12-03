@@ -3,9 +3,10 @@ library above the SFX, and each channel ticks the tracks it uses (user, 26 Novem
 над SFX. І там просто галочками маємо відбирати»).
 
 A film's music is laid from the channel's ticked tracks by moments: the director may give a frame a «music» mark (a
-category, «тиша», «тихіше», «гучніше», «ледь чутно»); frames of one category share a track, the tracks change with
-crossfades, a stretch may have no music at all, and the level moves a little up or down, more so down (user: «інколи без
-музики може бути якийсь етап… в деяких моментах… тихіше… голосніше… різниця… 2%… може бути більше… вниз»). The bed is
+category); frames of one category share a track and the tracks change with crossfades as the story changes. The music
+keeps one level all film long: the levels and quiet stretches were removed (user, 3 December 2026: «гучність, щоб не
+змінювалась… цю функцію ми прибираємо»), and the track changes every half a minute to a minute with the story («зараз
+дуже довго трек тлиться… а сюжетна лінія вже змінюється»). The bed is
 rendered into one file the timeline plays as one music clip; the tracks used go to the film's description.
 
 The tracks are listened to once (27 November 2026, user: «щоб трек то такий, потім та частина, потім інший трек
@@ -39,7 +40,6 @@ LIBRARY_LOCK = threading.Lock()
 # окремо»).
 ADDED = 'додані'
 CATEGORIES = [ADDED, 'дуже спокійна', 'спокійна', 'лоуфай', 'натхненна', 'драйвова', 'драматична', 'темна', 'сумна']
-LEVELS = {'тихіше': .67, 'гучніше': 1.33, 'ледь чутно': .33, 'тиша': 0.0}   # the music clip's 6% then reads 4%, 8%, 2%, 0
 RATE = 48000
 TARGET_LUFS = -20.0   # every track brought to one loudness, so a change of track is no jump
 RAMP = 1.5            # seconds a change of level takes
@@ -186,23 +186,20 @@ def mark_vocals(track_id: str, vocals: bool) -> None:
 
 
 def frame_marks(plan: dict | None) -> list[tuple[float, float, str | None, float]]:
-    """(start, end, category or None, level) of every plan frame from its «music» mark."""
+    """(start, end, category or None, level) of every plan frame from its «music» mark. The level is always 1: old
+    marks «тихіше», «тиша»… are ignored (user, 3 December 2026: the music volume does not change any more)."""
     out, category = [], None
     for frame in (plan or {}).get('frames') or []:
         mark = str(frame.get('music') or '').strip().lower()
-        level = 1.0
         if mark in CATEGORIES:
             category = mark
-        elif mark in LEVELS:
-            level = LEVELS[mark]
-        out.append((float(frame['start']), float(frame['end']), category, level))
+        out.append((float(frame['start']), float(frame['end']), category, 1.0))
     return out
 
 
 def lay_out_blocks(project: dict, plan: dict | None, total: float, tracks: list[dict]) -> list[dict]:
     """The film's music as segments [{start, end, track, level}], track None for silence. Frames of one category share a
-    track; a film the director gave no marks plays its channel's tracks in turn by stretches of a few minutes, one short
-    quiet stretch now and then; never a track the channel's last films played, never one track twice in a film."""
+    track; a film the director gave no marks plays its channel's tracks in turn by stretches of 40–70 s; never a track the channel's last films played, never one track twice in a film."""
     rng = random.Random(int(hashlib.sha256(project['id'].encode()).hexdigest()[:16], 16))
     history = [row for row in (store.read_json(history_path(project), []) or []) if isinstance(row, dict) and row.get('project') != project['id']]
     recent = {tid for row in history[-RECENT:] for tid in row.get('tracks', [])}
@@ -226,18 +223,12 @@ def lay_out_blocks(project: dict, plan: dict | None, total: float, tracks: list[
 
     marks = frame_marks(plan)
     if not any(category for _, _, category, _ in marks):
-        # no marks: a stretch of a few minutes per track, and in some films one quiet frame past the middle
-        marks = [(start, end, None, level) for start, end, _, level in marks] or [(0.0, total, None, 1.0)]
-        if total > 240 and not any(level == 0 for *_, level in marks) and rng.random() < .6:
-            middle = [i for i, (start, end, *_) in enumerate(marks) if .5 * total < start < .78 * total and 8 <= end - start <= 45]
-            if middle:
-                i = rng.choice(middle)
-                marks[i] = (*marks[i][:3], 0.0)
+        marks = [(start, end, None, 1.0) for start, end, *_ in marks] or [(0.0, total, None, 1.0)]
     segments, current, track_start = [], None, 0.0
     for start, end, category, level in marks:
         key = category or 'auto'
         # a new track where the category changes, or every few minutes when the director left the film to the studio
-        change = current is None or current['key'] != key or (key == 'auto' and start - track_start > rng.uniform(150, 260))
+        change = current is None or current['key'] != key or (key == 'auto' and start - track_start > rng.uniform(40, 70))
         # a track that would end inside the stretch hands over to the next of the same character, never starts over
         change = change or bool(current['track'] and end - track_start > float(current['track'].get('seconds') or 1e9) + .01)
         if change:
@@ -385,7 +376,7 @@ def lay_out(project: dict, plan: dict | None, total: float, tracks: list[dict]) 
     the film has a mood from the director's marks (a category: its energy; no mark: a slow walk between calm and lively);
     the music follows it part by part: the track already playing goes on while its next part fits, else the best-fitting
     part of another track takes over (the tempo of the two close, never a part used before, a track may return from
-    another part). Frames' levels («тихіше», «тиша») apply on top. Falls back to whole tracks when a track cannot be read."""
+    another part). A new stretch of mood starts another track, so the music changes with the story; no stretch is quieter. Falls back to whole tracks when a track cannot be read."""
     try:
         library = library_sections(tracks) if tracks else {}
     except Exception:   # a broken file or no ffmpeg: whole tracks by category still make music
@@ -397,11 +388,6 @@ def lay_out(project: dict, plan: dict | None, total: float, tracks: list[dict]) 
     recent = {tid for row in history[-RECENT:] for tid in row.get('tracks', [])}
     marks = frame_marks(plan) or [(0.0, total, None, 1.0)]
     marked = any(category for _, _, category, _ in marks)
-    if not marked and total > 240 and not any(level == 0 for *_, level in marks) and rng.random() < .6:
-        middle = [i for i, (start, end, *_) in enumerate(marks) if .5 * total < start < .78 * total and 8 <= end - start <= 45]
-        if middle:
-            i = rng.choice(middle)
-            marks[i] = (*marks[i][:3], 0.0)
     # stretches of one mood: [start, end, target energy, category]
     stretches: list[list] = []
     if marked:
@@ -413,9 +399,13 @@ def lay_out(project: dict, plan: dict | None, total: float, tracks: list[dict]) 
     else:
         t, target = 0.0, rng.uniform(.25, .45)
         while t < total:
-            end = min(total, t + rng.uniform(70, 130))
+            # about the length of one turn of the story (user, 3 December 2026), the mood moving clearly each time
+            end = min(total, t + rng.uniform(35, 65))
+            if total - end < 20:
+                end = total
             stretches.append([t, end, target, None])
-            t, target = end, min(.7, max(.15, target + rng.uniform(-.22, .22)))
+            step = rng.uniform(.12, .3) * rng.choice((-1, 1))
+            t, target = end, min(.75, max(.12, target + step if .12 <= target + step <= .75 else target - step))
     stretches[0][0] = 0.0
     stretches[-1][1] = max(stretches[-1][1], total)
 
@@ -428,7 +418,8 @@ def lay_out(project: dict, plan: dict | None, total: float, tracks: list[dict]) 
         while t < end - 1e-6:
             remaining = end - t
             options = []
-            if playing and playing['position'] < library[playing['track']]['seconds'] - 3:
+            # at the start of a new stretch the story has turned: another track takes over
+            if playing and t > start + 1e-6 and playing['position'] < library[playing['track']]['seconds'] - 3:
                 info = library[playing['track']]
                 sec = _section_at(info, playing['position'])
                 span = min(remaining, max(1.0, sec['end'] - playing['position']))
@@ -447,6 +438,8 @@ def lay_out(project: dict, plan: dict | None, total: float, tracks: list[dict]) 
                         cost += .3
                     if tid in recent:
                         cost += .25
+                    if playing and playing['track'] == tid and t <= start + 1e-6:
+                        cost += 10   # the same track again at a turn of the story is no change
                     if playing:
                         cost += .25 + .6 * _tempo_gap(info['bpm'], library[playing['track']]['bpm'])
                     cost += rng.uniform(0, .05)
