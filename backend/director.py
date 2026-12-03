@@ -455,6 +455,12 @@ def activity_path(pid: str, kind: str) -> Path:
 # session from the saved work (user, 19 November 2026: each retry of a grown session cost about $5 and dropped again)
 LOST_RETRIES = 1
 LOST_WAIT = 20     # seconds before the first retry, more each time
+# A session's context is compacted once it nears this many tokens: every turn re-reads the whole context, so a session
+# that grew to 280 000 tokens paid twice what one kept near 200 000 pays (model of a week's 1 492 runs: about 27% less).
+COMPACT_WINDOW = 200_000
+BRIEF_AS_SYSTEM = 2000   # a longer first prompt is a studio brief: it becomes the session's instructions
+START_PROMPT = ("Виконай завдання з інструкцій студії вище, від початку до кінця. Якщо контекст стиснено, продовжуй "
+                "з того місця, де зупинився: що вже зроблено, видно на диску й у студії.")
 LOST_PROMPT = ("Попередня відповідь обірвалась через втрату з'єднання з сервером, а не через твою помилку. "
                "Продовж те саме завдання з місця, де зупинився: перевір, що вже збережено на диску й у студії, "
                "не переробляй готове й доведи завдання до кінця.")
@@ -499,7 +505,15 @@ def claude(cli: Path, prompt: str, log: Path, activity: Path, timeout: int, resu
     """Run Claude Code on a brief; a dropped connection resumes the same session up to LOST_RETRIES times in a row,
     each answer's cost counted. Returns the exit code and the final result event."""
     started = time.monotonic()
-    code, answer = _claude_once(cli, prompt, log, activity, timeout, resume, effort, model, env)
+    brief = None
+    if resume is None and len(prompt) > BRIEF_AS_SYSTEM:
+        # the brief goes in as the session's own instructions, so the automatic compaction at COMPACT_WINDOW keeps every
+        # rule word for word and only the work's history is summarised (3 December 2026 spend audit: a session paid for
+        # its whole history on every turn, 141 000 tokens a step on average and 280 000 in long ones, 70% of the cost)
+        brief = log.with_name(log.stem + "-brief.md")
+        brief.write_text(prompt, encoding="utf-8")
+        prompt = START_PROMPT
+    code, answer = _claude_once(cli, prompt, log, activity, timeout, resume, effort, model, env, brief)
     for attempt in range(1, LOST_RETRIES + 1):
         session = answer.get("session_id")
         left = timeout - (time.monotonic() - started) - LOST_WAIT * attempt
@@ -510,13 +524,14 @@ def claude(cli: Path, prompt: str, log: Path, activity: Path, timeout: int, resu
             break
         import production_sessions
         more_code, more = _claude_once(cli, LOST_PROMPT, log.with_name(f"{log.stem}-resend{attempt}{log.suffix}"), activity,
-                                       int(left), session, effort, model, env)
+                                       int(left), session, effort, model, env, brief)
         code, answer = more_code, production_sessions.merge_answers(answer, more)
     return code, answer
 
 
 def _claude_once(cli: Path, prompt: str, log: Path, activity: Path, timeout: int, resume: str | None = None,
-                 effort: str = EFFORT, model: str = MODEL, env: dict | None = None) -> tuple[int, dict]:
+                 effort: str = EFFORT, model: str = MODEL, env: dict | None = None,
+                 brief: Path | None = None) -> tuple[int, dict]:
     """Run Claude Code on a brief, streaming its events: the log keeps them all, the activity feed the readable ones.
     Returns the exit code and the final result event (cost, usage, the agent's last message)."""
     if model not in store.DIRECTOR_MODELS:
@@ -527,7 +542,10 @@ def _claude_once(cli: Path, prompt: str, log: Path, activity: Path, timeout: int
                # $5–6 a film; 2 December 2026 spend audit). --allowedTools only gives permission, --tools sets the list.
                "--tools", *TOOLS, "--disable-slash-commands",
                "--disallowedTools", "Agent", "Task",
-               "--allowedTools", *ALLOWED, "--output-format", "stream-json", "--verbose", "-p"] + (["--resume", resume] if resume else [])
+               "--allowedTools", *ALLOWED, "--output-format", "stream-json", "--verbose", "-p",
+               "--autocompact", str(COMPACT_WINDOW)] + (["--resume", resume] if resume else [])
+    if brief is not None:
+        command += ["--append-system-prompt-file", str(brief)]
     for folder in (store.APP_ROOT, store.DATA_ROOT):
         if not store.under(folder, store.YOUTUBE_ROOT) and (folder == store.APP_ROOT or not store.under(folder, store.APP_ROOT)):
             command += ['--add-dir', str(folder)]

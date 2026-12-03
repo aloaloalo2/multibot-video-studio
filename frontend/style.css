@@ -3929,3 +3929,6 @@ body.export-locked .project-name{cursor:text;user-select:text}
 .sidebar-bottom .sidebar-round,.sidebar-bottom .sidebar-round:focus-visible{border:0!important;box-shadow:none!important;outline:none}
 .sidebar-bottom .sidebar-round:not([hidden]):not(.ai-limits){display:inline-flex;align-items:center;justify-content:center;padding:0}
 .sidebar-bottom .sidebar-round:not(.ai-limits) svg{display:block;margin:0}
+/* a format the studio cannot make yet: always 0% and grey (user, 3 December 2026) */
+.modal .weight-row.weight-unavailable{opacity:.4;filter:grayscale(1)}
+.modal .weight-row.weight-unavailable input,.modal .weight-row.weight-unavailable button{cursor:not-allowed}

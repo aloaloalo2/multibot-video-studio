@@ -140,14 +140,37 @@ class background:
         _CALM.on = self.was
 
 
+STALL_CHECK = 15      # seconds between looks at a running render
+STALL_SECONDS = 180   # a render whose video has not grown for this long has hung (blur draws about a frame a second)
+
+
 def _run_once(arguments: list, timeout: int, pid: str | None = None) -> dict:
     calm = ["nice", "-n", "15"] if getattr(_CALM, "on", False) else []
     process = subprocess.Popen([*calm, "node", str(RENDERER), "--studio", STUDIO_URL, "--modules", str(_modules()), *arguments],
                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     with _RUNNING_LOCK:
         RUNNING.setdefault(pid, set()).add(process)
+    out = arguments[arguments.index("--out") + 1] if "--out" in arguments else None
+    part = Path(f"{out}.{process.pid}.part.mov") if out else None
+    started = last_change = time.monotonic()
+    size = -1
     try:
-        stdout, stderr = process.communicate(timeout=timeout)
+        while True:
+            try:
+                stdout, stderr = process.communicate(timeout=min(STALL_CHECK, max(1, timeout - (time.monotonic() - started))))
+                break
+            except subprocess.TimeoutExpired:
+                if time.monotonic() - started >= timeout:
+                    raise
+                # a render whose video stops growing has hung: one sat 17 minutes at 0% CPU with a 36-byte file and
+                # held one of the three slots every export shares until its timeout (3 December 2026)
+                now = part.stat().st_size if part is not None and part.exists() else -1
+                if now != size:
+                    size, last_change = now, time.monotonic()
+                elif part is not None and time.monotonic() - last_change >= STALL_SECONDS:
+                    process.kill()
+                    process.communicate()
+                    return {"ok": False, "error": f"рендер завис: файл не ріс {STALL_SECONDS} с"}
     except subprocess.TimeoutExpired:
         process.kill()
         process.communicate()
@@ -205,7 +228,54 @@ def prune(project: dict) -> int:
 RENDER_AT_ONCE = 3   # one Chromium each, some 0.3–0.5 GB; a clip of 20 s takes about 25 s alone
 # for the whole process: every thread that built a manifest (the CapCut warm-up, stills, an export) started its own three
 # and the server ran fifteen Chromiums at once, the same clips twice (26 November 2026)
-_SLOTS = threading.BoundedSemaphore(RENDER_AT_ONCE)
+class _OrderedSlots:
+    """RENDER_AT_ONCE slots handed out by rank, lowest first, then by arrival: seven exports prepared at once shared three
+    slots evenly, so none of them finished and the first in the export queue waited on the clips of the six behind it
+    (3 December 2026: 223 clips, «готуємо експорт… щось дуже довго»). An export ranks by when it was accepted; a render
+    asked for by the open editor (a still, a check) ranks first, a warm-up in the background last."""
+
+    def __init__(self, size: int):
+        self.free, self.waiting, self.count, self.condition = size, [], 0, threading.Condition()
+
+    def __enter__(self):
+        rank = getattr(_RANK, "value", None)
+        if rank is None:
+            rank = BACKGROUND_RANK if getattr(_CALM, "on", False) else 0.0
+        with self.condition:
+            self.count += 1
+            me = (rank, self.count)
+            self.waiting.append(me)
+            while not (self.free > 0 and min(self.waiting) == me):
+                self.condition.wait()
+            self.waiting.remove(me)
+            self.free -= 1
+            self.condition.notify_all()
+
+    def __exit__(self, *failure):
+        with self.condition:
+            self.free += 1
+            self.condition.notify_all()
+
+
+BACKGROUND_RANK = float("inf")
+_RANK = threading.local()
+
+
+class ranked:
+    """Renders started by this thread (and by render_all's helpers for it) wait in the slots by this rank."""
+
+    def __init__(self, rank: float):
+        self.rank = rank
+
+    def __enter__(self):
+        self.was = getattr(_RANK, "value", None)
+        _RANK.value = self.rank
+
+    def __exit__(self, *failure):
+        _RANK.value = self.was
+
+
+_SLOTS = _OrderedSlots(RENDER_AT_ONCE)
 _TARGETS: dict = {}
 _TARGETS_LOCK = threading.Lock()
 
@@ -235,8 +305,10 @@ def render_all(project: dict, progress=None) -> None:
 
     done = [0]
     lock = threading.Lock()
+    rank, calm = getattr(_RANK, "value", None), getattr(_CALM, "on", False)
 
     def one(clip):
+        _RANK.value, _CALM.on = rank, calm   # the helper threads wait in the slots as the thread that asked
         try:
             render(project, clip)
         except (store.StudioError, OSError, subprocess.SubprocessError):

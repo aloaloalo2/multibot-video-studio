@@ -281,17 +281,44 @@ WEIGHT_ORDER = ("generated_video", "generated_photo", "animation", "razgon_2d", 
 PICTURE_FORMATS = ("generated_photo", "razgon_2d", "stock_photo", "generated_video", "stock_video")
 
 
+# Formats the studio cannot make yet: video made for a line (user, 3 December 2026: «немає ніякої можливості поки робити
+# відео… завжди 0 і сірим»). Their share is 0 and what they had goes to the created pictures; the settings page shows
+# them greyed out (UNAVAILABLE_FORMATS in frontend/app.js).
+UNAVAILABLE_FORMATS = ("generated_video", "stock_video")
+
+
+def drop_unavailable_formats(settings) -> bool:
+    """Move the share of a format the studio cannot make to the created pictures, in place. True when it changed."""
+    weights = settings.get("weights") if isinstance(settings, dict) else None
+    if not isinstance(weights, dict):
+        return False
+    try:
+        moved = [key for key in UNAVAILABLE_FORMATS if float(weights.get(key) or 0) > 0]
+    except (TypeError, ValueError):
+        return False
+    for key in moved:
+        weights["generated_photo"] = (weights.get("generated_photo") or 0) + weights.pop(key)
+    for key in UNAVAILABLE_FORMATS:
+        weights.pop(key, None)
+    auto = settings.get("weights_auto")
+    if isinstance(auto, list) and any(key in UNAVAILABLE_FORMATS for key in auto):
+        settings["weights_auto"] = [key for key in auto if key not in UNAVAILABLE_FORMATS]
+        moved = moved or ["auto"]
+    return bool(moved)
+
+
 def cap_code_animation(settings) -> bool:
-    """Bring the code animation's share down to the cap, in place. The freed share goes to the channel's other «Авто»
+    """Bring the code animation's share down to the cap, in place (and the formats the studio cannot make to 0). The freed share goes to the channel's other «Авто»
     formats equally (as the settings page splits them), else to its picture formats by their shares, never to the host
     or the text frames. True when the shares changed."""
+    dropped = drop_unavailable_formats(settings)
     weights = settings.get("weights") if isinstance(settings, dict) else None
     try:
         over = isinstance(weights, dict) and float(weights.get("animation") or 0) > CODE_ANIMATION_CAP
     except (TypeError, ValueError):
-        return False
+        return dropped
     if not over:
-        return False
+        return dropped
     whole = all(type(value) is int for value in weights.values())
     freed = weights["animation"] - CODE_ANIMATION_CAP
     weights["animation"] = CODE_ANIMATION_CAP

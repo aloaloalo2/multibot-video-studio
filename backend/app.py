@@ -1082,8 +1082,14 @@ def _prepare_then_export(project: dict, bitrate=None, stream_optimized=False) ->
         save_job(job)
         entry = {'job': job, 'process': None, 'cancel': False, 'preparing': True}
         ACTIVE_EXPORTS[job["id"]] = entry
+    accepted = time.time()
 
     def work():
+        import motion_code
+        with motion_code.ranked(accepted):   # its code clips wait behind those of the exports pressed before it
+            run()
+
+    def run():
         import motion_code
         error = None
         def prepared(done, total):

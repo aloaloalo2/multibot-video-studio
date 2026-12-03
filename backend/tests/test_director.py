@@ -213,6 +213,29 @@ class DirectorTest(unittest.TestCase):
             os.kill(pid,signal.SIGKILL)
             self.fail('The background tool survived the terminal result')
 
+    def test_a_long_brief_becomes_the_sessions_instructions_and_the_context_is_compacted(self):
+        cli=Path(self.tmp.name)/'fake-claude'
+        seen=Path(self.tmp.name)/'seen.json'
+        result={'type':'result','subtype':'success','is_error':False,'result':'ok','total_cost_usd':.1}
+        cli.write_text(f'#!{sys.executable}\nimport sys,json\n'
+            f'json.dump({{"argv":sys.argv[1:],"stdin":sys.stdin.read()}},open({str(seen)!r},"w"))\n'
+            f'print({json.dumps(json.dumps(result))},flush=True)\n')
+        cli.chmod(0o700)
+        brief='Правило кадрів. '*400
+        with patch('spend_report.record_later'):
+            director.claude(cli,brief,Path(self.tmp.name)/'stream.log',Path(self.tmp.name)/'activity.json',10)
+        run=json.loads(seen.read_text())
+        argv=run['argv']
+        self.assertEqual(argv[argv.index('--autocompact')+1],str(director.COMPACT_WINDOW))
+        kept=Path(argv[argv.index('--append-system-prompt-file')+1])
+        self.assertEqual(kept.read_text(encoding='utf-8'),brief)     # every rule survives a compaction word for word
+        self.assertEqual(run['stdin'],director.START_PROMPT)
+        with patch('spend_report.record_later'):                    # a short question stays the prompt
+            director.claude(cli,'коротко',Path(self.tmp.name)/'short.log',Path(self.tmp.name)/'activity.json',10)
+        run=json.loads(seen.read_text())
+        self.assertNotIn('--append-system-prompt-file',run['argv'])
+        self.assertEqual(run['stdin'],'коротко')
+
     def test_a_run_left_by_a_restart_reads_as_failed(self):
         director.save(PROJECT["id"], {"status": "running", "started_at": time.time()})
         self.assertEqual(director.state(PROJECT["id"])["status"], "failed")
