@@ -483,8 +483,9 @@ function bindBranding(channel){
     magic.classList.toggle('is-busy',running);magic.disabled=running;
     magic.title=running?'Плашка малюється…':'Намалювати плашку з даних каналу';magic.setAttribute('aria-label',magic.title);
     restore.hidden=!plate.can_restore||running;
-    if(running)feedback.textContent='Codex малює плашку з даних каналу. Зазвичай це одна-дві хвилини.';
-    else if(plateWas==='running'){
+    // the spinning button says it is drawing; no separate line of text under it (user, 3 December 2026:
+    // «не люблю тексти винесені десь окремо»)
+    if(!running&&plateWas==='running'){
       if(plate.status==='done'){version=Date.now();load();feedback.textContent='';}
       else feedback.textContent=plate.error||'Не вдалося намалювати плашку.';
     }
