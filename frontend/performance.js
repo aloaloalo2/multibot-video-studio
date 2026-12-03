@@ -106,7 +106,9 @@ function performanceMarkup(data){
   const money=value=>`$${value.toFixed(value>0&&value<.01?4:2)}`;
   const attempts=row=>row.lost_runs?`<small class="performance-lost">з них ${esc(performanceTime(row.lost_ms))} у ${row.lost_runs===1?'невдалій спробі':row.lost_runs+' невдалих спробах'}</small>`:'';
   const line=row=>{const cost=performanceCost(row.cost);return `<div class="performance-row" role="row" data-id="${esc(row.id)}"><span class="performance-name" role="cell">${performanceIcon(row.workflow)}<span class="performance-label"><strong>${esc(row.label||performanceWorkflows[row.workflow])}${row.running?' <em>триває</em>':''}</strong>${performanceParallel.has(row.workflow)?'<small class="performance-parallel">паралельно, не входить у «Разом»</small>':''}${attempts(row)}</span></span><span class="performance-duration" role="cell">${row.active_ms>1000?esc(performanceTime(row.active_ms)):'—'}</span><span class="performance-cost" role="cell" title="${esc(cost.title)}">${esc(cost.label)}</span></div>`;};
-  const main=rows.filter(row=>row.active_ms>=120000||row.cost_only),small=rows.filter(row=>row.active_ms<120000&&!row.cost_only);
+  // the thumbnail takes seconds and has no time of its own: it goes to «Інше» with the other short work (user, 3 December 2026)
+  const quick=row=>row.cost_only?/прев/i.test(row.label||'')||/thumb/i.test(row.workflow||''):row.active_ms<120000;
+  const main=rows.filter(row=>!quick(row)),small=rows.filter(quick);
   let total=0,approximate=false,unknown=false;
   for(const row of rows){const cost=performanceCost(row.cost);if(row.cost?.recorded){total+=cost.amount||0;approximate||=!!cost.approximate;unknown||=!!cost.unknown;}}
   // «Разом» is the time from start to end: the narration and the plan made side by side count once
