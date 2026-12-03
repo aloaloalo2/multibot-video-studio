@@ -4014,6 +4014,6 @@ body.export-locked .project-name{cursor:text;user-select:text}
 #modal-body .rename-name{display:block;width:100%;resize:none;overflow:hidden;min-height:0;line-height:1.45;font-size:14px;padding:10px 13px;font-family:inherit}
 .rename-modal-open .modal{width:min(820px,100%)}
 .rename-translation{margin:10px 2px 0;color:#9a9ca4;font-size:13.5px;line-height:1.45}
-.rename-translation::before{content:'🇺🇦 ';}
+/* the translate mark, not a flag: an emoji reads as part of the name (user, 3 December 2026) */
+.rename-translation::before{content:'';display:inline-block;width:15px;height:15px;margin-right:7px;vertical-align:-2px;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 8 6 6M4 14l6-6 2-3M2 5h12M7 2h1m14 20-5-10-5 10m2-4h6'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 8 6 6M4 14l6-6 2-3M2 5h12M7 2h1m14 20-5-10-5 10m2-4h6'/%3E%3C/svg%3E") center/contain no-repeat}
 .rename-translation.is-loading{opacity:.6}
-.rename-translation.is-loading::before{content:''}
