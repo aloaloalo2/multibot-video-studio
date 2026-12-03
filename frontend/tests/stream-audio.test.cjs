@@ -23,7 +23,8 @@ test('an ordinary film plays its voice and music through the elements even with 
   context.repeatTimeline=false;
   assert.equal(context.loopsWholeTimeline(music),false);
 });
-test('opening a project takes the saved repeat choice, a stream repeats by itself',()=>{
-  assert.match(source,/repeatTimeline=state\.channel\?\.settings\?\.stream_24_7===true\|\|savedTimelineRepeat\(\);updateTimelineRepeat\(\);/);
+test('opening a project: only a stream shows the repeat button and repeats, by itself or by the saved choice',()=>{
+  assert.match(source,/const stream=streamPlayback\(\);\$\('timeline-repeat'\)\.hidden=!stream;/);
+  assert.match(source,/repeatTimeline=stream&&\(state\.channel\?\.settings\?\.stream_24_7===true\|\|savedTimelineRepeat\(\)\);updateTimelineRepeat\(\);/);
   assert.doesNotMatch(source,/\{repeatTimeline=true;updateTimelineRepeat\(\);\}/);
 });
