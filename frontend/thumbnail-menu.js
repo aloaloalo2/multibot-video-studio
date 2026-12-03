@@ -1,67 +1,74 @@
 // The tools of a thumbnail in one «⋯» button on the picture (user, 3 December 2026: «з'єднай їх в кнопку 3 точки…
 // Логотип зміни текст на плашка… логотип і плюсик… контрастність… яскравість», «скачати теж туди»). The menu holds
 // «Завантажити», «Порівняти» (thumbnail-compare.js), «Плашка» and «Логотип» (thumbnail-logo.js) in their slots, and
-// «Контрастність» and «Яскравість», which show on the picture at once through CSS filters and save a new version
-// that becomes the cover (POST /thumbnail/adjust, backend/thumbnail_logo.adjust); the picture they came from stays.
+// «Корекція»: contrast, brightness and sharpness behind one switch in the menu that opens their sliders right in the
+// list (user, 3 December 2026: «контраст, яскравість і різкість… в одну кнопку… якось універсально», «це навіть не
+// кнопка, а галочка… відкриваються прямо в цьому списку»). They show on the picture at once (CSS filters and an SVG kernel equal to
+// Pillow's Sharpness) and save a new version that becomes the cover (POST /thumbnail/adjust,
+// backend/thumbnail_logo.adjust); the picture they came from stays.
 function thumbnailMenuMarkup(item){
   const href=`${item.url}&delivery=clean-png-v1&download=${encodeURIComponent(`Прев’ю ${item.label}.png`)}`;
   const icon=name=>`<svg viewBox="0 0 24 24" aria-hidden="true">${{
     more:'<circle cx="5" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.4" fill="currentColor" stroke="none"/>',
     download:'<path d="M12 3v12m-4-4 4 4 4-4M4 16v5h16v-5"/>',
-    contrast:'<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18Z" fill="currentColor"/>',
-    sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'}[name]}</svg>`;
+    sliders:'<path d="M4 6h10m4 0h2M4 12h4m4 0h8M4 18h12m4 0h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>'}[name]}</svg>`;
   const original=item.code==='original'&&item.name;
   return `<div class="thumb-preview-tools"><div class="thumb-more"><button type="button" class="thumb-more-toggle" title="Інструменти прев’ю" aria-label="Інструменти прев’ю" aria-haspopup="menu" aria-expanded="false">${icon('more')}</button>`+
     `<div class="thumb-more-menu" role="menu" hidden><a role="menuitem" class="thumb-more-item" href="${href}" download="Прев’ю ${esc(item.label)}.png">${icon('download')}<span>Завантажити</span></a>`+
     `<span data-slot="compare"></span><span data-slot="plate"></span><span data-slot="own"></span>`+
-    (original?`<button type="button" role="menuitem" class="thumb-more-item" data-adjust="contrast">${icon('contrast')}<span>Контрастність</span></button><button type="button" role="menuitem" class="thumb-more-item" data-adjust="brightness">${icon('sun')}<span>Яскравість</span></button>`:'')+
+    (original?`<button type="button" role="menuitemcheckbox" class="thumb-more-item thumb-adjust-toggle" aria-checked="false" aria-expanded="false">${icon('sliders')}<span>Корекція</span><i class="thumb-adjust-check" aria-hidden="true"></i></button><div class="thumb-adjust" hidden>`+
+      [['contrast','Контраст',-50,50],['brightness','Яскравість',-50,50],['sharpness','Різкість',0,100]].map(([key,label,min,max])=>`<label class="thumb-adjust-row"><span>${label}</span><input type="range" min="${min}" max="${max}" step="1" value="0" data-key="${key}" title="Подвійний клік повертає 0"><output>0</output></label>`).join('')+
+      `<div class="thumb-adjust-actions"><button type="button" class="secondary thumb-adjust-cancel" disabled>Скинути</button><button type="button" class="primary thumb-adjust-save" disabled>Зберегти</button></div></div>`:'')+
     `</div></div></div>`;
 }
 function bindThumbnailMenu(section,project,saved){
-  const frame=section.querySelector('.thumb-view-frame');
-  let item=null,panel=null,values=null,saving=false;
+  const frame=section.querySelector('.thumb-view-frame'),filterId='thumb-sharpen-'+project.id;
+  let item=null,values={contrast:0,brightness:0,sharpness:0},saving=false;
   const picture=()=>frame.querySelector(':scope>img');
   const menu=()=>frame.querySelector('.thumb-more-menu');
+  const panel=()=>frame.querySelector('.thumb-adjust');
+  const changed=()=>!!(values.contrast||values.brightness||values.sharpness);
+  // Pillow's Sharpness: (1 − f)·smooth + f·picture, smooth being the 3×3 kernel 1 1 1 / 1 5 1 / 1 1 1 over 13
+  const sharpen=()=>{
+    let svg=document.getElementById(filterId);
+    if(!svg){svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.id=filterId;svg.setAttribute('width','0');svg.setAttribute('height','0');svg.style.position='absolute';
+      svg.innerHTML=`<filter id="${filterId}-f" color-interpolation-filters="sRGB"><feConvolveMatrix order="3" preserveAlpha="true" edgeMode="duplicate" divisor="1" kernelMatrix="0 0 0 0 1 0 0 0 0"/></filter>`;document.body.append(svg);}
+    const f=1+values.sharpness/100,side=(1-f)/13,middle=(1-f)*5/13+f;
+    svg.querySelector('feConvolveMatrix').setAttribute('kernelMatrix',[side,side,side,side,middle,side,side,side,side].map(v=>v.toFixed(5)).join(' '));
+    return `url(#${filterId}-f)`;
+  };
+  const paint=()=>{
+    const img=picture();if(!img)return;
+    img.style.filter=changed()?`brightness(${1+values.brightness/100}) contrast(${1+values.contrast/100})${values.sharpness?' '+sharpen():''}`:'';
+    const box=panel();if(!box)return;
+    box.querySelectorAll('input').forEach(input=>{input.value=values[input.dataset.key];input.nextElementSibling.textContent=(values[input.dataset.key]>0?'+':'')+values[input.dataset.key];});
+    box.querySelectorAll('.thumb-adjust-actions button').forEach(b=>b.disabled=saving||!changed());
+    frame.querySelector('.thumb-adjust-toggle')?.classList.toggle('is-changed',changed());
+  };
+  const reset=()=>{values={contrast:0,brightness:0,sharpness:0};paint();};
   const shut=()=>{const m=menu();if(m){m.hidden=true;frame.querySelector('.thumb-more-toggle')?.setAttribute('aria-expanded','false');}frame.classList.remove('is-menu-open');};
-  const paint=()=>{const img=picture();if(img)img.style.filter=values&&(values.contrast||values.brightness)?`brightness(${1+values.brightness/100}) contrast(${1+values.contrast/100})`:'';};
-  const close=()=>{panel?.remove();panel=null;values=null;paint();frame.classList.remove('is-adjusting');};
+  const expand=open=>{const box=panel(),toggle=frame.querySelector('.thumb-adjust-toggle');if(!box)return;box.hidden=!open;toggle.setAttribute('aria-checked',String(open));toggle.setAttribute('aria-expanded',String(open));};
   const save=async()=>{
-    if(!values||saving)return;
-    if(!values.contrast&&!values.brightness){close();return;}
-    saving=true;panel.querySelectorAll('button,input').forEach(b=>b.disabled=true);
+    if(!changed()||saving||!item?.name)return;saving=true;paint();
     try{
-      const result=await api(`/api/projects/${encodeURIComponent(project.id)}/thumbnail/adjust`,'POST',{base:item.name,contrast:values.contrast,brightness:values.brightness});
-      close();status('Збережено: нова версія прев’ю стала обкладинкою.');saved(result.name);
-    }catch(error){status(error.message,true);panel?.querySelectorAll('button,input').forEach(b=>b.disabled=false);}
-    finally{saving=false;}
+      const result=await api(`/api/projects/${encodeURIComponent(project.id)}/thumbnail/adjust`,'POST',{base:item.name,...values});
+      reset();shut();status('Збережено: нова версія прев’ю стала обкладинкою.');saved(result.name);
+    }catch(error){status(error.message,true);}
+    finally{saving=false;paint();}
   };
-  const open=kind=>{
-    if(!item?.name||!picture())return;
-    if(!panel){
-      values={contrast:0,brightness:0};
-      panel=document.createElement('div');panel.className='thumb-adjust-bar';
-      const row=(key,label)=>`<label class="thumb-adjust-row" data-row="${key}"><span>${label}</span><input type="range" min="-50" max="50" step="1" value="0" data-key="${key}"><output>0</output></label>`;
-      panel.innerHTML=row('contrast','Контрастність')+row('brightness','Яскравість')+'<div class="thumb-adjust-actions"><button type="button" class="secondary thumb-adjust-cancel">Скасувати</button><button type="button" class="primary thumb-adjust-save">Зберегти</button></div>';
-      panel.querySelectorAll('input').forEach(input=>{
-        const out=input.nextElementSibling;
-        input.addEventListener('input',()=>{values[input.dataset.key]=Number(input.value);out.textContent=(input.value>0?'+':'')+input.value;paint();});
-        input.addEventListener('dblclick',()=>{input.value='0';input.dispatchEvent(new Event('input'));});   // back to the picture as it is
-      });
-      panel.querySelector('.thumb-adjust-cancel').addEventListener('click',close);
-      panel.querySelector('.thumb-adjust-save').addEventListener('click',save);
-      frame.append(panel);frame.classList.add('is-adjusting');
-    }
-    panel.querySelectorAll('.thumb-adjust-row').forEach(r=>r.classList.toggle('active',r.dataset.row===kind));
-    panel.querySelector(`input[data-key="${kind}"]`)?.focus();
-  };
+  frame.addEventListener('input',event=>{const input=event.target.closest('.thumb-adjust input');if(input){values[input.dataset.key]=Number(input.value);paint();}});
+  frame.addEventListener('dblclick',event=>{const input=event.target.closest('.thumb-adjust input');if(input){values[input.dataset.key]=0;paint();}});
   frame.addEventListener('click',event=>{
     const toggle=event.target.closest('.thumb-more-toggle');
     if(toggle){const m=menu();if(!m)return;const show=m.hidden;m.hidden=!show;toggle.setAttribute('aria-expanded',String(show));frame.classList.toggle('is-menu-open',show);return;}
-    const adjust=event.target.closest('[data-adjust]');
-    if(adjust){shut();open(adjust.dataset.adjust);return;}
-    if(event.target.closest('.thumb-more-menu a,.thumb-more-menu button'))shut();   // a chosen item closes the menu
+    if(event.target.closest('.thumb-adjust-toggle')){expand(panel()?.hidden);return;}   // the switch opens the sliders in the list
+    if(event.target.closest('.thumb-adjust-cancel')){reset();return;}
+    if(event.target.closest('.thumb-adjust-save')){save();return;}
+    if(event.target.closest('.thumb-adjust'))return;
+    if(event.target.closest('.thumb-more-menu a,.thumb-more-menu button'))shut();   // another chosen item closes the menu
   });
-  document.addEventListener('pointerdown',event=>{if(!event.target.closest?.('.thumb-more'))shut();},true);
+  // a click beside the menu closes it; the sliders keep their values on the picture until «Скинути» or another picture
+  document.addEventListener('pointerdown',event=>{if(frame.isConnected&&!event.target.closest?.('.thumb-more'))shut();},true);
   document.addEventListener('keydown',event=>{if(event.key==='Escape')shut();});
-  return next=>{close();item=next;shut();};   // the frame is drawn anew for every picture
+  return next=>{if(item?.key!==next.key)values={contrast:0,brightness:0,sharpness:0};item=next;shut();expand(changed());paint();};   // the frame is drawn anew for every picture
 }

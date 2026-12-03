@@ -3964,8 +3964,12 @@ body.export-locked .project-name{cursor:text;user-select:text}
 .thumb-more-menu svg,.thumb-more-menu .ui-icon{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;color:#a9adb7}
 .thumb-more-menu>span>button[aria-pressed=true]{color:#fff}.thumb-more-menu>span>button[aria-pressed=true]::after{content:'✓';margin-left:auto;color:#a9adb7}
 .thumb-view-frame.is-menu-open .thumb-preview-tools,.thumb-view-frame.is-adjusting .thumb-preview-tools{opacity:1;transform:none;pointer-events:auto}
-.thumb-adjust-bar{position:absolute;left:12px;bottom:12px;z-index:5;display:grid;gap:6px;width:min(300px,calc(100% - 80px));padding:10px 12px;border:1px solid #3d4048;border-radius:11px;background:#1f2126f0;backdrop-filter:blur(12px)}
-.thumb-adjust-row{display:grid;grid-template-columns:96px 1fr 30px;align-items:center;gap:8px;font-size:12px;color:#a9adb7}
-.thumb-adjust-row.active{color:#eef0f3}
+.thumb-adjust-check{margin-left:auto;width:26px;height:15px;border-radius:8px;background:#4a4d56;position:relative;transition:background .15s}
+.thumb-adjust-check::after{content:'';position:absolute;left:2px;top:2px;width:11px;height:11px;border-radius:50%;background:#c9ccd5;transition:transform .15s}
+.thumb-adjust-toggle[aria-checked=true] .thumb-adjust-check{background:#7d828e}.thumb-adjust-toggle[aria-checked=true] .thumb-adjust-check::after{transform:translateX(11px);background:#fff}
+.thumb-adjust-toggle.is-changed>span::after{content:' •';color:#c9ccd5}
+.thumb-adjust{display:grid;gap:4px;padding:4px 10px 8px}.thumb-adjust[hidden]{display:none}
+.thumb-adjust-row{display:grid;grid-template-columns:78px 1fr 30px;align-items:center;gap:8px;font-size:12px;color:#a9adb7}
 .thumb-adjust-row input{width:100%;accent-color:#c9ccd5}.thumb-adjust-row output{text-align:right;font-variant-numeric:tabular-nums}
-.thumb-adjust-actions{display:flex;justify-content:flex-end;gap:6px;margin-top:2px}.thumb-adjust-actions button{min-height:30px;padding:4px 12px;font-size:13px}
+.thumb-adjust-actions{display:flex;justify-content:flex-end;gap:6px;margin-top:4px}.thumb-adjust-actions button{min-height:28px;padding:3px 11px;font-size:12px}
+.thumb-more-menu{min-width:250px}

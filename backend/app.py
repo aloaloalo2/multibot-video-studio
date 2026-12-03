@@ -2995,7 +2995,7 @@ class Handler(BaseHTTPRequestHandler):
         match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/thumbnail/adjust", path)
         if match and method == "POST":
             import thumbnail_logo
-            return self.json_response(thumbnail_logo.adjust(match.group(1), str(body.get("base") or ""), body.get("contrast", 0), body.get("brightness", 0)))
+            return self.json_response(thumbnail_logo.adjust(match.group(1), str(body.get("base") or ""), body.get("contrast", 0), body.get("brightness", 0), body.get("sharpness", 0)))
         match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/thumbnail/choose", path)
         if match and method == "POST":
             return self.json_response(thumbnail_gen.choose(match.group(1), str(body.get("name") or "")))

@@ -65,7 +65,9 @@ class PlaceTest(unittest.TestCase):
         thumbnail_logo.adjust("p", "Превью v2.png", 0, 30)
         with Image.open(self.work / "Превью v3.png") as made:
             self.assertEqual(made.getpixel((5, 5))[:3], (130, 130, 130))
-        for bad in ((0, 0), (80, 0), ("x", 0)):
+        thumbnail_logo.adjust("p", "Превью v2.png", sharpness=60)
+        self.assertTrue((self.work / "Превью v4.png").is_file())
+        for bad in ((0, 0), (80, 0), ("x", 0), (0, 0, -10), (0, 0, 150)):
             with self.assertRaises(store.StudioError):
                 thumbnail_logo.adjust("p", "Превью v2.png", *bad)
 

@@ -202,19 +202,22 @@ def place(pid: str, base: str, x, y, width, image: str | None = None) -> dict:
     return new_version(pid, base, lay, note)
 
 
-ADJUST = (-50, 50)   # percent either way
+ADJUST = (-50, 50)   # contrast and brightness, percent either way
+SHARPEN = (0, 100)   # sharpness, percent up
 
 
-def adjust(pid: str, base: str, contrast=0, brightness=0) -> dict:
-    """Contrast and brightness of one thumbnail version (user, 3 December 2026: «контрастність… яскравість»), in percent
-    from −50 to +50, as the preview shows them with CSS filters (a factor of 1 + percent/100)."""
+def adjust(pid: str, base: str, contrast=0, brightness=0, sharpness=0) -> dict:
+    """«Корекція» of one thumbnail version (user, 3 December 2026: «контраст, яскравість і різкість… в одну кнопку»):
+    contrast and brightness from −50 to +50 percent, as the page shows them with CSS filters (a factor of
+    1 + percent/100), and sharpness from 0 to 100 percent, Pillow's Sharpness at the same factor, which the page draws
+    with the same 3×3 kernel in an SVG filter."""
     import store
     from PIL import ImageEnhance
-    values = (contrast, brightness)
-    if any(type(v) not in (int, float) or not math.isfinite(v) or not ADJUST[0] <= v <= ADJUST[1] for v in values):
-        raise store.StudioError("Невірна контрастність чи яскравість", 400)
-    if not contrast and not brightness:
-        raise store.StudioError("Змініть контрастність чи яскравість", 400)
+    checks = ((contrast, ADJUST), (brightness, ADJUST), (sharpness, SHARPEN))
+    if any(type(v) not in (int, float) or not math.isfinite(v) or not low <= v <= high for v, (low, high) in checks):
+        raise store.StudioError("Невірні значення корекції", 400)
+    if not contrast and not brightness and not sharpness:
+        raise store.StudioError("Змініть контраст, яскравість чи різкість", 400)
 
     def change(picture: Image.Image) -> Image.Image:
         alpha = picture.getchannel("A")
@@ -224,7 +227,10 @@ def adjust(pid: str, base: str, contrast=0, brightness=0) -> dict:
         if contrast:   # around the middle grey, as CSS contrast() shows it in the page
             factor = 1 + contrast / 100
             rgb = rgb.point([max(0, min(255, round((v - 127.5) * factor + 127.5))) for v in range(256)] * 3)
+        if sharpness:
+            rgb = ImageEnhance.Sharpness(rgb).enhance(1 + sharpness / 100)
         rgb.putalpha(alpha)
         return rgb
-    parts = [f"контрастність {contrast:+g}%" if contrast else "", f"яскравість {brightness:+g}%" if brightness else ""]
-    return new_version(pid, base, change, ", ".join(p for p in parts if p).capitalize())
+    parts = [f"контраст {contrast:+g}%" if contrast else "", f"яскравість {brightness:+g}%" if brightness else "",
+             f"різкість {sharpness:+g}%" if sharpness else ""]
+    return new_version(pid, base, change, "Корекція: " + ", ".join(p for p in parts if p))
