@@ -84,7 +84,9 @@ function bindThumbnailMenu(section,project,saved){
   frame.addEventListener('click',event=>{
     const toggle=event.target.closest('.thumb-more-toggle');
     if(toggle){const m=menu();if(!m)return;const show=m.hidden;m.hidden=!show;toggle.setAttribute('aria-expanded',String(show));frame.classList.toggle('is-menu-open',show);return;}
-    if(event.target.closest('.thumb-adjust-toggle')){expand(panel()?.hidden);return;}   // the switch opens the sliders in the list
+    // the switch opens the sliders in the list; taking it off takes the correction off the picture too (user,
+    // 3 December 2026: «корекцію знімаю… а корекція не знімається»)
+    if(event.target.closest('.thumb-adjust-toggle')){const open=!!panel()?.hidden;expand(open);if(!open)reset();return;}
     if(event.target.closest('.thumb-adjust-cancel')){reset();return;}
     if(event.target.closest('.thumb-edit-save')){save();return;}
     if(event.target.closest('.thumb-adjust'))return;
