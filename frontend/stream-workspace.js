@@ -62,7 +62,7 @@ function renderStreamWorkspace(panel){
   if(panel.dataset.streamProject===id && panel.querySelector('.stream-workspace')){panel.querySelector('.stream-workspace').refreshStreamVideo?.();return true;}
   panel.episodeDraftDispose?.();panel.replaceChildren();panel.dataset.streamProject=id;
   const box=document.createElement('section');box.className='stream-workspace';
-  box.innerHTML='<div class="stream-workspace-cards"><section class="stream-workspace-card"><h2>Прев’ю</h2><div class="stream-cover" aria-live="polite"><p>Завантажуємо…</p></div></section><section class="stream-workspace-card"><h2>Відео</h2><div class="stream-video-card"></div><div class="stream-upscale-footer"><p class="stream-upscale-progress" role="status"></p><button type="button" class="secondary stream-upscale-button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span>Зробити в 4K</span></button></div></section></div>';
+  box.innerHTML='<div class="stream-workspace-cards"><section class="stream-workspace-card stream-preview-card"><h2>Прев’ю</h2><div class="stream-cover" aria-live="polite"><p>Завантажуємо…</p></div></section><section class="stream-workspace-card"><h2>Відео</h2><div class="stream-video-card"></div><div class="stream-upscale-footer"><p class="stream-upscale-progress" role="status"></p><button type="button" class="secondary stream-upscale-button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span>Зробити в 4K</span></button></div></section></div>';
   panel.append(box);const cover=box.querySelector('.stream-cover'),upscale=box.querySelector('.stream-upscale-button'),progress=box.querySelector('.stream-upscale-progress');let timer=null,jobTimer=null,wasRunning=false;
   // while the video grows to 4K it says so on the video itself: a dimmed picture, «Збільшуємо до 4K», the stage, the
   // percent and a bar that only goes forward (user, 3 December 2026: «окремо це збільшення кадрів… щоб загрузка була…
@@ -91,6 +91,9 @@ function renderStreamWorkspace(panel){
     const card=box.querySelector('.stream-video-card');if(!card)return;
     const clip=layers().flatMap(layer=>layer.clips||[]).find(item=>item.kind==='video');
     const asset=clip&&assetById(clip.asset_id),url=asset&&(asset.media_url||asset.url);
+    // once the video is there, the preview's heading and picture leave the montage's left side (user, 3 December 2026:
+    // «якщо вже є відео, то прев'ю прибери… в монтажі»); the «Прев’ю» tab keeps it
+    const previewCard=box.querySelector('.stream-preview-card');if(previewCard)previewCard.hidden=!!url;
     const key=asset?.id||'';if(card.dataset.assetId===key)return;card.dataset.assetId=key;card.replaceChildren();upscale.hidden=true;
     if(!url){
       const button=document.createElement('button');button.type='button';button.className='stream-media-placeholder';button.textContent='＋ Додати відео';

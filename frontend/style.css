@@ -4009,3 +4009,4 @@ body.export-locked .project-name{cursor:text;user-select:text}
 .rename-idea textarea{flex:1;resize:vertical;min-height:52px}
 #modal-actions .primary.is-claude-busy svg,#modal-actions .primary.is-claude-busy svg path{width:16px;height:16px;fill:#d97757;stroke:none;animation:rename-idea-spin 1.2s linear infinite}
 @keyframes rename-idea-spin{to{transform:rotate(360deg)}}
+.stream-workspace-card[hidden]{display:none}
