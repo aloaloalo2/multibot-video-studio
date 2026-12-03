@@ -349,8 +349,14 @@ function updateProjectDeleteButton(card,kind){
   button.title=reason?`Триває ${reason}. Видалення доступне після зупинки або завершення роботи.`:'Видалити випуск';
 }
 
+// the tab's title counts the episodes at work, «(⏳ 3) VideoKey Studio» (user, 3 December 2026): a hidden tab still
+// reads the status, only every 20 s, so the count stays true while the author is in another tab
+let hiddenActivityPoll=0;
+let tabWorkCount=0;
+function paintTabTitle(count=tabWorkCount){tabWorkCount=count;document.title=(count?`(⏳ ${count}) `:'')+'VideoKey Studio';}
 async function pollChannelActivity(){
-  if(document.hidden||channelActivityPending)return;
+  if(channelActivityPending)return;
+  if(document.hidden){if(Date.now()-hiddenActivityPoll<20000)return;hiddenActivityPoll=Date.now();}
   channelActivityPending=true;
   try{
     const previousStages=[...projectActivities].filter(([,task])=>['створення зачинів','створення сценарію','створення метаданих','редактура сценарію','режисура','розпізнавання озвучки','озвучення сценарію'].includes(typeof task==='object'?task?.kind:task)).map(([id])=>id);
@@ -373,6 +379,7 @@ async function pollChannelActivity(){
       else projectActivities.set(task.project_id,task.kind);
     }
     for(const line of activity.busy||[]){const match=line.match(/^(розпізнавання озвучки|режисура|озвучення сценарію):.*\(([0-9a-f]{24})\)$/);if(match){seen(match[2],match[1]);projectActivities.set(match[2],match[1]);}}
+    paintTabTitle(kinds.size);
     for(const task of activity.activities||[])if(task.kind==='режисура'&&['kit','retime'].includes(task.stage)&&projectActivities.get(task.project_id)==='режисура')projectActivities.set(task.project_id,{kind:'режисура',stage:task.stage});
     // Only active narration needs a separate phrase-progress read.
     const narrationIds=[...kinds].filter(([,set])=>set.has('озвучення сценарію')).map(([id])=>id);
@@ -1124,7 +1131,7 @@ function renderProject() {
   if(state.project){
     const name=document.createElement('span');name.setAttribute('role','button');name.tabIndex=0;name.className='project-name';name.title=`Перейменувати випуск «${state.project.name}»`;name.setAttribute('aria-label',`Перейменувати випуск «${state.project.name}»`);name.innerHTML=`${projectIcon}<span>${esc(state.project.name)}</span>`;name.addEventListener('click',()=>{if(String(getSelection()||'').length)return;if(exportIsActive()){status('Іде експорт: назву зараз не змінити, але її можна виділити й скопіювати.');return;}renameProject(state.project);});name.addEventListener('keydown',event=>{if(event.key==='Enter'&&!exportIsActive())renameProject(state.project);});title.append(name);
   }
-  document.title='VideoKey Studio';   // the tab says only the studio, never the channel or episode (user, 19 November 2026)
+  paintTabTitle();   // the tab keeps only the studio's name and the count of episodes at work (19 November, 3 December 2026)   // the tab says only the studio, never the channel or episode (user, 19 November 2026)
   $('save-state').textContent='';
   const trending=state.view==='trending'&&!state.project;
   document.querySelector('.app-shell').classList.toggle('trending-open',trending);
