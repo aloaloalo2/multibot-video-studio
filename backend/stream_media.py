@@ -275,7 +275,10 @@ def run(pid, job, source, video, duration, audio, overlap, guard):
                 current = store.load_project(pid); replacement = job['replace_layer']
                 layer = store.layer_by_id(current, replacement['layer_id'])
                 matching = [c for c in layer.get('clips', []) if c.get('kind') == 'video' and c.get('asset_id') == replacement['source_asset_id']]
-                if matching != replacement['clips']:
+                # only where the clips stand counts: a volume, opacity or correction changed meanwhile stays and the 4K
+                # takes the clips' place (3 December 2026: a volume moved during the upscale left the 4K unused)
+                where = lambda clips: [(c.get('id'), round(float(c.get('start') or 0), 4), round(float(c.get('duration') or 0), 4), round(float(c.get('trim_start') or 0), 4)) for c in clips]
+                if where(matching) != where(replacement['clips']):
                     raise store.StudioError('Відео на доріжці змінилося під час обробки. 4K збережено в медіатеці.', 409)
                 store.apply_action(pid, 'replace_layer_video', {'layer_id':layer['id'], 'old_asset_id':replacement['source_asset_id'], 'asset_id':asset['id']}, expected_revision=current.get('revision',0))
         if job.get('timeline_clip'):
