@@ -41,6 +41,19 @@ class MetadataTest(unittest.TestCase):
         self.assertTrue(Path(saved).is_file())
         self.assertEqual(Path(saved).parent, Path(self.project['episode_path']))
 
+    def test_a_renamed_episode_leads_its_titles_and_a_lost_file_is_written_again(self):
+        from pathlib import Path
+        saved = Path(metadata.save(self.project, self.value, self.script))
+        old = self.project['name']
+        renamed = store.apply_action(self.pid, 'rename_project', {'name': 'A brand new name'})
+        self.assertTrue(metadata.follow_name(renamed, old))
+        data = store.read_json(store.project_dir(self.pid) / 'publication-metadata.json', {})
+        self.assertEqual(data['titles'], ['A brand new name', 'Another fresh angle', 'A third fresh angle'])
+        self.assertIn('1. A brand new name\n2. Another fresh angle', saved.read_text(encoding='utf-8'))
+        saved.unlink()
+        self.assertTrue(metadata.follow_name(store.load_project(self.pid), 'A brand new name'))
+        self.assertIn('Описание\n' + self.value['description'], saved.read_text(encoding='utf-8'))
+
     def test_metadata_recovery_uses_bounded_excerpts_without_resending_the_full_script(self):
         script = 'Opening context. ' + 'MiddleDetailsOnly ' * 500 + 'Ending context.'
         store.save_project_source(self.project, script)

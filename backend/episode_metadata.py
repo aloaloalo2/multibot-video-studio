@@ -142,13 +142,45 @@ def validate(value, title):
     return {'titles': [s.strip() for s in titles], 'description': description.strip(), 'tags': [s.strip() for s in tags]}
 
 
+def file_text(value):
+    return ('Тайтлы для A/B-теста\n' + '\n'.join(f'{i}. {s}' for i, s in enumerate(value['titles'], 1))
+            + '\n\nОписание\n' + value['description'] + '\n\nТеги\n' + ', '.join(value['tags']) + '\n')
+
+
+def follow_name(project, old):
+    """The episode renamed: its new name becomes the first title of the metadata, in publication-metadata.json and in
+    «Метаданные.txt» (user, 3 December 2026: «так само в тайтлах… метаданих»). The other titles, description and tags
+    stay; a missing «Метаданные.txt» is written again from the saved metadata."""
+    new = str(project.get('name') or '').strip()
+    record = store.project_dir(project['id']) / 'publication-metadata.json'
+    data = store.read_json(record, {}) or {}
+    titles = [t for t in data.get('titles') or [] if isinstance(t, str)]
+    if not new or not titles or not data.get('description') or not data.get('tags'):
+        return False
+    rest = [t for t in titles if t.strip() not in (new, str(old or '').strip())]
+    titles = [new, *rest][:max(len(titles), 1)]
+    destination = path(project)
+    data = {**data, 'titles': titles, 'file': str(destination)}
+    store.atomic_json(record, data)
+    if destination.parent.is_dir():
+        text = file_text(data)
+        if destination.is_file():   # a hand edit keeps its description and tags: only the title lines are written
+            current = destination.read_text(encoding='utf-8')
+            head, sep, tail = current.partition('\n\nОписание\n')
+            if sep and head.startswith('Тайтлы'):
+                text = 'Тайтлы для A/B-теста\n' + '\n'.join(f'{i}. {t}' for i, t in enumerate(titles, 1)) + sep + tail
+        tmp = destination.with_name('.metadata-' + uuid.uuid4().hex + '.tmp')
+        tmp.write_text(text, encoding='utf-8')
+        os.replace(tmp, destination)
+    return True
+
+
 def save(project, value, script, *, author='Opus'):
     # Accepted metadata, including hand-written files, is never replaced by a writing job.
     if exists(project):
         return str(path(project))
     value = validate(value, project['name'])
-    text = ('Тайтлы для A/B-теста\n' + '\n'.join(f'{i}. {s}' for i, s in enumerate(value['titles'], 1))
-            + '\n\nОписание\n' + value['description'] + '\n\nТеги\n' + ', '.join(value['tags']) + '\n')
+    text = file_text(value)
     destination = path(project)
     # the episode's folder may have been deleted or renamed by hand: it is made again, as at the project's creation
     # (14 November 2026: «[Errno 2] No such file or directory … .metadata-….tmp» after a finished script)

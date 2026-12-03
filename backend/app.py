@@ -3105,6 +3105,13 @@ class Handler(BaseHTTPRequestHandler):
             # a name touches nothing else, so a page a step behind may still rename (user, 3 December 2026: «Проєкт
             # змінився. Оновіть сторінку» after a row of the stream was renamed elsewhere)
             store.apply_action(pid, "rename_project", {"name": body.get("name")})
+            try:
+                import episode_metadata
+                renamed = store.load_project(pid)
+                if renamed.get("name") != current.get("name"):
+                    episode_metadata.follow_name(renamed, current.get("name"))
+            except Exception:
+                pass
             if running:
                 # the name changes now, the folder once the work in it ends (user, 3 December 2026: «хай вже
                 # змінюється, просто папка зміниться потім»)
