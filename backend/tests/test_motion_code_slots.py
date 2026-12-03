@@ -74,7 +74,7 @@ class StalledRenderTest(unittest.TestCase):
             while used < 0.5 and time.monotonic() < deadline:
                 time.sleep(.5)
                 used = motion_code._tree_cpu(child.pid) or 0.0
-            self.assertGreater(used, 0.5)
+            self.assertGreaterEqual(used, 0.5)   # ps counts in steps: 0.5 itself is half a second of work
         finally:
             child.kill(); child.wait()
 
