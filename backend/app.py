@@ -1266,6 +1266,9 @@ def channel_completion_status(result, exports):
     return result
 
 
+_RUNWAY_CHANNELS: dict = {}
+
+
 def publish_runway() -> dict:
     """Days a channel's videos are scheduled ahead: the latest scheduled date of its published episodes less today (user,
     3 December 2026: «ще 2 дні не треба ніякі ролики робити»). Off in the studio's settings, empty."""
@@ -1277,7 +1280,11 @@ def publish_runway() -> dict:
         when = str((store.read_json(mark, {}) or {}).get('scheduled') or '')[:10]
         if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', when):
             continue
-        cid = (store.read_json(mark.parent / 'project.json', {}) or {}).get('channel_id')
+        # an episode never changes its channel: its project.json (megabytes of timeline) is read once, not every 5 s
+        # (3 December 2026: this made the status poll take 0.4 s)
+        cid = _RUNWAY_CHANNELS.get(mark.parent.name)
+        if cid is None:
+            cid = _RUNWAY_CHANNELS[mark.parent.name] = (store.read_json(mark.parent / 'project.json', {}) or {}).get('channel_id') or ''
         if cid and when > latest.get(cid, ''):
             latest[cid] = when
     today = date.today()
