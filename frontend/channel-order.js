@@ -41,6 +41,14 @@ function wireChannelOrder(list){
         state.channels=previous.map(id=>current.get(id)).filter(Boolean);renderChannels();status(error.message,true);
       }finally{channelOrderSaving=false;for(const item of list.querySelectorAll('.channel-item,.channel-select'))item.draggable=true;}
     });
-    row.addEventListener('dragend',clear);
+    // a click with a slight move of the trackpad starts a drag, and the browser then sends no click: the channel lit up and
+    // did not open (user, 3 December 2026: «студія пропускає кліки»). A drag that ends near where it began, on no other
+    // channel, is that click and opens the channel.
+    row.addEventListener('pointerdown',event=>{row._down={x:event.clientX,y:event.clientY};});
+    row.addEventListener('dragend',event=>{
+      const moved=!!target&&target!==row,down=row._down,near=down&&Math.hypot(event.clientX-down.x,event.clientY-down.y)<24;
+      clear();
+      if(!moved&&near&&!channelOrderSaving)row.querySelector('.channel-select')?.click();
+    });
   }
 }
