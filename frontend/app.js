@@ -353,7 +353,7 @@ function updateProjectDeleteButton(card,kind){
 // reads the status, only every 20 s, so the count stays true while the author is in another tab
 let hiddenActivityPoll=0;
 let tabWorkCount=0;
-function paintTabTitle(count=tabWorkCount){tabWorkCount=count;document.title=(count?`(⏳ ${count}) `:'')+'VideoKey Studio';}
+function paintTabTitle(count=tabWorkCount){tabWorkCount=count;document.title=(count?`⏳${count} · `:'')+'VideoKey Studio';}
 async function pollChannelActivity(){
   if(channelActivityPending)return;
   if(document.hidden){if(Date.now()-hiddenActivityPoll<20000)return;hiddenActivityPoll=Date.now();}
