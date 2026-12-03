@@ -101,7 +101,6 @@ function updateProjectCard(card,project){
   const actionsKey=JSON.stringify([!!project.episode_path,!!project.freeable]);
   if(card._actionsKey!==actionsKey){
     const actions=projectActions(project,()=>card._project),old=card.querySelector('.project-actions');
-    addCloneAction(actions,()=>card._project);
     if(old)old.replaceWith(actions);else card.append(actions);
     card._actionsKey=actionsKey;delete card._activityKey;
   }
