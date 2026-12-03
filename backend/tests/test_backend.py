@@ -1279,8 +1279,10 @@ class BackendTest(unittest.TestCase):
         episode = episode.with_name("Нова назва")
         self.assertEqual(result["project"]["episode_path"], str(episode))
         source = episode / "original.png"
-        status, _ = self.request(endpoint, "PATCH", {"name": "Stale rename", "expected_revision": revision})
-        self.assertEqual(status, 409)
+        # a page a step behind still renames: a name touches nothing else (3 December 2026)
+        status, renamed = self.request(endpoint, "PATCH", {"name": "Нова назва", "expected_revision": revision})
+        self.assertEqual(status, 200)
+        self.assertEqual(renamed["project"]["name"], "Нова назва")
         status, disk = self.request(endpoint + "/disk")
         self.assertEqual(status, 200)
         self.assertGreater(disk["bytes"], 0)
