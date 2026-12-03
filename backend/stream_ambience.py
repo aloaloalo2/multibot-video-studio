@@ -108,8 +108,10 @@ def render(kind: str, seconds: float, seed: int | None = None) -> np.ndarray:
 
     if kind == 'fire':
         body = _swell(n, rng, 2.5, .55, 1.0)
-        bed((40, 600), 1.6, .30, body)                     # the low roar of burning wood
-        bed((1500, 9000), .4, .025, body)                  # a faint hiss
+        # the roar and hiss stay low under the crackles (user, 3 December 2026: «звук каміна… добре, але трохи багато
+        # шуму»): the crackles stand clear of a quiet bed (the roar some 14 dB lower than before)
+        bed((40, 380), 1.8, .065, body)                    # the low, warm roar of burning wood
+        bed((1500, 9000), .4, .006, body)                  # a barely heard hiss
         _events(out, rng, _swell(n, rng, 1.2, 2, 14) * body, (.002, .012), (.08, .5), .7, .6)   # crackles
         _events(out, rng, _swell(n, rng, 6, .05, .35), (.015, .05), (.25, .8), .2, .4)           # pops of a log
     elif kind == 'rain':
