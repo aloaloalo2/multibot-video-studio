@@ -71,7 +71,7 @@ def plan(manifest):
         or c.get('transition', {}).get('type', 'cut') != 'cut'
         or any(c.get(k) for k in ('keyframes','preset','mask','blur','visual_effect','shadow','motion_blur','join_in','join_out'))
         or any(c.get(k, v) != v for k,v in defaults.items())
-        or any(c.get(k) != first.get(k) for k in ('source','volume','layer_contrast'))
+        or any(c.get(k) != first.get(k) for k in ('source','volume','layer_contrast','layer_brightness'))
         for c in video
     ):
         return None
@@ -98,6 +98,10 @@ def run(manifest, output, *, steps=(1, 74, 98)):
             sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'engine'))
             from visual_effects import contrast_filter
             filters += contrast_filter(clip['layer_contrast'])
+        if clip.get('layer_brightness'):
+            sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'engine'))
+            from visual_effects import brightness_filter
+            filters += brightness_filter(clip['layer_brightness'])
         w,h = manifest['width'],manifest['height']
         filters += [f'scale={w}:{h}:force_original_aspect_ratio=decrease',f'pad={w}:{h}:(ow-iw)/2:(oh-ih)/2', 'setsar=1', f'fps={fps:.8f}', 'tpad=stop_mode=clone:stop_duration=1']
         base = ['ffmpeg','-nostdin','-v','error','-y']

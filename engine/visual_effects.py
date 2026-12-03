@@ -17,6 +17,12 @@ def filters(style):
   matrix=[[.393,.769,.189],[.349,.686,.168],[.272,.534,.131]];out.append('colorchannelmixer='+':'.join(a+b+'='+str(matrix[i][j]*q+((1-q) if i==j else 0)) for i,a in enumerate('rgb') for j,b in enumerate('rgb')))
  return out
 
+def brightness_filter(value):
+ """The layer's brightness, as CSS brightness() in the preview: every colour channel times the value."""
+ value=float(value)
+ if value==1:return []
+ return ['lutrgb='+':'.join(channel+"='clip(val*"+str(value)+"\\,0\\,255)'" for channel in ('r','g','b'))]
+
 def contrast_filter(value):
  value=float(value)
  if value==1:return []

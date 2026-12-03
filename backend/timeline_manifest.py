@@ -61,6 +61,8 @@ def build(project: dict, *, visual_only=False, include_transitions=True, code_st
                 rendered_clips[-1]['stream_looped'] = True
             if layer.get('contrast_enabled') and kind in {'video','image'}:
                 rendered_clips[-1]['layer_contrast'] = float(layer.get('contrast_amount',1.15))
+            if layer.get('brightness_enabled') and kind in {'video','image'} and float(layer.get('brightness_amount',1)) != 1:
+                rendered_clips[-1]['layer_brightness'] = float(layer.get('brightness_amount',1))
             if clip.get("content_type") == "code":
                 # motion design written as code: the same runtime as the preview renders it to a video with alpha
                 import motion_code

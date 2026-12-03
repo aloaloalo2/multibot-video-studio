@@ -110,6 +110,14 @@ function addStreamLayerMenu(heading,layer){
       checkbox.onchange=async()=>{const enabled=checkbox.checked;range.disabled=!enabled;controls.hidden=!enabled;try{await action('set_layer_contrast',{layer_id:layer.id,enabled,amount:Number(range.value)/100},enabled?'Контрастність увімкнено.':'Контрастність вимкнено.');}catch(error){checkbox.checked=!enabled;range.disabled=!checkbox.checked;controls.hidden=!checkbox.checked;status(error.message,true);}};
       range.oninput=()=>{value.textContent=range.value+'%';const current=layers().find(item=>item.id===layer.id);if(current){current.contrast_amount=Number(range.value)/100;renderPreview();}};range.onchange=async()=>{try{await action('set_layer_contrast',{layer_id:layer.id,enabled:true,amount:Number(range.value)/100},'Контрастність змінено.');}catch(error){status(error.message,true);}};
     }
+    if((layer.clips||[]).some(clip=>clip.kind==='video'||clip.kind==='image')){   // brightness beside the contrast (user, 3 December 2026)
+      const row=document.createElement('label');row.className='stream-contrast-toggle';const checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.checked=!!layer.brightness_enabled;checkbox.setAttribute('aria-label','Увімкнути яскравість');
+      const title=document.createElement('span');title.textContent='Яскравість';row.append(checkbox,title);menu.append(row);
+      const controls=document.createElement('div');controls.className='stream-contrast-controls';controls.hidden=!checkbox.checked;const range=document.createElement('input');range.type='range';range.min='50';range.max='150';range.step='1';range.value=String(Math.round(Number(layer.brightness_amount ?? 1)*100));range.disabled=!checkbox.checked;range.setAttribute('aria-label','Сила яскравості');
+      const value=document.createElement('span');value.textContent=range.value+'%';controls.append(range,value);menu.append(controls);
+      checkbox.onchange=async()=>{const enabled=checkbox.checked;range.disabled=!enabled;controls.hidden=!enabled;try{await action('set_layer_brightness',{layer_id:layer.id,enabled,amount:Number(range.value)/100},enabled?'Яскравість увімкнено.':'Яскравість вимкнено.');}catch(error){checkbox.checked=!enabled;range.disabled=!checkbox.checked;controls.hidden=!checkbox.checked;status(error.message,true);}};
+      range.oninput=()=>{value.textContent=range.value+'%';const current=layers().find(item=>item.id===layer.id);if(current){current.brightness_amount=Number(range.value)/100;renderPreview();}};range.onchange=async()=>{try{await action('set_layer_brightness',{layer_id:layer.id,enabled:true,amount:Number(range.value)/100},'Яскравість змінено.');}catch(error){status(error.message,true);}};
+    }
     for(const [label,run] of [['Перейменувати',()=>renameUniversalLayer(layer)],['Прибрати доріжку',()=>removeUniversalLayer(layer)]]){const item=document.createElement('button');item.type='button';item.textContent=label;item.setAttribute('role','menuitem');item.disabled=label==='Прибрати доріжку'&&layers().length===1;item.onclick=()=>{closeStackMenu();run();};menu.append(item);}
     document.body.append(menu);const rect=heading.getBoundingClientRect();menu.style.left=Math.min(window.innerWidth-menu.offsetWidth-8,rect.right-20)+'px';menu.style.top=Math.min(window.innerHeight-menu.offsetHeight-8,rect.bottom)+'px';};heading.append(button);
 }
@@ -575,7 +583,7 @@ function renderUniversalPreview(){
     const baseX=Number(clip.x ?? .5),baseY=Number(clip.y ?? .5),moving=(clip.keyframes||[]).length>0||values.x!==baseX||values.y!==baseY;
     // what does not move with time is written when the clip, the frame's size or the picture's own size changed, not on every
     // screen refresh (each write is a style recalculation of the node)
-    const contrastLayer=layers().find(layer=>(layer.clips||[]).some(item=>item.id===clip.id)),contrast=contrastLayer?.contrast_enabled?Number(contrastLayer.contrast_amount ?? 1.15):1;
+    const contrastLayer=layers().find(layer=>(layer.clips||[]).some(item=>item.id===clip.id)),contrast=contrastLayer?.contrast_enabled?Number(contrastLayer.contrast_amount ?? 1.15):1,brightness=contrastLayer?.brightness_enabled?Number(contrastLayer.brightness_amount ?? 1):1;
     const text=wrapper._text,image=wrapper._image,look=frameWidth+'|'+(image?image.naturalWidth+'x'+image.complete:'')+'|'+contrast;
     if(wrapper._styledClip!==clip||wrapper._styledLook!==look){
       wrapper._styledClip=clip;wrapper._styledLook=look;
@@ -588,6 +596,7 @@ function renderUniversalPreview(){
       if(text && clip.font_size){text.style.fontSize=(Number(clip.font_size)*frameWidth/Number(state.project.width))+'px';text.style.textShadow='none';if(!clip.text_words?.length)text.style.whiteSpace='pre-wrap';}
       applyGraphicStyle(wrapper,clip,frameWidth);
       if(contrast!==1){const media=wrapper.querySelector('img,video,canvas');if(media)media.style.filter=(media.style.filter==='none'?'':media.style.filter+' ')+layerContrastFilter(contrast);}
+      if(brightness!==1){const media=wrapper.querySelector('img,video,canvas');if(media)media.style.filter=(!media.style.filter||media.style.filter==='none'?'':media.style.filter+' ')+`brightness(${brightness})`;}
     }
     // a moving text is one layer the compositor scales: drawn anew at every scale, its glyphs snapped to whole pixels and
     // the text shook (user, 2 December 2026, Karl frame 3: «текст… дрожить… округляються ці пікселі»)

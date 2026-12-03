@@ -2312,6 +2312,15 @@ def apply_universal_action(project: dict, action: str, payload: dict) -> bool:
         if 'amount' in payload:
             layer['contrast_amount']=round(finite_float(payload['amount'],.5,2,'Контрастність має бути від 50 до 200%'),2)
         return True
+    if action=='set_layer_brightness':   # beside the contrast of a stream's layer (user, 3 December 2026)
+        layer=layer_by_id(project,str(payload.get('layer_id')))
+        if not any(c.get('kind') in {'video','image'} for c in layer['clips']): raise StudioError('На доріжці немає відео чи зображення')
+        if 'enabled' in payload:
+            if not isinstance(payload['enabled'],bool): raise StudioError('Невірний стан яскравості')
+            layer['brightness_enabled']=payload['enabled']
+        if 'amount' in payload:
+            layer['brightness_amount']=round(finite_float(payload['amount'],.5,1.5,'Яскравість має бути від 50 до 150%'),2)
+        return True
     if action=='set_layer_mute':
         if not isinstance(payload.get('muted'),bool):raise StudioError('Invalid mute state')
         layer=layer_by_id(project,str(payload.get('layer_id')))
