@@ -1,4 +1,6 @@
 import json
+import time
+import os
 import sys
 import tempfile
 import unittest
@@ -100,6 +102,28 @@ class SpendReportTest(unittest.TestCase):
         broken = log.parent / "director.log"
         broken.write_text("not json\n", encoding="utf-8")
         self.assertIsNone(spend_report.record(broken))
+
+    def test_a_log_still_being_written_is_analysed_again_only_every_few_minutes(self):
+        log = self.write_log([turn("m1", 0, 50_000, []), {"type": "result", "num_turns": 1, "modelUsage": {}}])
+        with mock.patch.object(spend_report.store, "project_dir", return_value=log.parent), \
+                mock.patch.object(spend_report.store, "load_project", return_value={}), \
+                mock.patch.object(spend_report, "analyse", wraps=spend_report.analyse) as analyse:
+            def grow(stamp):
+                with open(log, "a", encoding="utf-8") as out:
+                    out.write(json.dumps(turn(f"m{stamp}", 0, 10, [])) + "\n")
+                os.utime(log, (stamp, stamp))
+            now = time.time()
+            grow(now - 20)
+            spend_report.backfill(log.parent.name)
+            grow(now - 5)                     # the run wrote again: the log has a new stamp
+            spend_report.backfill(log.parent.name)
+            self.assertEqual(analyse.call_count, 1)
+            spend_report._LIVE_SEEN[str(log)] -= spend_report.LIVE_EVERY + 1
+            spend_report.backfill(log.parent.name)
+            self.assertEqual(analyse.call_count, 2)
+            grow(now - spend_report.LIVE_WINDOW - 60)   # a finished log is reported as soon as its stamp is new
+            spend_report.backfill(log.parent.name)
+            self.assertEqual(analyse.call_count, 3)
 
     def test_stopped_run_uses_native_total_including_helpers_and_refreshes_once(self):
         import project_costs

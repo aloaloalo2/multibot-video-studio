@@ -30,6 +30,13 @@ CHARS_PER_TOKEN = 3.2
 FORKED = 150_000      # a helper that starts with more context than this carries a copy of the whole conversation
 RESUMED = 150_000     # a run whose first turn already holds this much continued an old session
 BILLING_VERSION = 2
+# A log still being written (a run in progress) is analysed again at most every LIVE_EVERY seconds: its name stamp
+# changes with each write, so every costs poll (15 s) analysed every growing 25 MB log again, 1.5 s of the server's
+# one Python core each, and the whole studio stopped answering while frames were made (user, 3 December 2026:
+# «коли… іде експорт або… створення кадрів… проект… дуже довго відкривається»). The run's end records it at once.
+LIVE_WINDOW = 600
+LIVE_EVERY = 300
+_LIVE_SEEN: dict[str, float] = {}
 SCENE = re.compile(r"/scenes/|\.m?js$")
 IMAGE = re.compile(r"\.(png|jpe?g|webp|gif)$", re.I)
 
@@ -448,6 +455,12 @@ def backfill(pid: str) -> list[dict]:
                 previous.get("cost_measured") and previous.get("cost_source") == "stream"
             ):
                 continue
+        live = time.time() - log.stat().st_mtime < LIVE_WINDOW
+        seen = _LIVE_SEEN.get(str(log))
+        if live and seen is not None and time.monotonic() - seen < LIVE_EVERY:
+            continue
+        if live:
+            _LIVE_SEEN[str(log)] = time.monotonic()
         report = record(log)
         if report:
             made.append(report)
