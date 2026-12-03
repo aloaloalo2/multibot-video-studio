@@ -87,7 +87,17 @@ async function api(path, method='GET', body) {
 // a started or stopped job shows on the channel and the card at once, not at the next 5-second read
 let soonActivityTimer=null;
 function soonChannelActivity(){clearTimeout(soonActivityTimer);soonActivityTimer=setTimeout(()=>{if(channelActivityPending)soonChannelActivity();else pollChannelActivity();},400);}
+// Reads a project does not need for its first picture wait while it opens: the browser keeps six connections to the
+// studio, and costs, exports, CapCut, frame counts and waveforms used to take them while the frame's own picture waited
+// behind (user, 3 December 2026: «карточки проєктів дуже довго відкриваються… це ж може бути миттєво»).
+const BACKGROUND_READ=/^\/api\/projects\/[0-9a-f]{24}\/(?:costs|capcut-ready|exports|frames-drawn|production-edits|disk)(?:\?|$)/;
+let backgroundGate=Promise.resolve();
+function holdBackgroundReads(opening){
+  const gate=Promise.race([opening.catch(()=>{}).then(()=>new Promise(r=>setTimeout(r,700))),new Promise(r=>setTimeout(r,2500))]);
+  backgroundGate=gate;return gate;
+}
 async function apiTransport(path, method='GET', body) {
+  if(method==='GET'&&BACKGROUND_READ.test(path))await backgroundGate;
   const options = {method, headers: {'Accept':'application/json'}};
   if (body !== undefined) {options.headers['Content-Type'] = 'application/json'; options.body = JSON.stringify(body);}
   const startupRead=method==='GET' && (path==='/api/health' || path==='/api/channels' || path==='/api/studio/status' || path.startsWith('/api/projects?') || /^\/api\/projects\/[0-9a-f]{24}(?:\/(?:assets|plan|analysis|export\/active))?$/.test(path.split('?')[0]) || typeof pooledStudioPath==='function'&&pooledStudioPath(path));
@@ -594,7 +604,8 @@ async function selectProject(id,{updateUrl=true,view='editor'}={}) {
   if (state.exportWatch) {clearInterval(state.exportWatch);state.exportWatch=null;}
   stopPlayback();
   const projectPath=`/api/projects/${encodeURIComponent(id)}`;
-  const [data,plan,exportState,draft]=await projectOpening(id,{take:true});
+  const opening=projectOpening(id,{take:true});holdBackgroundReads(opening);
+  const [data,plan,exportState,draft]=await opening;
   if(navigation!==state.navigation)return false;
   if(data.project?.channel_id!==state.channel?.id)throw new Error('Випуск належить іншому каналу.');
   state.project=data.project;state.episodeDraft=draft;

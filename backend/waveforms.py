@@ -17,9 +17,24 @@ def minmax(block):
 
 PER_SECOND=1000
 
+def _key(source, bins):
+    stat=source.stat()
+    return hashlib.sha256((str(source)+str(stat.st_size)+str(stat.st_mtime_ns)+str(bins)).encode()).hexdigest()
+
+
+def peaks_file(source, cache_dir, bins=8000):
+    """(the cached JSON file, its key): the server sends its bytes as they are, with the key as ETag. A project opens
+    with dozens of these at once and each used to parse and print its 150 KB again (3 December 2026: 20 at once took
+    2.6 s and held the picture's own file behind them)."""
+    source=Path(source);key=_key(source,bins)
+    cache=Path(cache_dir)/('%s.json'%key)
+    if not cache.exists():read_peaks(source,cache_dir,bins)
+    return cache,key
+
+
 def read_peaks(source, cache_dir, bins=8000):
     source=Path(source);stat=source.stat()
-    key=hashlib.sha256((str(source)+str(stat.st_size)+str(stat.st_mtime_ns)+str(bins)).encode()).hexdigest()
+    key=_key(source,bins)
     cache=Path(cache_dir)/('%s.json'%key)
     if cache.exists():return json.loads(cache.read_text())
     with tempfile.TemporaryDirectory(prefix='studio-waveform-') as work:

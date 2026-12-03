@@ -76,6 +76,16 @@ function placeWaveform(button,url,data,clip){
   if(busy)svg=svg.cloneNode(true);else waveformUse.set(svg,waveformPass);
   old?.remove();button.prepend(svg);
 }
+// at most two waveforms are read at a time, after the project's first reads: dozens at once held the picture's own file
+// (3 December 2026). The browser keeps each by its ETag, so a project opened again reads them back in no time.
+let waveformsReading=0;const waveformQueue=[];
+function waveformFetch(url){
+  return new Promise((resolve,reject)=>{
+    const run=()=>{waveformsReading++;fetch(url,{priority:'low'}).then(resolve,reject).finally(()=>{waveformsReading--;waveformQueue.shift()?.();});};
+    const start=()=>{if(waveformsReading<2)run();else waveformQueue.push(run);};
+    (typeof backgroundGate!=='undefined'?backgroundGate:Promise.resolve()).then(start);
+  });
+}
 function drawAudioWaveform(button,clip){
   if(!clip.asset_id)return;
   const url=audioWaveformUrl(clip);
@@ -84,7 +94,7 @@ function drawAudioWaveform(button,clip){
   const ready=waveformData.get(url);
   if(ready){placeWaveform(button,url,ready,clip);return;}
   // a failed request is forgotten, so the next drawing asks again
-  if(!waveformRequests.has(url))waveformRequests.set(url,fetch(url).then(r=>{if(!r.ok)throw new Error('Waveform unavailable');return r.json();}).then(data=>{waveformData.set(url,data);return data;}).catch(error=>{waveformRequests.delete(url);throw error;}));
+  if(!waveformRequests.has(url))waveformRequests.set(url,waveformFetch(url).then(r=>{if(!r.ok)throw new Error('Waveform unavailable');return r.json();}).then(data=>{waveformData.set(url,data);return data;}).catch(error=>{waveformRequests.delete(url);throw error;}));
   // the timeline is often drawn again while the file is read (a poll, the added clip saved): the block asked for it is gone
   // then, so the wave goes to every block of this sound on the page now, not only the one that asked; it used to wait for
   // the next redraw, some 10 s (user, 3 December 2026: «музику додав, а хвиль не видно… підгружається через 10 секунд»)

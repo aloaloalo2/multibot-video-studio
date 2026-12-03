@@ -96,4 +96,16 @@ class GroupTest(unittest.TestCase):
             write(8000);changed=waveforms.read_peaks(source,root/'cache',8)
             self.assertGreater(changed['peaks'][0][1],.2)
 
+    def test_waveform_file_is_sent_as_kept_with_a_key_that_follows_the_source(self):
+        import json,os
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);source=root/'voice.wav'
+            with wave.open(str(source),'wb') as out:
+                out.setparams((1,2,8000,0,'NONE','not compressed'));out.writeframes(b'\x00\x10'*8000)
+            path,key=waveforms.peaks_file(source,root/'cache',8)
+            self.assertEqual(json.loads(path.read_text()),waveforms.read_peaks(source,root/'cache',8))
+            self.assertEqual(waveforms.peaks_file(source,root/'cache',8),(path,key))
+            os.utime(source,ns=(1,1))
+            self.assertNotEqual(waveforms.peaks_file(source,root/'cache',8)[1],key)
+
 if __name__=='__main__':unittest.main()

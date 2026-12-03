@@ -2019,6 +2019,31 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def not_modified(self, etag: str) -> bool:
+        """A 304 when the browser already holds this version: reopening a project asks again but moves nothing."""
+        if etag not in [tag.strip() for tag in (self.headers.get("If-None-Match") or "").split(",")]:
+            return False
+        self.send_response(304)
+        self.send_header("ETag", etag)
+        self.send_header("Cache-Control", "private, no-cache")
+        self.end_headers()
+        return True
+
+    def cached_json_file(self, path: Path, key: str):
+        """A JSON file kept on disk under a content key, sent as it is (no parse and print again), cached by the browser."""
+        etag = f'"{key[:32]}"'
+        if self.not_modified(etag):
+            return
+        body = Path(path).read_bytes()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Cache-Control", "private, no-cache")
+        self.send_header("ETag", etag)
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
     def text_response(self, text, status=200):
         body = text.encode("utf-8")
         self.send_response(status)
@@ -2506,7 +2531,7 @@ class Handler(BaseHTTPRequestHandler):
             import media_delivery
             project,asset=media_delivery.resolve(*match.groups())
             if asset.get('kind') not in {'audio','video'}:raise store.StudioError('Waveform requires audio')
-            return self.json_response(waveforms.read_peaks(asset['path'],store.project_dir(project['id'])/'waveforms'))
+            return self.cached_json_file(*waveforms.peaks_file(asset['path'],store.project_dir(project['id'])/'waveforms'))
         match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/thumbnail", path)
         if match:
             if (query.get('compact') or [''])[0]=='1':
@@ -2547,7 +2572,7 @@ class Handler(BaseHTTPRequestHandler):
             voice=(languages.load_state(pid).get('languages',{}).get(code) or {}).get('voice') or {}
             if not languages.voice_matches_text(pid,code,voice):
                 raise store.StudioError('Текст змінено. Спершу оновіть озвучку.',409)
-            return self.json_response(waveforms.read_peaks(languages.file_path(pid, code, 'voice'), store.project_dir(pid) / 'waveforms'))
+            return self.cached_json_file(*waveforms.peaks_file(languages.file_path(pid, code, 'voice'), store.project_dir(pid) / 'waveforms'))
         match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/languages/([a-z]{2})/file/(sample-[a-z0-9_.\-]+|voice|thumbnail|own)", path)
         if match:
             if match.group(3)=='voice':
@@ -3211,9 +3236,17 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def serve_media(self, path: Path, cache=False, download: str | None = None):
-        size = path.stat().st_size
+        stat = path.stat()
+        size = stat.st_size
+        # the browser keeps media and asks again with its ETag: a project opened before shows its pictures at once
+        # instead of loading each again behind the other requests (user, 3 December 2026: «карточки… дуже довго»)
+        etag = '"%s"' % hashlib.sha256(f"{path}|{size}|{stat.st_mtime_ns}".encode()).hexdigest()[:32]
+        if not download and not self.headers.get("Range") and self.not_modified(etag):
+            return
         start, end, status = 0, size - 1, 200
         range_header = self.headers.get("Range")
+        if range_header and self.headers.get("If-Range") and self.headers.get("If-Range").strip() != etag:
+            range_header = None   # the file changed since the browser kept its part: the whole new file
         if range_header:
             match = re.fullmatch(r"bytes=(\d*)-(\d*)", range_header.strip())
             if not match or not any(match.groups()):
@@ -3235,6 +3268,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(end - start + 1))
         self.send_header("Accept-Ranges", "bytes")
         if cache:self.send_header('Cache-Control','private, max-age=31536000, immutable')
+        elif not download:self.send_header('Cache-Control','private, no-cache')
+        if not download:self.send_header('ETag',etag)
         if download:      # a file the author saves: its own name, Cyrillic kept (RFC 5987)
             plain = re.sub(r"[^A-Za-z0-9._ -]+", "_", download).strip("_ ") or "file"
             self.send_header("Content-Disposition", f'attachment; filename="{plain}"; filename*=UTF-8\'\'' + urllib.parse.quote(download))
