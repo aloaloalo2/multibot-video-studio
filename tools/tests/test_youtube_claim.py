@@ -78,6 +78,21 @@ class ClaimTest(unittest.TestCase):
                 y.guard("a" * 24)   # after failed another session may continue
 
 
+    def test_the_episode_is_held_as_soon_as_a_session_takes_it(self):
+        """3 December 2026: «як тільки отримала вже інфу про цей ролик, вона вже блокує його»."""
+        with patch.dict(os.environ, {"CLAUDE_CODE_SESSION_ID": "first", "CLAUDE_PID": "4242"}):
+            self.assertEqual(y.claim(), "a" * 24)
+        state = json.loads((y.DATA / "projects" / ("a" * 24) / "publishing.json").read_text())
+        self.assertEqual(state["owner"]["session"], "first")
+        y.QUEUE.write_text(json.dumps([{"project": "a" * 24}]))   # say the studio queued it again meanwhile
+        with patch.dict(os.environ, {"CLAUDE_CODE_SESSION_ID": "second", "CLAUDE_PID": "5151"}):
+            with patch.object(y, "alive", return_value=True):
+                self.assertIsNone(y.claim())   # the waiting session never gets it
+                with self.assertRaises(y.studio.Failure):
+                    with y.queue_lock():
+                        y.hold("a" * 24)   # nor does a session sent to it by name
+
+
 if __name__ == "__main__":
     unittest.main()
 

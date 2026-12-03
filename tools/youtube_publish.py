@@ -373,7 +373,11 @@ def claim() -> str | None:
             taken = row.get("claimed") or {}
             if taken and time.time() - float(taken.get("at") or 0) < CLAIM_FOR:
                 continue
-            row["claimed"] = {"pid": os.getpid(), "at": time.time()}
+            try:
+                hold(str(row["project"]))
+            except studio.Failure:
+                continue   # another live session holds it already
+            row["claimed"] = {"pid": os.getpid(), "at": time.time(), "session": me().get("session")}
             QUEUE.write_text(json.dumps(rows, ensure_ascii=False), encoding="utf-8")
             return row["project"]
     return None
@@ -426,6 +430,19 @@ def guard(pid: str) -> None:
         raise studio.Failure(BUSY)
 
 
+def hold(pid: str) -> None:
+    """The episode is this session's from the moment it learns of it (user, 3 December 2026: «як тільки отримала вже
+    інфу про цей ролик, вона вже блокує його»): wait's claim and the first line of prepare write the owner. Call under
+    queue_lock."""
+    guard(pid)
+    file = DATA / "projects" / pid / "publishing.json"
+    state = read_json(file, {}) or {}
+    if (state.get("owner") or {}).get("session") != me().get("session") or state.get("failed"):
+        state = {"at": time.time()}   # a stopped or someone else's attempt: this one starts afresh
+    state["owner"] = me()
+    file.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
+
+
 def cancelled(pid: str) -> bool:
     """The author pressed «Скасувати» on the card (backend/published.cancel): the session stops this episode."""
     return bool(read_json(DATA / "projects" / pid / "publishing.json", {}).get("cancelled"))
@@ -439,7 +456,8 @@ def prepare(ref: str) -> dict:
     project = studio.find_project(ref)
     if cancelled(project["id"]) and not any(row.get("project") == project["id"] for row in read_json(QUEUE, [])):
         raise studio.Failure(CANCELLED)
-    guard(project["id"])
+    with queue_lock():
+        hold(project["id"])
     folder = Path(project["episode_path"])
     # a stream's «Метаданные.txt» the studio is still writing (backend/stream_episode.ensure_metadata): wait for it
     writing = DATA / "projects" / project["id"] / "stream-metadata.json"
@@ -469,8 +487,7 @@ def prepare(ref: str) -> dict:
         png = upload_cover(project, png)
     cover_name = f"cover-{project['id']}-{int(png.stat().st_mtime)}{png.suffix}" if png else None
     with queue_lock():
-        guard(project["id"])
-        (DATA / "projects" / project["id"] / "publishing.json").write_text(json.dumps({"at": time.time(), "owner": me()}), encoding="utf-8")
+        hold(project["id"])
     base = serve({video_name: mp4, **({cover_name: png} if png else {})})
     take(project["id"])   # off the queue: the card now reads «Публікація»
     channel = channels().get(project["channel_id"], {})
