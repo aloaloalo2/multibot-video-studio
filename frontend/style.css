@@ -3901,3 +3901,6 @@ body.export-locked .project-name{cursor:text;user-select:text}
 #channel-sidebar:has(.channel-heading:hover,.channel-list>:nth-child(-n+3):hover) .channel-add,.channel-heading .channel-add:focus-visible{opacity:1}
 .channel-heading .channel-add,.channel-heading .channel-add:hover,.channel-heading .channel-add:active{background:none!important;box-shadow:none!important;border:0!important}
 .channel-heading .channel-add:hover{color:#5eead4}
+/* the plus's hover: a round highlight like the channel settings button beside the channel's name (user, 3 December 2026) */
+.channel-heading .channel-add{width:26px;height:26px;border-radius:50%!important;border:1px solid transparent!important}
+.channel-heading .channel-add:hover{background:var(--ui-outline-hover)!important;border-color:var(--ui-outline-hover-border)!important;color:#f1f1f2}
