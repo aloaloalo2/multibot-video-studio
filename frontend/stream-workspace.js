@@ -62,8 +62,13 @@ function renderStreamWorkspace(panel){
   if(panel.dataset.streamProject===id && panel.querySelector('.stream-workspace')){panel.querySelector('.stream-workspace').refreshStreamVideo?.();return true;}
   panel.episodeDraftDispose?.();panel.replaceChildren();panel.dataset.streamProject=id;
   const box=document.createElement('section');box.className='stream-workspace';
-  box.innerHTML='<div class="stream-workspace-cards"><section class="stream-workspace-card"><h2>Прев’ю</h2><div class="stream-cover" aria-live="polite"><p>Завантажуємо…</p></div></section><section class="stream-workspace-card"><h2>Відео</h2><div class="stream-video-card"></div><div class="stream-upscale-footer"><p class="stream-upscale-progress" role="status"></p><button type="button" class="secondary stream-upscale-button" hidden>Зробити в 4K</button></div></section></div>';
+  box.innerHTML='<div class="stream-workspace-cards"><section class="stream-workspace-card"><h2>Прев’ю</h2><div class="stream-cover" aria-live="polite"><p>Завантажуємо…</p></div></section><section class="stream-workspace-card"><h2>Відео</h2><div class="stream-video-card"></div><div class="stream-upscale-footer"><p class="stream-upscale-progress" role="status"></p><button type="button" class="secondary stream-upscale-button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span>Зробити в 4K</span></button></div></section></div>';
   panel.append(box);const cover=box.querySelector('.stream-cover'),upscale=box.querySelector('.stream-upscale-button'),progress=box.querySelector('.stream-upscale-progress');let timer=null,jobTimer=null,wasRunning=false;
+  // while the video grows to 4K it says so on the video itself: a dimmed picture, «Збільшуємо до 4K», the stage, the
+  // percent and a bar that only goes forward (user, 3 December 2026: «окремо це збільшення кадрів… щоб загрузка була…
+  // щоб було понятно, що це відео»)
+  const smoothKey='stream-upscale:'+id,overlay=document.createElement('div');overlay.className='stream-upscale-overlay';overlay.hidden=true;overlay.setAttribute('role','status');
+  overlay.innerHTML=`<div class="stream-upscale-head">${typeof exportSpinner==='string'?exportSpinner:''}<b>Збільшуємо до 4K</b><em data-smooth-text="${smoothKey}">0%</em></div><span class="stream-upscale-stage"></span><span class="stream-upscale-bar" role="progressbar" aria-label="Збільшення до 4K" aria-valuemin="0" aria-valuemax="100"><span data-smooth="${smoothKey}"></span></span>`;
   const current=()=>box.isConnected&&state.project?.id===id;
   async function refresh(){
     if(!current())return;
@@ -111,7 +116,7 @@ function renderStreamWorkspace(panel){
     video.addEventListener('error',()=>{size.textContent='Розмір недоступний';},{once:true});
     // «Зробити в 4K» sits on the video and shows when the pointer is over it (user, 2 December 2026)
     const frame=document.createElement('div');frame.className='stream-video-frame';
-    button.append(video,size);button.onclick=()=>openAssetPreview(asset);frame.append(button,upscale);card.append(frame);
+    button.append(video,size);button.onclick=()=>openAssetPreview(asset);frame.append(button,upscale,overlay);card.append(frame);
   };
   box.refreshStreamCover=refresh;box.refreshStreamVideo();
   const target=()=>{for(const layer of layers()){const clip=(layer.clips||[]).find(item=>item.kind==='video');if(clip)return {layer,clip};}return null;};
@@ -120,14 +125,19 @@ function renderStreamWorkspace(panel){
     try{
       const {job}=await api(`/api/projects/${encodeURIComponent(id)}/stream-media`);if(!current())return;
       const running=['queued','running'].includes(job?.status);upscale.disabled=running||!target();
-      upscale.classList.toggle('is-busy',running);upscale.textContent=running?('4K · '+(job.total?Math.round(100*(job.done||0)/job.total)+'%':'…')):'Зробити в 4K';
-      if(running){wasRunning=true;const pct=job.total?` ${Math.round(100*(job.done||0)/job.total)}%`:'';progress.textContent=(job.stage||'Підготовка')+pct;upscale.title=progress.textContent;jobTimer=setTimeout(refreshJob,2000);}
-      else if(wasRunning){wasRunning=false;if(job?.status==='done'){progress.textContent='4K готове';await refreshCurrentProject();}else progress.textContent=job?.error||'Не вдалося завершити обробку.';}
+      upscale.classList.toggle('is-busy',running);overlay.hidden=!running;overlay.parentNode?.classList.toggle('is-upscaling',running);
+      if(running){
+        wasRunning=true;progress.textContent='';
+        const percent=job.total?100*(job.done||0)/job.total:0;progressTo(smoothKey,percent);paintSmoothProgress(overlay);
+        overlay.querySelector('.stream-upscale-stage').textContent=job.stage||'Підготовка';
+        jobTimer=setTimeout(refreshJob,2000);
+      }
+      else if(wasRunning){wasRunning=false;smoothProgress.delete(smoothKey);if(job?.status==='done'){progress.textContent='4K готове';await refreshCurrentProject();}else progress.textContent=job?.error||'Не вдалося завершити обробку.';}
     }catch(error){if(current())progress.textContent='Не вдалося перевірити обробку: '+error.message;}
   }
-  box.refreshStreamJob=refreshJob;upscale.disabled=!target();upscale.onclick=async()=>{const selected=target();if(!selected)return;upscale.disabled=true;progress.textContent='Підготовка…';
+  box.refreshStreamJob=refreshJob;upscale.disabled=!target();upscale.onclick=async()=>{const selected=target();if(!selected)return;upscale.disabled=true;progress.textContent='';overlay.hidden=false;overlay.parentNode?.classList.add('is-upscaling');overlay.querySelector('.stream-upscale-stage').textContent='Підготовка';
     try{await api(`/api/projects/${encodeURIComponent(id)}/stream-media`,'POST',{operation:'upscale',asset_id:selected.clip.asset_id,layer_id:selected.layer.id});wasRunning=true;refreshJob();}
-    catch(error){progress.textContent=error.message;upscale.disabled=false;}};
+    catch(error){progress.textContent=error.message;upscale.disabled=false;overlay.hidden=true;overlay.parentNode?.classList.remove('is-upscaling');}};
   panel.episodeDraftDispose=()=>{clearTimeout(timer);clearTimeout(jobTimer);panel.episodeDraftDispose=null;};
   refresh();refreshJob();return true;
 }

@@ -204,11 +204,12 @@ class BackendTest(unittest.TestCase):
                 code, _ = self.request(base + '/thumbnail/logo', 'POST', {'base': 'Превью v1.png', 'x': .1, 'y': .1, 'width': .2})
             self.assertEqual(code, 200)
             place.assert_called_once()
-            code, _ = self.request(base, 'PATCH', {'name': 'Changed'})
-            self.assertEqual(code, 423)
+            with patch.object(app, 'follow_folder_later') as later:   # the name changes now, the folder after the export
+                code, _ = self.request(base, 'PATCH', {'name': 'Changed'})
+            self.assertEqual(code, 200)
             code, _ = self.request(base + '/actions', 'POST', {'type': 'add_layer', 'payload': {}})
             self.assertEqual(code, 423)
-        self.assertEqual(store.load_project(project['id'])['name'], project['name'])
+        self.assertEqual(store.load_project(project['id'])['name'], 'Changed')
 
     def test_project_cover_uses_scene_media_and_ignores_unused_assets(self):
         project = {"assets": [{"id": "brand", "kind": "image"}, {"id": "scene", "kind": "video"}, {"id": "unused", "kind": "image"}],
@@ -1175,6 +1176,12 @@ class BackendTest(unittest.TestCase):
         self.assertEqual(project['tracks'][0]['contrast_amount'],1.3)
         self.assertTrue(all('layer_contrast' not in c for c in app.normalize_for_engine(project)['timeline_layers'][0]['clips']))
         with self.assertRaises(store.StudioError):store.apply_action(pid,'set_layer_contrast',{'layer_id':layer['id'],'amount':3})
+        project=store.apply_action(pid,'set_layer_correction',{'layer_id':layer['id'],'enabled':True,'contrast':1.1,'brightness':.9,'sharpness':.4})
+        clips=app.normalize_for_engine(project)['timeline_layers'][0]['clips']
+        self.assertTrue(all((c['layer_contrast'],c['layer_brightness'],c['layer_sharpness'])==(1.1,.9,.4) for c in clips))
+        project=store.apply_action(pid,'set_layer_correction',{'layer_id':layer['id'],'enabled':False})
+        self.assertFalse(any(k in c for c in app.normalize_for_engine(project)['timeline_layers'][0]['clips'] for k in ('layer_contrast','layer_brightness','layer_sharpness')))
+        with self.assertRaises(store.StudioError):store.apply_action(pid,'set_layer_correction',{'layer_id':layer['id'],'sharpness':2})
 
     def test_create_channel_from_studio(self):
         status, result = self.request("/api/channels/create", "POST", {"name": "New Studio Channel"})

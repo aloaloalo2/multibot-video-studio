@@ -2348,6 +2348,25 @@ def apply_universal_action(project: dict, action: str, payload: dict) -> bool:
         if 'amount' in payload:
             layer['brightness_amount']=round(finite_float(payload['amount'],.5,1.5,'Яскравість має бути від 50 до 150%'),2)
         return True
+    if action=='set_layer_correction':   # «Корекція»: contrast, brightness and sharpness behind one switch (3 December 2026)
+        layer=layer_by_id(project,str(payload.get('layer_id')))
+        if not any(c.get('kind') in {'video','image'} for c in layer['clips']): raise StudioError('На доріжці немає відео чи зображення')
+        limits={'contrast':(.5,2,'Контраст має бути від 50 до 200%'),'brightness':(.5,1.5,'Яскравість має бути від 50 до 150%'),'sharpness':(0,1,'Різкість має бути від 0 до 100%')}
+        values={key:round(finite_float(payload[key],*limits[key]),2) for key in limits if key in payload}
+        if 'enabled' in payload and not isinstance(payload['enabled'],bool): raise StudioError('Невірний стан корекції')
+        for key,value in values.items():layer[key+'_amount']=value
+        if 'enabled' in payload:
+            for key in limits:layer[key+'_enabled']=payload['enabled']
+        return True
+    if action=='set_layer_sharpness':   # with the contrast and brightness of a layer (user, 3 December 2026)
+        layer=layer_by_id(project,str(payload.get('layer_id')))
+        if not any(c.get('kind') in {'video','image'} for c in layer['clips']): raise StudioError('На доріжці немає відео чи зображення')
+        if 'enabled' in payload:
+            if not isinstance(payload['enabled'],bool): raise StudioError('Невірний стан різкості')
+            layer['sharpness_enabled']=payload['enabled']
+        if 'amount' in payload:
+            layer['sharpness_amount']=round(finite_float(payload['amount'],0,1,'Різкість має бути від 0 до 100%'),2)
+        return True
     if action=='set_layer_mute':
         if not isinstance(payload.get('muted'),bool):raise StudioError('Invalid mute state')
         layer=layer_by_id(project,str(payload.get('layer_id')))

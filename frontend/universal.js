@@ -99,24 +99,42 @@ function layerContrastFilter(amount){
   }
   return `url(#${id})`;
 }
+// the layer's sharpness as the export draws it (visual_effects.sharpness_filter): Pillow's Sharpness kernel
+function layerSharpnessFilter(amount){
+  const p=Math.max(0,Math.min(100,Math.round(Number(amount)*100))),id='stream-layer-sharpness-'+p;
+  if(!document.getElementById(id)){
+    const ns='http://www.w3.org/2000/svg';let svg=document.getElementById('stream-contrast-defs');
+    if(!svg){svg=document.createElementNS(ns,'svg');svg.id='stream-contrast-defs';svg.setAttribute('width','0');svg.setAttribute('height','0');svg.style.position='absolute';document.body.append(svg);}
+    const filter=document.createElementNS(ns,'filter');filter.id=id;filter.setAttribute('color-interpolation-filters','sRGB');
+    const kernel=document.createElementNS(ns,'feConvolveMatrix');kernel.setAttribute('order','3');kernel.setAttribute('preserveAlpha','true');kernel.setAttribute('edgeMode','duplicate');kernel.setAttribute('divisor','1');
+    const side=-p/1300,middle=(1300+8*p)/1300;kernel.setAttribute('kernelMatrix',[side,side,side,side,middle,side,side,side,side].map(v=>v.toFixed(5)).join(' '));
+    filter.append(kernel);svg.append(filter);
+  }
+  return `url(#${id})`;
+}
 function addStreamLayerMenu(heading,layer){
   const button=document.createElement('button');button.type='button';button.className='stack-menu-button';button.textContent='⋮';button.setAttribute('aria-label','Дії доріжки '+layer.name);
   button.onclick=event=>{event.stopPropagation();closeStackMenu();const menu=document.createElement('div');menu.className='stack-context-menu';menu.setAttribute('role','menu');
     if((layer.clips||[]).some(clip=>clip.kind==='video'||clip.kind==='image')){
-      const row=document.createElement('label');row.className='stream-contrast-toggle';const checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.checked=!!layer.contrast_enabled;checkbox.setAttribute('aria-label','Увімкнути контрастність');
-      const title=document.createElement('span');title.textContent='Контрастність';row.append(checkbox,title);menu.append(row);
-      const controls=document.createElement('div');controls.className='stream-contrast-controls';controls.hidden=!checkbox.checked;const range=document.createElement('input');range.type='range';range.min='50';range.max='200';range.step='1';range.value=String(Math.round(Number(layer.contrast_amount ?? 1.15)*100));range.disabled=!checkbox.checked;range.setAttribute('aria-label','Сила контрастності');
-      const value=document.createElement('span');value.textContent=range.value+'%';controls.append(range,value);menu.append(controls);
-      checkbox.onchange=async()=>{const enabled=checkbox.checked;range.disabled=!enabled;controls.hidden=!enabled;try{await action('set_layer_contrast',{layer_id:layer.id,enabled,amount:Number(range.value)/100},enabled?'Контрастність увімкнено.':'Контрастність вимкнено.');}catch(error){checkbox.checked=!enabled;range.disabled=!checkbox.checked;controls.hidden=!checkbox.checked;status(error.message,true);}};
-      range.oninput=()=>{value.textContent=range.value+'%';const current=layers().find(item=>item.id===layer.id);if(current){current.contrast_amount=Number(range.value)/100;renderPreview();}};range.onchange=async()=>{try{await action('set_layer_contrast',{layer_id:layer.id,enabled:true,amount:Number(range.value)/100},'Контрастність змінено.');}catch(error){status(error.message,true);}};
-    }
-    if((layer.clips||[]).some(clip=>clip.kind==='video'||clip.kind==='image')){   // brightness beside the contrast (user, 3 December 2026)
-      const row=document.createElement('label');row.className='stream-contrast-toggle';const checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.checked=!!layer.brightness_enabled;checkbox.setAttribute('aria-label','Увімкнути яскравість');
-      const title=document.createElement('span');title.textContent='Яскравість';row.append(checkbox,title);menu.append(row);
-      const controls=document.createElement('div');controls.className='stream-contrast-controls';controls.hidden=!checkbox.checked;const range=document.createElement('input');range.type='range';range.min='50';range.max='150';range.step='1';range.value=String(Math.round(Number(layer.brightness_amount ?? 1)*100));range.disabled=!checkbox.checked;range.setAttribute('aria-label','Сила яскравості');
-      const value=document.createElement('span');value.textContent=range.value+'%';controls.append(range,value);menu.append(controls);
-      checkbox.onchange=async()=>{const enabled=checkbox.checked;range.disabled=!enabled;controls.hidden=!enabled;try{await action('set_layer_brightness',{layer_id:layer.id,enabled,amount:Number(range.value)/100},enabled?'Яскравість увімкнено.':'Яскравість вимкнено.');}catch(error){checkbox.checked=!enabled;range.disabled=!checkbox.checked;controls.hidden=!checkbox.checked;status(error.message,true);}};
-      range.oninput=()=>{value.textContent=range.value+'%';const current=layers().find(item=>item.id===layer.id);if(current){current.brightness_amount=Number(range.value)/100;renderPreview();}};range.onchange=async()=>{try{await action('set_layer_brightness',{layer_id:layer.id,enabled:true,amount:Number(range.value)/100},'Яскравість змінено.');}catch(error){status(error.message,true);}};
+      // «Корекція»: one switch that opens contrast, brightness and sharpness right in the menu (user, 3 December 2026:
+      // «щоб це переключатель був, різкість туди додав… і так само там настроїти»)
+      const on=!!(layer.contrast_enabled||layer.brightness_enabled||layer.sharpness_enabled);
+      const row=document.createElement('button');row.type='button';row.className='stream-correction-toggle';row.setAttribute('role','menuitemcheckbox');row.setAttribute('aria-checked',String(on));
+      row.innerHTML='<span>Корекція</span><i aria-hidden="true"></i>';menu.append(row);
+      const controls=document.createElement('div');controls.className='stream-correction-controls';controls.hidden=!on;menu.append(controls);
+      const sliders=[['contrast','Контраст',50,200,layer.contrast_amount ?? 1],['brightness','Яскравість',50,150,layer.brightness_amount ?? 1],['sharpness','Різкість',0,100,layer.sharpness_amount ?? 0]].map(([key,label,min,max,amount])=>{
+        const line=document.createElement('label');line.className='stream-correction-row';
+        line.innerHTML=`<span>${label}</span><input type="range" min="${min}" max="${max}" step="1" value="${Math.round(Number(amount)*100)}" aria-label="${label}"><output>${Math.round(Number(amount)*100)}%</output>`;
+        controls.append(line);const range=line.querySelector('input'),out=line.querySelector('output');
+        const amountOf=()=>Number(range.value)/100;
+        range.oninput=()=>{out.textContent=range.value+'%';const current=layers().find(item=>item.id===layer.id);if(current){current[key+'_amount']=amountOf();current[key+'_enabled']=true;renderPreview();}};
+        range.onchange=async()=>{try{await action('set_layer_correction',{layer_id:layer.id,enabled:true,[key]:amountOf()},'Корекцію змінено.');}catch(error){status(error.message,true);}};
+        range.ondblclick=()=>{range.value=key==='sharpness'?'0':'100';range.oninput();range.onchange();};   // back to the picture as it is
+        return [key,amountOf];
+      });
+      row.onclick=async()=>{const enabled=row.getAttribute('aria-checked')!=='true';row.setAttribute('aria-checked',String(enabled));controls.hidden=!enabled;
+        try{await action('set_layer_correction',{layer_id:layer.id,enabled,...Object.fromEntries(sliders.map(([key,get])=>[key,get()]))},enabled?'Корекцію увімкнено.':'Корекцію вимкнено.');}
+        catch(error){row.setAttribute('aria-checked',String(!enabled));controls.hidden=enabled;status(error.message,true);}};
     }
     for(const [label,run] of [['Перейменувати',()=>renameUniversalLayer(layer)],['Прибрати доріжку',()=>removeUniversalLayer(layer)]]){const item=document.createElement('button');item.type='button';item.textContent=label;item.setAttribute('role','menuitem');item.disabled=label==='Прибрати доріжку'&&layers().length===1;item.onclick=()=>{closeStackMenu();run();};menu.append(item);}
     document.body.append(menu);const rect=heading.getBoundingClientRect();menu.style.left=Math.min(window.innerWidth-menu.offsetWidth-8,rect.right-20)+'px';menu.style.top=Math.min(window.innerHeight-menu.offsetHeight-8,rect.bottom)+'px';};heading.append(button);
@@ -583,8 +601,8 @@ function renderUniversalPreview(){
     const baseX=Number(clip.x ?? .5),baseY=Number(clip.y ?? .5),moving=(clip.keyframes||[]).length>0||values.x!==baseX||values.y!==baseY;
     // what does not move with time is written when the clip, the frame's size or the picture's own size changed, not on every
     // screen refresh (each write is a style recalculation of the node)
-    const contrastLayer=layers().find(layer=>(layer.clips||[]).some(item=>item.id===clip.id)),contrast=contrastLayer?.contrast_enabled?Number(contrastLayer.contrast_amount ?? 1.15):1,brightness=contrastLayer?.brightness_enabled?Number(contrastLayer.brightness_amount ?? 1):1;
-    const text=wrapper._text,image=wrapper._image,look=frameWidth+'|'+(image?image.naturalWidth+'x'+image.complete:'')+'|'+contrast;
+    const contrastLayer=layers().find(layer=>(layer.clips||[]).some(item=>item.id===clip.id)),contrast=contrastLayer?.contrast_enabled?Number(contrastLayer.contrast_amount ?? 1.15):1,brightness=contrastLayer?.brightness_enabled?Number(contrastLayer.brightness_amount ?? 1):1,sharpness=contrastLayer?.sharpness_enabled?Number(contrastLayer.sharpness_amount ?? 0):0;
+    const text=wrapper._text,image=wrapper._image,look=frameWidth+'|'+(image?image.naturalWidth+'x'+image.complete:'')+'|'+contrast+'|'+brightness+'|'+sharpness;
     if(wrapper._styledClip!==clip||wrapper._styledLook!==look){
       wrapper._styledClip=clip;wrapper._styledLook=look;
       wrapper.style.left=(baseX*100)+'%';wrapper.style.top=(baseY*100)+'%';
@@ -597,6 +615,7 @@ function renderUniversalPreview(){
       applyGraphicStyle(wrapper,clip,frameWidth);
       if(contrast!==1){const media=wrapper.querySelector('img,video,canvas');if(media)media.style.filter=(media.style.filter==='none'?'':media.style.filter+' ')+layerContrastFilter(contrast);}
       if(brightness!==1){const media=wrapper.querySelector('img,video,canvas');if(media)media.style.filter=(!media.style.filter||media.style.filter==='none'?'':media.style.filter+' ')+`brightness(${brightness})`;}
+      if(sharpness>0){const media=wrapper.querySelector('img,video,canvas');if(media)media.style.filter=(!media.style.filter||media.style.filter==='none'?'':media.style.filter+' ')+layerSharpnessFilter(sharpness);}
     }
     // a moving text is one layer the compositor scales: drawn anew at every scale, its glyphs snapped to whole pixels and
     // the text shook (user, 2 December 2026, Karl frame 3: «текст… дрожить… округляються ці пікселі»)

@@ -2162,7 +2162,9 @@ class Handler(BaseHTTPRequestHandler):
                 thumbnail_only = method == 'POST' and re.fullmatch(r'/api/projects/[0-9a-f]{24}/thumbnail(?:/choose|/logo|/edit|/adjust)?', path)   # a logo laid on a cover too (17 November 2026)
                 notice_only = method == 'POST' and path.endswith('/completion/seen')
                 stream_upload_only = method == 'POST' and re.fullmatch(r'/api/projects/[0-9a-f]{24}/stream-publish(?:/pause)?', path)
-                if project_match and not (thumbnail_only or notice_only or stream_upload_only) and not path.endswith(('/export', '/razgon-live', '/still')) and '/languages' not in path and active_export(project_match.group(1)):
+                # a new name changes nothing the export reads; its folder follows once the export ends (3 December 2026)
+                rename_only = method == 'PATCH' and re.fullmatch(r'/api/projects/[0-9a-f]{24}', path)
+                if project_match and not (thumbnail_only or notice_only or stream_upload_only or rename_only) and not path.endswith(('/export', '/razgon-live', '/still')) and '/languages' not in path and active_export(project_match.group(1)):
                     raise store.StudioError('Проєкт заблоковано під час експорту. Дочекайтеся завершення або скасуйте експорт.', 423)
                 if project_match and not (notice_only or stream_upload_only) and not path.endswith(('/agent/cancel', '/still')) and agent_runtime.active(project_match.group(1)):
                     raise store.StudioError('Дочекайтеся завершення агента або зупиніть його перед зміною проєкту.', 423)
@@ -3095,12 +3097,15 @@ class Handler(BaseHTTPRequestHandler):
             current = store.load_project(pid)
             moving = (episode_folder.folder_name(body.get("name")) != episode_folder.folder_name(current.get("name"))
                       and Path(current.get("episode_path") or "/nonexistent").is_dir())
-            running = moving and (space.busy(pid) or ("Зараз іде експорт" if active_export(pid) else None)
-                                  or next((f"Зараз триває {what}" for what, status in project_jobs(pid).items() if status in agent_view.BUSY), None))
-            if running:
-                raise store.StudioError(f"{running}. Перейменувати випуск разом із папкою можна, коли вона закінчиться", 409)
+            running = moving and folder_busy(pid)
             store.apply_action(pid, "rename_project", {"name": body.get("name")}, body.get("expected_revision"))
-            folder = episode_folder.follow(pid) if moving else {"moved": False, "note": ""}
+            if running:
+                # the name changes now, the folder once the work in it ends (user, 3 December 2026: «хай вже
+                # змінюється, просто папка зміниться потім»)
+                follow_folder_later(pid)
+                folder = {"moved": False, "pending": True, "note": "Папка випуску перейменується, щойно закінчиться робота в ній."}
+            else:
+                folder = episode_folder.follow(pid) if moving else {"moved": False, "note": ""}
             return self.json_response({"project": store.load_project(pid), "folder": folder})
         if match and method == "DELETE":
             pid = match.group(1)
@@ -3428,6 +3433,51 @@ def start_automation() -> None:
     auto_pipeline.start(lambda project, confirmation, bitrate: start_export(project, confirmation, bitrate), active_export)
 
 
+def folder_busy(pid: str):
+    """What works in the episode's folder now, or None: its folder cannot be renamed under it."""
+    return (space.busy(pid) or ("Зараз іде експорт" if active_export(pid) else None)
+            or next((f"Зараз триває {what}" for what, status in project_jobs(pid).items() if status in agent_view.BUSY), None))
+
+
+FOLDER_WAITING = set()
+FOLDER_LOCK = threading.Lock()
+
+
+def follow_folder_later(pid: str) -> None:
+    """Rename the episode folder after its project once nothing works in it; the wish survives a restart."""
+    marker = store.project_dir(pid) / "folder-rename-pending.json"
+    store.atomic_json(marker, {"since": time.time()})
+    with FOLDER_LOCK:
+        if pid in FOLDER_WAITING:
+            return
+        FOLDER_WAITING.add(pid)
+
+    def wait():
+        import episode_folder
+        try:
+            while True:
+                try:
+                    if not folder_busy(pid):
+                        episode_folder.follow(pid)
+                        marker.unlink(missing_ok=True)
+                        return
+                except store.StudioError:
+                    marker.unlink(missing_ok=True)   # the project is gone
+                    return
+                except Exception:
+                    traceback.print_exc()
+                time.sleep(20)
+        finally:
+            with FOLDER_LOCK:
+                FOLDER_WAITING.discard(pid)
+    threading.Thread(target=wait, name=f"folder-rename-{pid}", daemon=True).start()
+
+
+def resume_folder_renames() -> None:
+    for marker in (store.DATA_ROOT / "projects").glob("*/folder-rename-pending.json"):
+        follow_folder_later(marker.parent.name)
+
+
 def start_edits_queue() -> None:
     # the author's queued frame edits start only on migrated projects, after an interrupted run was settled
     threading.Thread(target=production_edits_loop, daemon=True).start()
@@ -3451,6 +3501,7 @@ STARTUP_TASKS = (
     migrate_at_start,
     production.reset_interrupted,
     start_edits_queue,
+    resume_folder_renames,           # a folder rename asked for while work ran in it (3 December 2026)
     store.restore_hidden_projects,   # projects an earlier version hid when their episode folder was gone
     store.cap_code_animation_at_start,   # code animation is at most 10% of a film on every channel (2 December 2026)
     start_automation,

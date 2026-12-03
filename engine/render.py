@@ -964,7 +964,7 @@ def render_scene(scene: dict, project_file: Path, output: Path, work: Path, widt
             x_expr = f"({x_expr})-{width}*(1-({easing_expr(f'({clip_length:.6f}-t-{elapsed:.6f})/{slide_out:.6f}', easing)}))"
         overlay_label = f"ov{layer_index}"
         first_scale = f"scale={layer_width}:{layer_height}" if layer.get("stretch") else f"scale={layer_width}:{layer_height}:force_original_aspect_ratio=decrease"
-        static_filters = [first_scale, "format=rgba", *visual_effects.filters(layer.get('visual_effect')), *visual_effects.contrast_filter(layer.get('layer_contrast',1)), *visual_effects.brightness_filter(layer.get('layer_brightness',1))]
+        static_filters = [first_scale, "format=rgba", *visual_effects.filters(layer.get('visual_effect')), *visual_effects.contrast_filter(layer.get('layer_contrast',1)), *visual_effects.brightness_filter(layer.get('layer_brightness',1)), *visual_effects.sharpness_filter(layer.get('layer_sharpness',0))]
         overlay_filters = [f"[{input_index}:v]fps={fps}", *static_filters]
         if input_kind=='video' and layer.get('blur'):
             overlay_filters.append(f"gblur=sigma={float(layer['blur']):.3f}")
@@ -1657,7 +1657,7 @@ def timeline_scene(start: float, end: float, active: list[dict], work: Path, wid
         if always_constant or (constant_opacity and os.environ.get('MULTIBOT_FAST_ALPHA','1')!='0'):
             layer['opacity']=opacity_at_start
             layer['keyframes']=[{k:v for k,v in point.items() if k!='opacity'} for point in layer['keyframes']]
-        for key in ('mask','corner_radius','shadow','font_family','font_weight','text_align','line_height','blur','motion_blur','visual_effect','layer_contrast','layer_brightness'):
+        for key in ('mask','corner_radius','shadow','font_family','font_weight','text_align','line_height','blur','motion_blur','visual_effect','layer_contrast','layer_brightness','layer_sharpness'):
             if key in clip:layer[key]=clip[key]
         effect=visual_effects.PRESETS.get(clip.get('visual_effect'),{})
         if effect.get('blur'):layer['blur']=float(layer.get('blur',0))+effect['blur']
@@ -1668,7 +1668,7 @@ def timeline_scene(start: float, end: float, active: list[dict], work: Path, wid
             and layer['x']==0 and layer['y']==0 and layer['width']==width and layer['height']==height
             and layer['scale']==1 and layer['opacity']==1 and not layer['keyframes']
             and not layer.get('join_in') and not layer.get('join_out')
-            and not any(layer.get(k) for k in ('fade_in','fade_out','slide_in','slide_out','blur','shadow','motion_blur','visual_effect','layer_contrast','layer_brightness'))
+            and not any(layer.get(k) for k in ('fade_in','fade_out','slide_in','slide_out','blur','shadow','motion_blur','visual_effect','layer_contrast','layer_brightness','layer_sharpness'))
             and layer.get('mask','none') in (None,'none')
             and re.fullmatch(r'#[0-9a-fA-F]{6}',str(clip.get('color','')))):
             scene['color']=clip['color']
