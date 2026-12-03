@@ -3935,3 +3935,6 @@ body.export-locked .project-name{cursor:text;user-select:text}
 .modal .weight-row.weight-unavailable input,.modal .weight-row.weight-unavailable button{cursor:not-allowed}
 /* the publication's blue spinner glows like the blue «published» check it turns into (user, 3 December 2026) */
 .channel-busy.is-publishing{filter:drop-shadow(0 0 3px rgba(127,179,255,.85)) drop-shadow(0 0 7px rgba(127,179,255,.45))}
+
+/* an export's bar is moved every frame by stepSmoothProgress: a CSS transition on top of it only lagged it */
+[data-smooth]{transition:none!important}

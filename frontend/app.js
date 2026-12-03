@@ -303,7 +303,7 @@ function renderProjectActivities(){
       const progress=Number.isFinite(activity?.progress)?Math.max(0,Math.min(100,activity.progress)):0;
       const bar=document.createElement('span');bar.className='project-export-progress';bar.setAttribute('role','progressbar');bar.setAttribute('aria-label','Збільшення до 4K');bar.setAttribute('aria-valuemin','0');bar.setAttribute('aria-valuemax','100');
       if(Number.isFinite(activity?.progress))bar.setAttribute('aria-valuenow',String(progress));
-      const fill=document.createElement('span');fill.style.width=progress+'%';bar.append(fill);box.append(bar);
+      const fill=document.createElement('span');fill.dataset.smooth='upscale:'+card.dataset.projectId;progressTo(fill.dataset.smooth,progress);bar.append(fill);box.append(bar);paintSmoothProgress(box);
     }
     // the narration and the director pause with the same round button as the frames (user, 16 November 2026)
     const narrating=kind==='озвучення сценарію';
@@ -904,29 +904,54 @@ function updateOverviewExports(){
     if(!active||job.status==='cancelling'||job.pending){stop?.remove();}
     else if(!stop||stop.dataset.job!==job.id){stop?.remove();stop=exportStopControl(job.id,updated=>{if(updated)state.projectExports.set(updated.project_id,updated);updateOverviewExports();pollOverviewExports(true);});stop.classList.add('project-export-stop');stop.dataset.job=job.id;card.append(stop);}
     if(!active){if(box._exportMarkup){box.replaceChildren();delete box._exportMarkup;delete box._exportPaintMarkup;}continue;}
-    const progress=Math.max(0,Math.min(100,Math.round(job.progress||0)));
+    progressTo(job.id,job.progress);
     const label=job.status==='cancelling'?'Зупиняємо експорт':job.status==='queued'?exportQueueLabel(job):'Експорт';
-    const markup=`<span class="project-export-label">${exportSpinner}<span>${label}</span><strong>${progress}%</strong></span><span class="project-export-progress" role="progressbar" aria-label="Експорт" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${progress}"><span style="width:${progress}%"></span></span>`;
+    const markup=`<span class="project-export-label">${exportSpinner}<span>${label}</span><strong data-smooth-text="${job.id}"></strong></span><span class="project-export-progress" role="progressbar" aria-label="Експорт" aria-valuemin="0" aria-valuemax="100"><span data-smooth="${job.id}"></span></span>`;
     if(box._exportMarkup!==markup){paintExportProgress(box,markup,job.id);box._exportMarkup=markup;}
   }
 }
 function paintExportProgress(box,markup,jobId){
-  if(box._exportPaintJob===jobId&&box._exportPaintMarkup===markup)return;
-  const selector='.render-progress > span, .project-export-progress > span';
-  const previous=box._exportPaintJob===jobId?[...(box.querySelectorAll?.(selector)||[])].map(bar=>{
-    const width=bar.parentElement.clientWidth;
-    return width?bar.getBoundingClientRect().width*100/width:0;
-  }):[];
-  box.innerHTML=markup;
-  box._exportPaintJob=jobId;
-  box._exportPaintMarkup=markup;
-  if(!previous.length||globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return;
-  [...box.querySelectorAll(selector)].forEach((bar,index)=>{
-    const from=previous[index],to=parseFloat(bar.style.width);
-    if(Number.isFinite(from)&&Number.isFinite(to)&&Math.abs(to-from)>.1){
-      bar.animate?.([{width:from+'%'},{width:to+'%'}],{duration:Math.min(650,160+Math.abs(to-from)*13),easing:'ease-out'});
-    }
-  });
+  if(box._exportPaintJob!==jobId||box._exportPaintMarkup!==markup){
+    box.innerHTML=markup;box._exportPaintJob=jobId;box._exportPaintMarkup=markup;
+  }
+  paintSmoothProgress(box);
+}
+// An export's bar and percent move on their own, smoothly and never back (user, 3 December 2026: «вона спочатку назад
+// іде, а потім вперед… має плавно йти… і відсотки… від 0 до 100 плавненько»). The server's figure is a target: the shown
+// value runs towards it at the speed that reaches it as the next figure comes, so the bar never stops and jumps; a lower
+// figure (a rounding of another read, a stage counted differently) never pulls it back. Bars and figures name their
+// target with data-smooth / data-smooth-text, so a repaint of the markup keeps the value it had.
+const smoothProgress=new Map();
+let progressFrame=0,progressLast=0;
+function progressTo(key,value){
+  value=Math.max(0,Math.min(100,Number(value)||0));
+  const now=globalThis.performance?.now?.()??Date.now();let p=smoothProgress.get(key);
+  if(!p){p={shown:value,target:value,speed:0,at:now};smoothProgress.set(key,p);return p.shown;}
+  if(value>p.target){
+    const interval=Math.max(.7,Math.min(5,(now-p.at)/1000));
+    p.target=value;p.at=now;
+    p.speed=value>=100?Math.max((value-p.shown)/.6,p.speed):Math.max((value-p.shown)/interval,.3);
+    if(typeof requestAnimationFrame!=='function')p.shown=value;   // no frames to animate on (a test, a hidden frame)
+    else if(!progressFrame){progressLast=now;progressFrame=requestAnimationFrame(stepSmoothProgress);}
+  }
+  return p.shown;
+}
+function stepSmoothProgress(now){
+  const dt=Math.min(.25,Math.max(0,(now-progressLast)/1000));progressLast=now;let moving=false;
+  for(const p of smoothProgress.values())if(p.shown<p.target){p.shown=Math.min(p.target,p.shown+p.speed*dt);moving=p.shown<p.target||moving;}
+  paintSmoothProgress(document);
+  progressFrame=moving?requestAnimationFrame(stepSmoothProgress):0;
+}
+function paintSmoothProgress(root){
+  for(const bar of root.querySelectorAll?.('[data-smooth]')||[]){
+    const p=smoothProgress.get(bar.dataset.smooth);if(!p)continue;
+    bar.style.width=p.shown.toFixed(2)+'%';
+    const holder=bar.closest('[role="progressbar"]');if(holder)holder.setAttribute('aria-valuenow',String(Math.floor(p.shown)));
+  }
+  for(const text of root.querySelectorAll?.('[data-smooth-text]')||[]){
+    const p=smoothProgress.get(text.dataset.smoothText);if(!p)continue;
+    const value=Math.floor(p.shown)+'%';if(text.textContent!==value)text.textContent=value;
+  }
 }
 let overviewExportRequest=false,overviewBatchExports=true;
 async function pollOverviewExports(force=false){
@@ -2087,8 +2112,10 @@ function updateExportLock(){
   for(const control of $('editor-timeline').querySelector('.timeline-toolbar').children)control.inert=false;
   document.body.classList.toggle('export-locked',locked);
   $('undo').disabled=locked || !state.project?.can_undo;$('redo').disabled=locked || !state.project?.can_redo;
-  const exportPercent=Math.max(0,Math.min(100,Math.round(state.job?.progress || 0)));
-  $('export-open').innerHTML=locked?`${exportSpinner}<span>${state.job.status==='queued'?exportQueueLabel(state.job):`Експорт триває · ${exportPercent}%`}</span>`:exportButtonLabel;
+  if(locked)progressTo(state.job.id,state.job.progress);
+  const exportMarkup=locked?`${exportSpinner}<span>${state.job.status==='queued'?exportQueueLabel(state.job):`Експорт триває · <span data-smooth-text="${esc(state.job.id)}"></span>`}</span>`:exportButtonLabel;
+  if($('export-open')._markup!==exportMarkup){$('export-open').innerHTML=exportMarkup;$('export-open')._markup=exportMarkup;}
+  paintSmoothProgress($('export-open'));
   $('export-open').classList.toggle('export-busy',locked);$('export-open').setAttribute('aria-busy',String(locked));
   {let stop=document.getElementById('export-stop');const live=locked&&state.job&&state.job.status!=='cancelling';
    if(!live)stop?.remove();
@@ -2225,11 +2252,12 @@ function exportFormatProgress(job, progress, complete){
   const target=job.export_target || (job.stream_optimized ? 'stream' : null);
   if(!['stream','youtube','both'].includes(target))return '';
   const rows=[];
-  const percent=value=>complete?100:Math.min(99,Math.max(0,Math.round(value)));
+  const percent=value=>complete?100:Math.min(99,Math.max(0,value));
   if(target!=='youtube')rows.push(['Stream Studio',target==='both'&&job.stream_output_path?100:percent(target==='both'?progress*100/40:progress)]);
   if(target!=='stream')rows.push(['YouTube',percent(target==='both'?(progress-55)*100/43:progress)]);
-  return '<fieldset class="export-quality export-progress-formats"><legend>Вибрані формати експорту</legend>'+rows.map(([name,value])=>
-    `<div class="export-quality-option export-format-progress"><b>${name}</b><small>${value}%</small><div class="render-progress" role="progressbar" aria-label="${name}" aria-valuenow="${value}"><span style="width:${value}%"></span></div></div>`
+  return '<fieldset class="export-quality export-progress-formats"><legend>Вибрані формати експорту</legend>'+rows.map(([name,value])=>{
+    const key=esc(job.id+':'+name);progressTo(job.id+':'+name,value);
+    return `<div class="export-quality-option export-format-progress"><b>${name}</b><small data-smooth-text="${key}"></small><div class="render-progress" role="progressbar" aria-label="${name}"><span data-smooth="${key}"></span></div></div>`;}
   ).join('')+'</fieldset>';
 }
 function revealTimelineTime(time){
@@ -2253,11 +2281,12 @@ async function pollJob(){
     const progress=Math.max(0,Math.min(100,Math.round(state.job.progress||0)));
     const target=$('render-state'),ownsTarget=target&&state.project?.id===state.job.project_id;
     if(ownsTarget){
+      progressTo(jobId,complete?100:state.job.progress);
       const label=cancelled?'Експорт скасовано':jobStatus==='cancelling'?'Зупиняємо експорт':failed?'Експорт не завершився':complete?'Експорт завершено':jobStatus==='queued'?exportQueueLabel(state.job):state.job.stage==='optimizing'?'Готуємо H.265 для Stream Studio':state.job.stage==='preparing_cloud'?'Завантажуємо матеріали з хмари':state.job.stage==='razgon_frames'?'Малюємо кадри Razgon':state.job.stage==='razgon_sound'?'Зводимо звук':state.job.stage==='verifying'?'Перевіряємо готовий файл':'Експорт триває';
       const detail=cancelled?'Випуск знову доступний для редагування.':jobStatus==='cancelling'?'Зачекайте, доки студія завершить зупинку.':failed?'Перевірте повідомлення нижче.':complete?'Готовий файл збережено у папці випуску.':jobStatus==='queued'?'Студія запустить цей експорт автоматично, коли надійде його черга.':state.job.stage==='razgon_frames'?`Готово ${Number(state.job.razgon_completed)||0} із ${Number(state.job.razgon_total)||0} кадрів.`:state.job.stage==='preparing_cloud'?`Завантажено ${Number(state.job.cloud_completed)||0} із ${Number(state.job.cloud_total)||0} матеріалів.`:state.job.gpu_fallback?'Швидкий режим недоступний, студія продовжує звичайний експорт.':progress===0?'Студія готує матеріали. На початку це може зайняти деякий час.':'';
       const remaining=exportTimeRemaining(state.job.remaining_seconds);
       const estimate=remaining&&!complete&&!failed&&!cancelled&&!['cancelling','queued'].includes(jobStatus)?`<p>${remaining}</p>`:'';
-      paintExportProgress(target,`<p class="export-status-line">${!complete&&!failed&&!cancelled?exportSpinner:''}<span>${label}</span></p>${exportFormatProgress(state.job,progress,complete)||`<div class="render-progress"><span style="width:${progress}%"></span></div><p>${progress}%</p>`}${estimate}${detail?`<p>${detail}</p>`:''}${state.job.output_path?`<p>Файл: ${esc(state.job.output_path)}</p>`:''}${state.job.error?`<p class="render-error">${esc(state.job.error)}</p>`:''}`, jobId);
+      paintExportProgress(target,`<p class="export-status-line">${!complete&&!failed&&!cancelled?exportSpinner:''}<span>${label}</span></p>${exportFormatProgress(state.job,state.job.progress||0,complete)||`<div class="render-progress" role="progressbar" aria-label="Експорт"><span data-smooth="${esc(jobId)}"></span></div><p data-smooth-text="${esc(jobId)}"></p>`}${estimate}${detail?`<p>${detail}</p>`:''}${state.job.output_path?`<p>Файл: ${esc(state.job.output_path)}</p>`:''}${state.job.error?`<p class="render-error">${esc(state.job.error)}</p>`:''}`, jobId);
     }
     jobPollFailures=0;
     if(complete||failed||cancelled){if(state.poll)clearTimeout(state.poll);state.poll=null;if(ownsTarget){const box=$('modal-actions');box.replaceChildren();box.hidden=true;}if(!state.project||state.project.id===state.job.project_id)status(cancelled?'Експорт скасовано.':failed?'Експорт не завершився.':'Експорт завершено.',failed);if(state.project?.id===state.job.project_id)refreshFailedExport();return;}

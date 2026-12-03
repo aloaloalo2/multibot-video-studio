@@ -57,13 +57,16 @@ test('export progress takes the single status slot and restores production statu
   vm.runInContext(exportSource,c);vm.runInContext('updateOverviewExports()',c);
   assert.equal(making.hidden,true);assert.equal(control.hidden,true);assert.equal(box.hidden,false);
   assert.equal(stop?.jobId,'job');assert.ok(stop.classes.has('project-export-stop'));assert.equal(stop.dataset.job,'job');
-  assert.match(box.innerHTML,/<span>Експорт<\/span><strong>0%<\/strong>/);
+  assert.match(box.innerHTML,/<span>Експорт<\/span><strong data-smooth-text="job"><\/strong>/);
+  assert.equal(vm.runInContext('smoothProgress.get("job").shown',c),0);
   assert.doesNotMatch(box.innerHTML,/0\/107/);
   for(const stage of ['razgon_frames','razgon_sound','verifying','rendering']){
     jobs.set('p',{id:'job',status:'running',stage,razgon_completed:6,razgon_total:13,progress:42});
     vm.runInContext('updateOverviewExports()',c);
-    assert.match(box.innerHTML,/<span>Експорт<\/span><strong>42%<\/strong>/);
-    assert.match(box.innerHTML,/aria-valuenow="42"/);
+    // the figure and the bar are filled from the smoothed value (paintSmoothProgress), never from the markup
+    assert.match(box.innerHTML,/<span>Експорт<\/span><strong data-smooth-text="job"><\/strong>/);
+    assert.match(box.innerHTML,/<span data-smooth="job"><\/span>/);
+    assert.equal(vm.runInContext('smoothProgress.get("job").target',c),42);
   }
   assert.equal(stops.length,1); // the same job keeps its one stop button
   jobs.set('p',{id:'job',status:'cancelling',progress:42});vm.runInContext('updateOverviewExports()',c);assert.equal(stop,null);
