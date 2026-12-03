@@ -3947,3 +3947,6 @@ body.export-locked .project-name{cursor:text;user-select:text}
 .trend-channel-remove svg{width:15px;height:15px}
 .trend-details:hover .trend-channel-remove,.trend-channel-remove:focus-visible{opacity:1}
 .trend-channel-remove:hover{color:#ff8a80;background:rgba(255,255,255,.06)}
+/* the competitor's line sits at the foot of every trend card, level across a row of cards whatever the titles above
+   it (3 December 2026: «до низу приклей канали… десь вище десь нижче») */
+.overview-projects .trend-card .trend-details .trend-channel-row{margin-top:auto}
