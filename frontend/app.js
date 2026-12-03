@@ -153,7 +153,7 @@ function modal(title, body, actions=[]) {
   state.modalGeneration=(state.modalGeneration||0)+1;
   disposeModalEditors();
   stopModalMedia();
-  $('modal-backdrop').classList.remove('settings-modal-open','thumb-modal-open','channel-settings-open','episode-ideas-open');
+  $('modal-backdrop').classList.remove('rename-modal-open','settings-modal-open','thumb-modal-open','channel-settings-open','episode-ideas-open');
   delete $('modal-backdrop').dataset.planMode;
   $('modal-title').textContent = title;
   $('modal-body').innerHTML = body;
@@ -183,7 +183,7 @@ function modal(title, body, actions=[]) {
   else if(document.activeElement instanceof HTMLElement)document.activeElement.blur();
 }
 function stopModalMedia() {$('modal-body').querySelectorAll('audio,video').forEach(media=>media.pause());}
-function closeModal() {state.modalGeneration=(state.modalGeneration||0)+1;disposeModalEditors();stopModalMedia();$('modal-backdrop').hidden=true;$('modal-backdrop').classList.remove('settings-modal-open','thumb-modal-open','channel-settings-open','episode-ideas-open');}
+function closeModal() {state.modalGeneration=(state.modalGeneration||0)+1;disposeModalEditors();stopModalMedia();$('modal-backdrop').hidden=true;$('modal-backdrop').classList.remove('rename-modal-open','settings-modal-open','thumb-modal-open','channel-settings-open','episode-ideas-open');}
 $('modal-close').addEventListener('click',closeModal);
 $('modal-backdrop').addEventListener('click', event => {if (event.target === $('modal-backdrop')) closeModal();});
 document.addEventListener('keydown', event => {if (event.key==='Escape' && !$('modal-backdrop').hidden) closeModal();});
@@ -556,7 +556,7 @@ async function refreshProjects(){
 }
 
 function renameProject(project){
-  modal('Перейменувати випуск',`<label>Назва випуску<textarea id="rename-project-name" class="rename-name" rows="2" maxlength="100" spellcheck="false">${esc(project.name)}</textarea></label><p class="rename-translation" hidden></p>`,[{label:'Зберегти',primary:true,run:async()=>{
+  modal('Перейменувати випуск',`<label>Назва випуску<textarea id="rename-project-name" class="rename-name" rows="1" maxlength="100" spellcheck="false">${esc(project.name)}</textarea></label><p class="rename-translation" hidden></p>`,[{label:'Зберегти',primary:true,run:async()=>{
     const button=$('modal-actions').querySelector('.primary');button.disabled=true;
     try{
       const name=$('rename-project-name').value.replace(/\s*\n\s*/g,' ').trim();if(!name)throw new Error('Введіть назву випуску.');
@@ -565,6 +565,7 @@ function renameProject(project){
       await refreshProjects();if(button.isConnected)closeModal();status(result.folder?.note||`Випуск перейменовано на «${result.project.name}»${result.folder?.moved?', папку теж':''}.`);
     }catch(error){button.disabled=false;status(error.message,true);}
   }}]);
+  $('modal-backdrop').classList.add('rename-modal-open');   // a wider window, the whole name on one or two lines
   renameIdea(project);
   renameField(project);
 }
