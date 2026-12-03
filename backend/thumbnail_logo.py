@@ -167,8 +167,8 @@ def new_version(pid: str, base: str, change, note: str) -> dict:
     return {"name": name, "versions": thumbnail_gen.versions(pid)}
 
 
-def place(pid: str, base: str, x, y, width, image: str | None = None) -> dict:
-    """A logo laid by hand on one thumbnail version (user, 17 November 2026: «кнопку… логотип… вона зразу
+def layer(pid: str, x, y, width, image: str | None = None):
+    """(lay, note) for a logo laid by hand on one thumbnail version (user, 17 November 2026: «кнопку… логотип… вона зразу
     додає логотип на картинку, яку я можу пересовувати… видалити… зменшити, збільшити»): the channel's own file
     («Плашка»), or a picture the author picks (`image`, «Логотип +», 3 December 2026). `x`, `y` are its top-left corner
     and `width` its width, all as fractions of the picture."""
@@ -199,6 +199,12 @@ def place(pid: str, base: str, x, y, width, image: str | None = None) -> dict:
         left, top = min(left, picture.width - w), min(top, picture.height - h)   # the whole logo stays on the picture
         picture.alpha_composite(mark.resize((w, h), Image.Resampling.LANCZOS), (max(0, left), max(0, top)))
         return picture
+    return lay, note
+
+
+def place(pid: str, base: str, x, y, width, image: str | None = None) -> dict:
+    """One logo on a new version (the former «Зберегти» of the logo alone; the page now saves through `edit`)."""
+    lay, note = layer(pid, x, y, width, image)
     return new_version(pid, base, lay, note)
 
 
@@ -206,7 +212,7 @@ ADJUST = (-50, 50)   # contrast and brightness, percent either way
 SHARPEN = (0, 100)   # sharpness, percent up
 
 
-def adjust(pid: str, base: str, contrast=0, brightness=0, sharpness=0) -> dict:
+def corrector(contrast=0, brightness=0, sharpness=0):
     """«Корекція» of one thumbnail version (user, 3 December 2026: «контраст, яскравість і різкість… в одну кнопку»):
     contrast and brightness from −50 to +50 percent, as the page shows them with CSS filters (a factor of
     1 + percent/100), and sharpness from 0 to 100 percent, Pillow's Sharpness at the same factor, which the page draws
@@ -233,4 +239,37 @@ def adjust(pid: str, base: str, contrast=0, brightness=0, sharpness=0) -> dict:
         return rgb
     parts = [f"контраст {contrast:+g}%" if contrast else "", f"яскравість {brightness:+g}%" if brightness else "",
              f"різкість {sharpness:+g}%" if sharpness else ""]
-    return new_version(pid, base, change, "Корекція: " + ", ".join(p for p in parts if p))
+    return change, "Корекція: " + ", ".join(p for p in parts if p)
+
+
+def adjust(pid: str, base: str, contrast=0, brightness=0, sharpness=0) -> dict:
+    change, note = corrector(contrast, brightness, sharpness)
+    return new_version(pid, base, change, note)
+
+
+def edit(pid: str, base: str, adjust=None, layers=()) -> dict:
+    """Everything the author did on the picture saved at once by the one «Зберегти» at its bottom left (user,
+    3 December 2026: «додаю… контрастність, різкість, потім і логотипчик… і плашку, тільки тоді… зберегти… все
+    збережеться»): the correction first, then each logo on top of it, untouched by it, as the page shows them."""
+    import store
+    steps = []
+    if adjust:
+        if not isinstance(adjust, dict):
+            raise store.StudioError("Невірні значення корекції", 400)
+        values = {k: adjust.get(k, 0) for k in ("contrast", "brightness", "sharpness")}
+        if any(values.values()):
+            steps.append(corrector(**values))
+    if not isinstance(layers, list) or len(layers) > 8:
+        raise store.StudioError("Невірні логотипи", 400)
+    for item in layers:
+        if not isinstance(item, dict):
+            raise store.StudioError("Невірні логотипи", 400)
+        steps.append(layer(pid, item.get("x"), item.get("y"), item.get("width"), item.get("image")))
+    if not steps:
+        raise store.StudioError("Немає змін для збереження", 400)
+
+    def change(picture):
+        for step, _ in steps:
+            picture = step(picture)
+        return picture
+    return new_version(pid, base, change, "; ".join(note for _, note in steps))

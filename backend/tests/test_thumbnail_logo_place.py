@@ -71,6 +71,16 @@ class PlaceTest(unittest.TestCase):
             with self.assertRaises(store.StudioError):
                 thumbnail_logo.adjust("p", "Превью v2.png", *bad)
 
+    def test_one_save_keeps_the_correction_and_every_logo(self):
+        Image.new("RGB", (1280, 720), (100, 100, 100)).save(self.work / "Превью v2.png")
+        result = thumbnail_logo.edit("p", "Превью v2.png", {"brightness": 30}, [{"x": 0.0, "y": 0.0, "width": 0.25}])
+        self.assertEqual(result["name"], "Превью v3.png")
+        with Image.open(self.work / "Превью v3.png") as made:
+            self.assertEqual(made.getpixel((10, 10))[:3], (255, 0, 0))       # the logo, not brightened
+            self.assertEqual(made.getpixel((1000, 600))[:3], (130, 130, 130))   # the picture, brightened
+        with self.assertRaises(store.StudioError):
+            thumbnail_logo.edit("p", "Превью v2.png", {"brightness": 0}, [])
+
 
 if __name__ == "__main__":
     unittest.main()

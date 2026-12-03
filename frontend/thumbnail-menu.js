@@ -18,7 +18,7 @@ function thumbnailMenuMarkup(item){
     `<span data-slot="compare"></span><span data-slot="plate"></span><span data-slot="own"></span>`+
     (original?`<button type="button" role="menuitemcheckbox" class="thumb-more-item thumb-adjust-toggle" aria-checked="false" aria-expanded="false">${icon('sliders')}<span>Корекція</span><i class="thumb-adjust-check" aria-hidden="true"></i></button><div class="thumb-adjust" hidden>`+
       [['contrast','Контраст',-50,50],['brightness','Яскравість',-50,50],['sharpness','Різкість',0,100]].map(([key,label,min,max])=>`<label class="thumb-adjust-row"><span>${label}</span><input type="range" min="${min}" max="${max}" step="1" value="0" data-key="${key}" title="Подвійний клік повертає 0"><output>0</output></label>`).join('')+
-      `<div class="thumb-adjust-actions"><button type="button" class="secondary thumb-adjust-cancel" disabled>Скинути</button><button type="button" class="primary thumb-adjust-save" disabled>Зберегти</button></div></div>`:'')+
+      `<div class="thumb-adjust-actions"><button type="button" class="secondary thumb-adjust-cancel" disabled>Скасувати</button></div></div>`:'')+
     `</div></div></div>`;
 }
 function bindThumbnailMenu(section,project,saved){
@@ -44,14 +44,28 @@ function bindThumbnailMenu(section,project,saved){
     box.querySelectorAll('input').forEach(input=>{input.value=values[input.dataset.key];input.nextElementSibling.textContent=(values[input.dataset.key]>0?'+':'')+values[input.dataset.key];});
     box.querySelectorAll('.thumb-adjust-actions button').forEach(b=>b.disabled=saving||!changed());
     frame.querySelector('.thumb-adjust-toggle')?.classList.toggle('is-changed',changed());
+    showBar();
   };
+  // the one «Зберегти» at the picture's bottom left saves everything done on it at once: the correction and each logo
+  // or plate laid on it (user, 3 December 2026: «зберегти… універсальна… для логотипу і всього… з лівої сторони
+  // знизу»); it shows only while there is something to save
+  const bar=document.createElement('div');bar.className='thumb-edit-bar';bar.hidden=true;
+  bar.innerHTML='<button type="button" class="primary thumb-edit-save">Зберегти</button>';
+  const layers=()=>[...(frame.thumbEdits||[])].map(tool=>tool.layer()).filter(Boolean);
+  function showBar(){
+    if(bar.parentNode!==frame)frame.append(bar);
+    bar.hidden=!(item?.name&&(changed()||layers().length));bar.querySelector('button').disabled=saving;
+  }
+  frame.addEventListener('thumb-edit-change',showBar);
   const reset=()=>{values={contrast:0,brightness:0,sharpness:0};paint();};
   const shut=()=>{const m=menu();if(m){m.hidden=true;frame.querySelector('.thumb-more-toggle')?.setAttribute('aria-expanded','false');}frame.classList.remove('is-menu-open');};
   const expand=open=>{const box=panel(),toggle=frame.querySelector('.thumb-adjust-toggle');if(!box)return;box.hidden=!open;toggle.setAttribute('aria-checked',String(open));toggle.setAttribute('aria-expanded',String(open));};
   const save=async()=>{
-    if(!changed()||saving||!item?.name)return;saving=true;paint();
+    const laid=layers();
+    if((!changed()&&!laid.length)||saving||!item?.name)return;saving=true;paint();
     try{
-      const result=await api(`/api/projects/${encodeURIComponent(project.id)}/thumbnail/adjust`,'POST',{base:item.name,...values});
+      const result=await api(`/api/projects/${encodeURIComponent(project.id)}/thumbnail/edit`,'POST',{base:item.name,adjust:changed()?values:null,layers:laid});
+      for(const tool of frame.thumbEdits||[])if(tool.layer())tool.done();
       reset();shut();status('Збережено: нова версія прев’ю стала обкладинкою.');saved(result.name);
     }catch(error){status(error.message,true);}
     finally{saving=false;paint();}
@@ -63,7 +77,7 @@ function bindThumbnailMenu(section,project,saved){
     if(toggle){const m=menu();if(!m)return;const show=m.hidden;m.hidden=!show;toggle.setAttribute('aria-expanded',String(show));frame.classList.toggle('is-menu-open',show);return;}
     if(event.target.closest('.thumb-adjust-toggle')){expand(panel()?.hidden);return;}   // the switch opens the sliders in the list
     if(event.target.closest('.thumb-adjust-cancel')){reset();return;}
-    if(event.target.closest('.thumb-adjust-save')){save();return;}
+    if(event.target.closest('.thumb-edit-save')){save();return;}
     if(event.target.closest('.thumb-adjust'))return;
     if(event.target.closest('.thumb-more-menu a,.thumb-more-menu button'))shut();   // another chosen item closes the menu
   });
