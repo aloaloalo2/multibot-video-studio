@@ -118,12 +118,15 @@ function organizeChannelSettings(channel){
     try{
       const data=await api(`/api/channels/${encodeURIComponent(channel.id)}/spending`);
       const money=v=>Number.isFinite(v)?'$'+(v<10?v.toFixed(2):v.toFixed(0)):'—';
-      const rows=[['claude_code','Claude ≈'],['openrouter','OpenRouter'],['heygen','HeyGen'],['elevenlabs','ElevenLabs'],['fishaudio','Fish Audio']]
-        .filter(([k])=>data.services[k]&&(data.services[k].month||data.services[k].day||data.services[k].previous));
-      const cell=v=>`<td>${money(v)}</td>`;
-      box.innerHTML=`<table class="ai-spend channel-spend-table"><thead><tr><th></th><th>Сьогодні</th><th>Місяць</th><th>Минулий</th></tr></thead><tbody>`
-        +(rows.length?rows.map(([k,name])=>`<tr><th>${name}</th>${cell(data.services[k].day)}${cell(data.services[k].month)}${cell(data.services[k].previous)}</tr>`).join(''):'<tr><th>Витрат ще немає</th><td></td><td></td><td></td></tr>')
-        +`<tr class="ai-spend-total"><th>Усього</th>${cell(data.total.day)}${cell(data.total.month)}${cell(data.total.previous)}</tr></tbody></table>`;   // no explanation under it (user, 25 November 2026: «удали це»)
+      const names=[['claude_code','Claude ≈'],['openrouter','OpenRouter'],['heygen','HeyGen'],['elevenlabs','ElevenLabs'],['fishaudio','Fish Audio']];
+      const monthNames=['Січень','Лютий','Березень','Квітень','Травень','Червень','Липень','Серпень','Вересень','Жовтень','Листопад','Грудень'];
+      // every month apart, the newest open on top and the closed ones folded (user, 3 December 2026)
+      const months=(data.months||[]).map((month,index)=>{
+        const [year,number]=month.month.split('-').map(Number);
+        const rows=names.filter(([k])=>month.services[k]).map(([k,name])=>`<tr><th>${name}</th><td>${money(month.services[k])}</td></tr>`).join('');
+        return `<details class="channel-spend-month"${index===0?' open':''}><summary><span>${monthNames[number-1]} ${year}</span><b>${money(month.total)}</b></summary><table class="ai-spend channel-spend-table"><tbody>${rows}</tbody></table></details>`;
+      }).join('');
+      box.innerHTML=`<p class="channel-spend-today">Сьогодні <b>${money(data.total.day)}</b></p>${months||'<p class="channel-spend-note">Витрат ще немає</p>'}`;
     }catch(error){box.innerHTML=`<p class="channel-spend-note">${error.message}</p>`;}
   }
   const avatarIcon=tabs.avatar.firstElementChild;

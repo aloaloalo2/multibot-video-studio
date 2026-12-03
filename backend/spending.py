@@ -260,10 +260,6 @@ def channel_summary(cid: str, now: float | None = None) -> dict:
     backfill(); backfill_claude(); backfill_videos()
     refresh_later()
     edges = windows(now)
-    # the month before too: the journal keeps every charge, and the panel shows it (user, 3 December 2026: «за прошлий
-    # місяць теж зберігаються дані?»)
-    first = datetime.fromtimestamp(edges["month"], timezone.utc)
-    edges["previous"] = (first - timedelta(days=1)).replace(day=1).timestamp()
     owners = project_channels()
     rate = (store.read_json(store.DATA_ROOT / "eleven-credit-usd.json", {}) or {}).get("credit_usd_rate")
     rows = {}
@@ -276,12 +272,15 @@ def channel_summary(cid: str, now: float | None = None) -> dict:
                     continue
                 channel = row.get("channel") or owners.get(row.get("project")) or (
                     str(row.get("project"))[8:] if str(row.get("project", "")).startswith("channel:") else None)
-                if channel == cid and (row.get("at") or 0) >= edges["previous"]:
+                if channel == cid:
                     rows[f"{row.get('provider')}:{row.get('project')}:{row.get('identity')}"] = row
     except OSError:
         pass
     names = ("claude_code", "openrouter", "heygen", "elevenlabs", "fishaudio")
-    totals = {name: {"day": 0.0, "month": 0.0, "previous": 0.0} for name in names}
+    totals = {name: {"day": 0.0, "month": 0.0} for name in names}
+    # every month the journal holds, newest first (user, 3 December 2026: «витрати по місяцях… згортаються… вверху
+    # самий новий»)
+    months: dict = {}
     for row in rows.values():
         provider, amount = row.get("provider"), row.get("amount")
         if provider not in totals or not isinstance(amount, (int, float)):
@@ -291,8 +290,10 @@ def channel_summary(cid: str, now: float | None = None) -> dict:
         for window in ("day", "month"):
             if row["at"] >= edges[window]:
                 totals[provider][window] += usd
-        if edges["previous"] <= row["at"] < edges["month"]:
-            totals[provider]["previous"] += usd
+        key = datetime.fromtimestamp(row["at"], timezone.utc).strftime("%Y-%m")
+        months.setdefault(key, {name: 0.0 for name in names})[provider] += usd
     services = {name: {k: round(v, 4) for k, v in values.items()} for name, values in totals.items()}
-    total = {window: round(sum(values[window] for values in services.values()), 4) for window in ("day", "month", "previous")}
-    return {"services": services, "total": total, "checked_at": now}
+    total = {window: round(sum(values[window] for values in services.values()), 4) for window in ("day", "month")}
+    history = [{"month": key, "services": {k: round(v, 4) for k, v in values.items()}, "total": round(sum(values.values()), 4)}
+               for key, values in sorted(months.items(), reverse=True)]
+    return {"services": services, "total": total, "months": history, "checked_at": now}
