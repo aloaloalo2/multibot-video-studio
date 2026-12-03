@@ -36,3 +36,17 @@ async function saveStudioRunway(){
   await api('/api/settings','PATCH',{settings:{publish_runway:input.checked}});input.dataset.saved=String(input.checked);
   if(typeof pollChannelActivity==='function')pollChannelActivity();
 }
+
+// The «+» to add a channel shows while the pointer is in the sidebar, from the «Канали» line down to the bottom of the
+// third channel, gaps included, so it never blinks between the rows (user, 3 December 2026)
+(function channelAddHover(){
+  const bar=document.getElementById('channel-sidebar');if(!bar)return;
+  const show=on=>bar.classList.toggle('show-channel-add',on);
+  bar.addEventListener('mousemove',event=>{
+    const heading=bar.querySelector('.channel-heading'),items=bar.querySelectorAll('.channel-list .channel-select');
+    if(!heading)return show(false);
+    const top=heading.getBoundingClientRect().top,last=items[Math.min(2,items.length-1)],bottom=last?last.getBoundingClientRect().bottom:heading.getBoundingClientRect().bottom;
+    show(event.clientY>=top&&event.clientY<=bottom+4);
+  });
+  bar.addEventListener('mouseleave',()=>show(false));
+})();

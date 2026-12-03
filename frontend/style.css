@@ -3907,3 +3907,6 @@ body.export-locked .project-name{cursor:text;user-select:text}
 /* no blinking while the pointer crosses the gaps between channels: the plus waits before it hides (user, 3 December 2026) */
 .channel-heading .channel-add{transition:opacity .15s ease .35s,background-color .12s,color .12s}
 #channel-sidebar:has(.channel-heading:hover,.channel-list>:nth-child(-n+3):hover) .channel-add{transition-delay:0s}
+/* the plus is shown by the pointer's height (frontend/studio-writing.js), not by :hover of the rows */
+#channel-sidebar .channel-heading .channel-add{opacity:0!important;transition:opacity .15s,background-color .12s,color .12s!important}
+#channel-sidebar.show-channel-add .channel-heading .channel-add,#channel-sidebar .channel-heading .channel-add:focus-visible{opacity:1!important}
