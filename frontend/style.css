@@ -3913,3 +3913,4 @@ body.export-locked .project-name{cursor:text;user-select:text}
 
 /* a 24/7 stream channel sees only the automation of streams, the others not the stream library (user, 3 December 2026) */
 .channel-settings-open[data-project-type="stream_24_7"] .auto-step.not-stream,.channel-settings-open[data-project-type="stream_24_7"] .auto-switch.not-stream,.channel-settings-open:not([data-project-type="stream_24_7"]) .auto-switch.stream-only{display:none!important}
+.export-hours{display:inline-flex;align-items:center;gap:6px}.export-hours button{width:20px;height:20px;border-radius:50%;border:1px solid var(--line,#444);background:transparent;color:inherit;font:inherit;line-height:1;padding:0;cursor:pointer}.export-hours button:hover{background:var(--ui-outline-hover,#333)}

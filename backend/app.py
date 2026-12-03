@@ -930,7 +930,7 @@ def _render_worker(job: dict, render_manifest: Path, staging: Path, destination:
                     guard.close()
 
 
-def start_export(project: dict, confirmation: bool, bitrate=None, prepared: str | None = None, stream_optimized=False, youtube_long=False) -> dict:
+def start_export(project: dict, confirmation: bool, bitrate=None, prepared: str | None = None, stream_optimized=False, youtube_long=False, youtube_hours=None) -> dict:
     """`prepared` is the id of the job _prepare_then_export showed while it rendered the motion code: the export keeps it,
     so the card, the channel's check and the export list follow one job."""
     if confirmation is not True:
@@ -971,7 +971,11 @@ def start_export(project: dict, confirmation: bool, bitrate=None, prepared: str 
         cycle = float(manifest.get('duration') or 0)
         if cycle <= 0:
             raise store.StudioError('Не вдалося визначити тривалість циклу.', 409)
-        manifest['youtube_seconds'] = round(max(1, math.floor(YOUTUBE_LONG_LIMIT / cycle)) * cycle, 3)
+        # the author picks the length in hours, 7 by default (3 December 2026)
+        limit = YOUTUBE_LONG_LIMIT
+        if isinstance(youtube_hours, (int, float)) and not isinstance(youtube_hours, bool) and youtube_hours > 0:
+            limit = min(YOUTUBE_LONG_LIMIT, float(youtube_hours) * 3600)
+        manifest['youtube_seconds'] = round(max(1, math.floor(limit / cycle)) * cycle, 3)
         manifest['keep_stream_copy'] = stream_optimized
     jid = prepared or uuid.uuid4().hex[:24]
     output_folder = Path(project["episode_path"])
@@ -3152,7 +3156,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.json_response({"job": start_export(project, body.get("confirm_export") is True,
                                                            int(bitrate) if isinstance(bitrate, (int, float)) else None,
                                                            stream_optimized=body.get('stream_optimized') is True,
-                                                           youtube_long=body.get('youtube_long') is True)}, 202)
+                                                           youtube_long=body.get('youtube_long') is True, youtube_hours=body.get('youtube_hours'))}, 202)
         match = re.fullmatch(r"/api/jobs/([0-9a-f]{24})/cancel", path)
         if match and method == 'POST':
             return self.json_response({'job': cancel_export(match.group(1))}, 202)

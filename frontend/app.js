@@ -354,6 +354,8 @@ function updateProjectDeleteButton(card,kind){
 let hiddenActivityPoll=0;
 let tabWorkCount=0;
 function paintTabTitle(count=tabWorkCount){tabWorkCount=count;document.title=(count?`⏳${count} · `:'')+'VideoKey Studio';}
+function youtubeSeconds(hours){return Math.min(42610,hours*3600);}
+function youtubeHoursLabel(hours){return hours>=12?'11:50 год':`${hours} год`;}
 async function pollChannelActivity(){
   if(channelActivityPending)return;
   if(document.hidden){if(Date.now()-hiddenActivityPoll<20000)return;hiddenActivityPoll=Date.now();}
@@ -2146,8 +2148,10 @@ async function openExport() {
   const gaps=visualGaps(),shownGaps=gaps.slice(0,6);
   const gapWarning=gaps.length?`<div class="export-gaps" role="note"><p><strong>Без кадру: ${gaps.length} ${gaps.length===1?'місце':gaps.length<5?'місця':'місць'}.</strong> У готовому відео там буде порожній екран.</p><div class="export-gap-list">${shownGaps.map((gap,index)=>`<button type="button" data-gap="${index}">${clock(gap.start)}–${clock(gap.end)}</button>`).join('')}${gaps.length>shownGaps.length?`<span>і ще ${gaps.length-shownGaps.length}</span>`:''}</div></div>`:'';
   const streamMode=state.channel?.settings?.stream_24_7===true;
+  let youtubeHours=7;   // the long YouTube copy: 7 hours by default, ± an hour up to YouTube's limit (user, 3 December 2026)
+  setTimeout(()=>{for(const button of document.querySelectorAll('.export-hours button'))button.onclick=event=>{event.preventDefault();event.stopPropagation();youtubeHours=Math.min(12,Math.max(1,youtubeHours+Number(button.dataset.hours)));$('export-hours-value').textContent=youtubeHoursLabel(youtubeHours);$('export-youtube-size').textContent=exportSize(4000000,youtubeSeconds(youtubeHours));$('export-youtube-long').checked=true;};},0);
   const options=streamMode
-    ? `<fieldset class="export-quality"><legend>Виберіть формати експорту</legend><label class="export-quality-option"><input type="checkbox" id="export-stream-optimized" checked><span><b>Stream Studio</b><small>${clock(state.project.duration)} · Оптимізований H.265</small></span><em >${exportSize(state.project.stream_live_bitrate || 23600000)}</em></label><label class="export-quality-option"><input type="checkbox" id="export-youtube-long"><span><b>YouTube</b><small>11:50:10 · Повтор усього ролика</small></span><em>${exportSize(4000000,42610)}</em></label></fieldset>`
+    ? `<fieldset class="export-quality"><legend>Виберіть формати експорту</legend><label class="export-quality-option"><input type="checkbox" id="export-stream-optimized" checked><span><b>Stream Studio</b><small>${clock(state.project.duration)} · Оптимізований H.265</small></span><em >${exportSize(state.project.stream_live_bitrate || 23600000)}</em></label><label class="export-quality-option"><input type="checkbox" id="export-youtube-long"><span><b>YouTube</b><small><span class="export-hours"><button type="button" data-hours="-1" aria-label="На годину менше">−</button><span id="export-hours-value">${youtubeHoursLabel(7)}</span><button type="button" data-hours="1" aria-label="На годину більше">+</button></span> · Повтор усього ролика</small></span><em id="export-youtube-size">${exportSize(4000000,youtubeSeconds(7))}</em></label></fieldset>`
     : exportQualityHtml();   // the Stream Studio copy is a choice of a 24/7 channel only (user, 2 December 2026)
   modal('Експорт',`${gapWarning}${options}<div id="render-state" aria-live="polite"></div>`,[{label:'Почати експорт',icon:'export',primary:true,run:async()=>{
     if(streamMode&&!$('export-stream-optimized').checked&&!$('export-youtube-long').checked){
@@ -2164,7 +2168,7 @@ async function openExport() {
       if(state.project?.id!==projectId)throw new Error('Відкрийте експорт для поточного випуску.');
       const capabilities=await api('/api/health');
       if(!capabilities.export_queue)throw new Error('Черга експорту стане доступною після безпечного перезапуску студії. Поточний експорт продовжує працювати.');
-      const result=await api(`/api/projects/${encodeURIComponent(projectId)}/export`,'POST',{confirm_export:true,stream_optimized:$('export-stream-optimized')?.checked===true,youtube_long:$('export-youtube-long')?.checked===true,...(quality?{video_bitrate:Number(quality.value)}:{})});
+      const result=await api(`/api/projects/${encodeURIComponent(projectId)}/export`,'POST',{confirm_export:true,stream_optimized:$('export-stream-optimized')?.checked===true,youtube_long:$('export-youtube-long')?.checked===true,youtube_hours:youtubeHours,...(quality?{video_bitrate:Number(quality.value)}:{})});
       if(!result.job?.id)throw new Error('Сервер не повернув завдання експорту.');
       if(state.project?.id===projectId){
         state.job=result.job;updateExportLock();
