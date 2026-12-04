@@ -20,8 +20,15 @@ import store
 FOLDER = "Аватар"
 NAME = "avatar.png"
 TIMEOUT = 15 * 60
-# the pose the author likes: the Космос PRO host (user: «сидить так під наклоном чуть-чуть, в камеру дивиться»)
+# the looks the author likes, shown to Codex beside the identity: the Космос PRO host for the pose (user: «сидить так
+# під наклоном чуть-чуть, в камеру дивиться») and Karl for how close he is (user, 4 December 2026: «як він близько до
+# екрану»)
 POSE_CHANNEL = "2ddc1e61e4d6108e"
+FRAMING_CHANNEL = "4430949dcd32288d"
+STYLE_REFS = (
+    (POSE_CHANNEL, "pose.jpg", "the reference ONLY for the pose: relaxed, the body turned a little, the head slightly tilted, leaning in, eyes on the lens"),
+    (FRAMING_CHANNEL, "framing.jpg", "the reference ONLY for the framing: very close to the camera, the face large in the upper middle of the frame, head and shoulders, a microphone on an arm in the near foreground"),
+)
 ACTIVE: set[str] = set()
 LOCK = threading.Lock()
 WISHES_MAX = 1500
@@ -35,10 +42,9 @@ Change everything else a little, so the photo is clearly a different shot of the
 - A new camera angle and a new pose. The person NEVER sits straight and square to the camera. The body and shoulders are
   turned a little to one side, the head is slightly tilted, and the person leans a little towards the camera while
   looking straight into the lens, calm and attentive, like a host talking to the viewer from a home studio.
-- Use the second image ONLY as the reference for this relaxed, slightly tilted, leaning-in pose and the close webcam-like
-  framing. Do not copy that person's face, hair, clothes or room.
-- The framing can be a little closer than in the identity reference: head and upper chest, the face large in the frame.
-- A slightly different background: the same kind of place, but other details, another arrangement, softer and out of
+- The framing is close, like a host sitting near the camera: head and shoulders, the face large in the frame, a
+  microphone on an arm in the near foreground.
+{references}- A slightly different background: the same kind of place, but other details, another arrangement, softer and out of
   focus behind the person.
 - Slightly different clothes of the same style and colour family.
 
@@ -119,26 +125,30 @@ def file(cid: str, name: str | None) -> Path:
     raise store.StudioError("Файл не знайдено", 404)
 
 
-def brief(wishes: str) -> str:
-    text = RULES
+def brief(wishes: str, roles: list[str] | None = None) -> str:
+    lines = [f"- Image {n} is {role}. Do not copy that person's face, hair, clothes or room." for n, role in enumerate(roles or [], 2)]
+    text = RULES.replace("{references}", "\n".join(lines) + "\n" if lines else "")
     if wishes:
         text += "\n\nThe author's wishes for this photo (follow them unless they ask to change the face):\n" + wishes
     return text + f'\n\nUse the built-in image generation tool and make exactly one image. Save it in the current working directory as "{NAME}" and reply only with the saved path.'
 
 
-def refs(cid: str, work: Path) -> list[Path]:
-    own = _photo(cid, _avatar(cid))
+def refs(cid: str, work: Path) -> tuple[list[Path], list[str]]:
+    """The identity photo first, then the liked pose and framing (not for their own channel); the prompt names each."""
     identity = work / "identity.jpg"
-    shutil.copyfile(own, identity)
-    result = [identity]
-    pose = _avatar(POSE_CHANNEL)
-    if pose and cid != POSE_CHANNEL:
+    shutil.copyfile(_photo(cid, _avatar(cid)), identity)
+    images, roles = [identity], []
+    for other, name, role in STYLE_REFS:
+        avatar = _avatar(other)
+        if not avatar or other == cid:
+            continue
         try:
-            shutil.copyfile(_photo(POSE_CHANNEL, pose), work / "pose.jpg")
-            result.append(work / "pose.jpg")
+            shutil.copyfile(_photo(other, avatar), work / name)
         except Exception:
-            pass   # the pose is also told in words
-    return result
+            continue   # the pose and framing are also told in words
+        images.append(work / name)
+        roles.append(role)
+    return images, roles
 
 
 def draw(prompt: str, images: list[Path], work: Path) -> subprocess.CompletedProcess:
@@ -164,10 +174,11 @@ def one(cid: str, wishes: str, work: Path) -> Path:
     avatar = _avatar(cid)
     if not avatar:
         raise store.StudioError("У каналу немає аватара HeyGen", 404)
-    prompt = brief(wishes)
+    images, roles = refs(cid, work)
+    prompt = brief(wishes, roles)
     (work / "prompt.txt").write_text(prompt, encoding="utf-8")
     try:
-        result = draw(prompt, refs(cid, work), work)
+        result = draw(prompt, images, work)
     except subprocess.TimeoutExpired:
         raise store.StudioError("Codex не намалював аватар за 15 хвилин", 504) from None
     except OSError as error:

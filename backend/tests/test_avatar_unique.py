@@ -65,7 +65,9 @@ class AvatarUniqueTest(unittest.TestCase):
         prompt, images = self.calls[0]
         self.assertIn("NEVER sits straight", prompt)
         self.assertIn("у светрі", prompt)
-        self.assertEqual(images[0], "identity.jpg")
+        self.assertEqual(images, ["identity.jpg", "pose.jpg", "framing.jpg"])
+        self.assertIn("Image 2 is the reference ONLY for the pose", prompt)
+        self.assertIn("Image 3 is the reference ONLY for the framing", prompt)
         listing = avatar_unique.listing()
         self.assertIn("look=look456", listing["avatars"][0]["photo_url"])
         self.assertEqual(listing["avatars"][0]["made"][0]["name"], files[0].name)
