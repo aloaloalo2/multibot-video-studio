@@ -16,7 +16,7 @@ import heygen_avatars  # noqa: E402
 import store  # noqa: E402
 
 CID = "b" * 16
-AVATAR = {"heygen_avatar": {"id": "group123", "name": "Карл"}}
+AVATAR = {"heygen_avatar": {"id": "group123", "name": "Карл", "look": {"id": "look456"}}}
 
 
 class AvatarUniqueTest(unittest.TestCase):
@@ -39,7 +39,9 @@ class AvatarUniqueTest(unittest.TestCase):
                         patch.object(store, "get_channel_folder", return_value=self.channel),
                         patch.object(store, "read_channel_settings", return_value=AVATAR),
                         patch.object(store, "list_channels", return_value=[{"id": CID, "name": "Karl"}]),
-                        patch.object(heygen_avatars, "cached_photo", return_value=photo),
+                        patch.object(store, "channel_record", return_value={"name": "Karl"}),
+                        patch.object(heygen_avatars, "cached_photo", side_effect=AssertionError("the starred look, not the group")),
+                        patch.object(heygen_avatars, "look_photo", return_value=photo),
                         patch.object(channel_plate, "codex", return_value=codex),
                         patch.object(avatar_unique, "draw", side_effect=draw)):
             patcher.start()
@@ -59,12 +61,13 @@ class AvatarUniqueTest(unittest.TestCase):
         self.assertEqual(job["status"], "done")
         files = list((self.channel / "Аватар").glob("*.png"))
         self.assertEqual(len(files), 1)
-        self.assertRegex(files[0].name, r"^\d{4}-\d{2}-\d{2} \d{2}-\d{2} Карл\.png$")
+        self.assertRegex(files[0].name, r"^\d{4}-\d{2}-\d{2} \d{2}-\d{2} Karl\.png$")
         prompt, images = self.calls[0]
         self.assertIn("NEVER sits straight", prompt)
         self.assertIn("у светрі", prompt)
         self.assertEqual(images[0], "identity.jpg")
         listing = avatar_unique.listing()
+        self.assertIn("look=look456", listing["avatars"][0]["photo_url"])
         self.assertEqual(listing["avatars"][0]["made"][0]["name"], files[0].name)
         self.assertEqual(avatar_unique.file(CID, files[0].name), files[0])
 

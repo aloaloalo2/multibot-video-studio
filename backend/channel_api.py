@@ -27,6 +27,9 @@ def get(self, path, query, *, ensure_idle):
     photo = re.fullmatch(r'/api/channels/([0-9a-f]{16})/heygen-avatar-photo', path)
     if photo:
         store.get_channel_folder(photo.group(1), include_disabled=True)
+        look = (query.get('look') or [None])[0]
+        if look:
+            return self.serve_media(heygen_avatars.look_photo(photo.group(1), look), cache=True)
         return self.serve_media(heygen_avatars.cached_photo(photo.group(1), (query.get('id') or [None])[0]), cache=True)
     avatar_gallery = re.fullmatch(r'/api/channels/([0-9a-f]{16})/heygen-avatars(/selected)?', path)
     if avatar_gallery:

@@ -55,6 +55,18 @@ def job_path() -> Path:
     return store.DATA_ROOT / "avatar-unique" / "job.json"
 
 
+def _look(avatar: dict) -> str | None:
+    """The look starred in the channel's settings, else the avatar's own id."""
+    look = avatar.get("look") if isinstance(avatar.get("look"), dict) else {}
+    return look.get("id") or None
+
+
+def _photo(cid: str, avatar: dict) -> Path:
+    import heygen_avatars
+    look = _look(avatar)
+    return heygen_avatars.look_photo(cid, look) if look else heygen_avatars.cached_photo(cid, avatar["id"])
+
+
 def _avatar(cid: str) -> dict | None:
     try:
         avatar = store.read_channel_settings(store.get_channel_folder(cid), {}).get("heygen_avatar")
@@ -91,7 +103,7 @@ def listing() -> dict:
         if not avatar:
             continue
         avatars.append({"channel_id": channel["id"], "channel_name": channel["name"], "avatar_name": avatar.get("name") or "",
-                        "photo_url": f"/api/channels/{channel['id']}/heygen-avatar-photo?id={avatar['id']}",
+                        "photo_url": f"/api/channels/{channel['id']}/heygen-avatar-photo?" + (f"look={_look(avatar)}" if _look(avatar) else f"id={avatar['id']}"),
                         "made": _made(channel["id"])})
     return {"avatars": avatars, "job": state()}
 
@@ -115,15 +127,14 @@ def brief(wishes: str) -> str:
 
 
 def refs(cid: str, work: Path) -> list[Path]:
-    import heygen_avatars
-    own = heygen_avatars.cached_photo(cid, _avatar(cid)["id"])
+    own = _photo(cid, _avatar(cid))
     identity = work / "identity.jpg"
     shutil.copyfile(own, identity)
     result = [identity]
     pose = _avatar(POSE_CHANNEL)
     if pose and cid != POSE_CHANNEL:
         try:
-            shutil.copyfile(heygen_avatars.cached_photo(POSE_CHANNEL, pose["id"]), work / "pose.jpg")
+            shutil.copyfile(_photo(POSE_CHANNEL, pose), work / "pose.jpg")
             result.append(work / "pose.jpg")
         except Exception:
             pass   # the pose is also told in words
@@ -171,7 +182,11 @@ def one(cid: str, wishes: str, work: Path) -> Path:
             image = picture.convert("RGB")
     except (UnidentifiedImageError, OSError):
         raise store.StudioError("Codex зберіг не картинку", 502) from None
-    path = target(cid, avatar.get("name") or "")
+    try:   # the channel's name says whose avatar it is; HeyGen's names are often a bare number
+        label = store.channel_record(store.get_channel_folder(cid))["name"]
+    except Exception:
+        label = avatar.get("name") or ""
+    path = target(cid, label)
     part = path.with_name(path.name + ".part")
     image.save(part, "PNG")
     part.replace(path)

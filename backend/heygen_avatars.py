@@ -152,3 +152,32 @@ def cached_photo(channel_id, group_id):
         if old != target:
             old.unlink(missing_ok=True)
     return target
+
+
+def look_photo(channel_id, look_id):
+    """The picture of the chosen look (the one starred in the channel's settings), kept in the channel's data like the
+    avatar's own picture: the avatar uniqualization starts from it (user, 4 December 2026: «не ті що я виділив
+    зірочкою»; the avatar group's picture is another look)."""
+    import re
+    import urllib.request
+    import store
+    if not isinstance(look_id, str) or not re.fullmatch(r'[A-Za-z0-9_-]{4,80}', look_id):
+        raise StudioError('Невірний образ аватара', 400)
+    folder = store.DATA_ROOT / 'channels' / channel_id
+    target = folder / f'heygen-look-{look_id}.jpg'
+    if target.is_file() and target.stat().st_size:
+        return target
+    result = _read(f'/v3/avatars/looks/{quote(look_id, safe="")}')
+    row = result.get('data') if isinstance(result, dict) else None
+    url = _preview_url(row.get('preview_image_url')) if isinstance(row, dict) and row.get('id') == look_id else None
+    if not url:
+        raise StudioError('У образу HeyGen немає фото', 404)
+    folder.mkdir(parents=True, exist_ok=True)
+    part = target.with_suffix('.part')
+    with urllib.request.urlopen(url, timeout=30) as response, part.open('wb') as out:
+        out.write(response.read(20_000_000))
+    part.replace(target)
+    for old in folder.glob('heygen-look-*.jpg'):   # a former look's picture goes
+        if old != target:
+            old.unlink(missing_ok=True)
+    return target
