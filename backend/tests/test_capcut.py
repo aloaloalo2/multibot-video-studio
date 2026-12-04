@@ -88,12 +88,13 @@ class CapcutCodeSideTest(unittest.TestCase):
 
     def test_a_code_block_side_is_detected(self):
         import app
+        import capcut_previews  # noqa: E402
         project = {"scene_groups": [{"id": "a", "clip_ids": ["p"]}, {"id": "b", "clip_ids": ["r"]}, {"id": "c", "clip_ids": ["q"]}],
                    "tracks": [{"clips": [{"id": "p", "kind": "image", "title": "Кадр 1"},
                                          {"id": "r", "kind": "animation", "title": "Razgon · кадр 002"},
                                          {"id": "q", "kind": "image", "title": "Кадр 3"}]}]}
-        self.assertTrue(app.capcut_touches_code(project, {"from_ref": "group:a", "to_ref": "group:b"}))
-        self.assertFalse(app.capcut_touches_code(project, {"from_ref": "group:a", "to_ref": "group:c"}))
+        self.assertTrue(capcut_previews.capcut_touches_code(project, {"from_ref": "group:a", "to_ref": "group:b"}))
+        self.assertFalse(capcut_previews.capcut_touches_code(project, {"from_ref": "group:a", "to_ref": "group:c"}))
 
 
 
@@ -105,6 +106,7 @@ class RazgonWindowTest(unittest.TestCase):
         import tempfile
         from unittest import mock
         import app
+        import capcut_previews  # noqa: E402
         import joins as joins_module
         frame_index = lambda seconds, fps: int(seconds * fps + .5 + 1e-8)
         with tempfile.TemporaryDirectory() as temp:
@@ -126,7 +128,7 @@ class RazgonWindowTest(unittest.TestCase):
             with mock.patch.object(app.store, "razgon_link", return_value={"project": str(razgon)}), \
                     mock.patch.object(app.store, "cache_dir", return_value=root / "cache"), \
                     mock.patch.object(app.subprocess, "run", side_effect=run):
-                app.razgon_windows(project, join, manifest, 1280)
+                capcut_previews.razgon_windows(project, join, manifest, 1280)
             begin, end = joins_module.window(join)
             command = calls[0]
             first, last = float(command[command.index("--from") + 1]), float(command[command.index("--to") + 1])
@@ -145,6 +147,7 @@ class CapcutReadyFilmTest(unittest.TestCase):
         import tempfile
         from unittest.mock import patch
         import app
+        import capcut_previews  # noqa: E402
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             (root / 'capcut-cache').mkdir()
@@ -155,17 +158,17 @@ class CapcutReadyFilmTest(unittest.TestCase):
             join = p['join_transitions'][0]
             url = '/api/capcut/media/' + film.name
             with patch.object(store, 'DATA_ROOT', root), patch.object(store, 'project_dir', lambda pid: root / pid), \
-                 patch.dict(app.CAPCUT_READY, {}, clear=True), patch.dict(app.CAPCUT_URLS, {}, clear=True):
-                app.capcut_mark_ready('x', join, url, p)
-                ready = app.capcut_ready(p)
-                self.assertEqual(app.capcut_ready_urls(p, ready), {join['id']: url})
-                app.CAPCUT_READY.clear(); app.CAPCUT_URLS.clear()   # a restart: only the saved list is left
-                ready = app.capcut_ready(p)
-                self.assertEqual(app.capcut_ready_urls(p, ready), {join['id']: url})
+                 patch.dict(capcut_previews.CAPCUT_READY, {}, clear=True), patch.dict(capcut_previews.CAPCUT_URLS, {}, clear=True):
+                capcut_previews.capcut_mark_ready('x', join, url, p)
+                ready = capcut_previews.capcut_ready(p)
+                self.assertEqual(capcut_previews.capcut_ready_urls(p, ready), {join['id']: url})
+                capcut_previews.CAPCUT_READY.clear(); capcut_previews.CAPCUT_URLS.clear()   # a restart: only the saved list is left
+                ready = capcut_previews.capcut_ready(p)
+                self.assertEqual(capcut_previews.capcut_ready_urls(p, ready), {join['id']: url})
                 p['tracks'][1]['clips'][0]['keyframes'] = [{'time': 0, 'scale': 1.1}]   # the frame after the seam moves now
-                self.assertEqual(app.capcut_ready_urls(p, app.capcut_ready(p)), {})
+                self.assertEqual(capcut_previews.capcut_ready_urls(p, capcut_previews.capcut_ready(p)), {})
                 # nor is it marked drawn: it stayed blue and played nothing (28 November 2026: «нема переходу хоча є синій»)
-                self.assertEqual(app.capcut_ready(p), [])
+                self.assertEqual(capcut_previews.capcut_ready(p), [])
                 film.unlink()
-                app.CAPCUT_READY.clear(); app.CAPCUT_URLS.clear()
-                self.assertEqual(app.capcut_ready(p), [])   # its film gone, the seam is drawn again
+                capcut_previews.CAPCUT_READY.clear(); capcut_previews.CAPCUT_URLS.clear()
+                self.assertEqual(capcut_previews.capcut_ready(p), [])   # its film gone, the seam is drawn again

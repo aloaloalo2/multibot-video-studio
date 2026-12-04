@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import app  # noqa: E402
+import capcut_previews  # noqa: E402
 import export_queue  # noqa: E402
 import joins  # noqa: E402
 import motion_code  # noqa: E402
@@ -57,17 +58,17 @@ class WarmUpWaitsTest(unittest.TestCase):
             drawn.append((join_id, bool(working), getattr(motion_code._CALM, "on", False)))
             return {}
 
-        app.CAPCUT_WARMED.pop("warm-calm", None)
+        capcut_previews.CAPCUT_WARMED.pop("warm-calm", None)
         with patch.object(app.store, "load_project", return_value=project), patch.object(export_queue, "active_export", return_value=None), \
-                patch.object(export_queue, "exports_working", side_effect=exporting), patch.object(app, "capcut_transition_preview", side_effect=preview), \
+                patch.object(export_queue, "exports_working", side_effect=exporting), patch.object(capcut_previews, "capcut_transition_preview", side_effect=preview), \
                 patch.object(app.time, "sleep", lambda seconds: None), patch.object(app, "UPDATE_RESTARTING", False):
-            app.warm_capcut("warm-calm", project)
+            capcut_previews.warm_capcut("warm-calm", project)
             deadline = time.monotonic() + 5
-            while "warm-calm" in app.CAPCUT_WARMING and time.monotonic() < deadline:
+            while "warm-calm" in capcut_previews.CAPCUT_WARMING and time.monotonic() < deadline:
                 time.sleep(.01)
         self.assertEqual(drawn, [("j1", False, True)])   # after the export's last moment, with the calm mark on
-        self.assertEqual(app.CAPCUT_WARMED.get("warm-calm"), 7)
-        app.CAPCUT_WARMED.pop("warm-calm", None)
+        self.assertEqual(capcut_previews.CAPCUT_WARMED.get("warm-calm"), 7)
+        capcut_previews.CAPCUT_WARMED.pop("warm-calm", None)
 
     def test_the_warm_up_stops_once_the_editor_no_longer_asks_and_the_next_question_starts_it_again(self):
         kind = sorted(joins.CAPCUT)[0]
@@ -77,28 +78,28 @@ class WarmUpWaitsTest(unittest.TestCase):
 
         def preview(given, join_id):
             drawn.append(join_id)
-            app.CAPCUT_ASKED["warm-left"] = time.monotonic() - app.CAPCUT_LEFT - 1   # the author leaves the episode
+            capcut_previews.CAPCUT_ASKED["warm-left"] = time.monotonic() - capcut_previews.CAPCUT_LEFT - 1   # the author leaves the episode
             return {}
 
         def finished():
             deadline = time.monotonic() + 5
-            while "warm-left" in app.CAPCUT_WARMING and time.monotonic() < deadline:
+            while "warm-left" in capcut_previews.CAPCUT_WARMING and time.monotonic() < deadline:
                 time.sleep(.01)
 
-        app.CAPCUT_WARMED.pop("warm-left", None)
+        capcut_previews.CAPCUT_WARMED.pop("warm-left", None)
         with patch.object(app.store, "load_project", return_value=project), patch.object(export_queue, "active_export", return_value=None), \
-                patch.object(export_queue, "exports_working", return_value=False), patch.object(app, "capcut_transition_preview", side_effect=preview), \
+                patch.object(export_queue, "exports_working", return_value=False), patch.object(capcut_previews, "capcut_transition_preview", side_effect=preview), \
                 patch.object(app, "UPDATE_RESTARTING", False):
-            app.warm_capcut("warm-left", project)
+            capcut_previews.warm_capcut("warm-left", project)
             finished()
             first = len(drawn)
             self.assertLess(first, len(seams))   # the seams already taken are finished, the rest wait
-            self.assertNotIn("warm-left", app.CAPCUT_WARMED)
-            app.warm_capcut("warm-left", project)   # the editor asks again: the pass starts again
+            self.assertNotIn("warm-left", capcut_previews.CAPCUT_WARMED)
+            capcut_previews.warm_capcut("warm-left", project)   # the editor asks again: the pass starts again
             finished()
         self.assertGreater(len(drawn), first)
-        app.CAPCUT_WARMED.pop("warm-left", None)
-        app.CAPCUT_ASKED.pop("warm-left", None)
+        capcut_previews.CAPCUT_WARMED.pop("warm-left", None)
+        capcut_previews.CAPCUT_ASKED.pop("warm-left", None)
 
     def test_only_an_export_being_made_counts_a_waiting_one_does_not(self):
         with export_queue.JOBS_LOCK:
