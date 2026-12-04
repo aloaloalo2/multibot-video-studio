@@ -49,7 +49,9 @@ def start_directly(app: Path) -> bool:
     try:
         LOG.parent.mkdir(parents=True, exist_ok=True)
         with open(LOG, "ab") as log:
-            process = subprocess.Popen(["/usr/bin/python3", "-u", "backend/app.py", "--host", "127.0.0.1", "--port", "8770"],
+            venv = app / ".venv" / "bin" / "python3"   # the studio's own Python 3.13 when it has one (4 December 2026)
+            python = str(venv) if venv.is_file() else "/usr/bin/python3"
+            process = subprocess.Popen([python, "-u", "backend/app.py", "--host", "127.0.0.1", "--port", "8770"],
                                        cwd=app, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
     except OSError:
         return False

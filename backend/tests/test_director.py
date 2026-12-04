@@ -191,11 +191,13 @@ class DirectorTest(unittest.TestCase):
         cli=Path(self.tmp.name)/'fake-claude'
         child_pid=Path(self.tmp.name)/'background.pid'
         result={'type':'result','subtype':'success','is_error':False,'result':'45 frames ready','total_cost_usd':1.25}
-        cli.write_text(f'#!{sys.executable}\nimport subprocess,sys,time,json\n'
+        script=Path(self.tmp.name)/'fake-claude.py'
+        script.write_text('import subprocess,sys,time,json\n'
             f'child=subprocess.Popen([sys.executable,"-c","import time; time.sleep(60)"],start_new_session=True)\n'
             f'open({str(child_pid)!r},"w").write(str(child.pid))\n'
             f'print({json.dumps(json.dumps(result))},flush=True)\n'
             'time.sleep(60)\n')
+        cli.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{script}" "$@"\n')   # the interpreter's path may hold a space: no shebang to it
         cli.chmod(0o700)
         started=time.monotonic()
         with patch.object(director,'RESULT_EXIT_GRACE',.1),patch('spend_report.record_later'):
@@ -217,9 +219,11 @@ class DirectorTest(unittest.TestCase):
         cli=Path(self.tmp.name)/'fake-claude'
         seen=Path(self.tmp.name)/'seen.json'
         result={'type':'result','subtype':'success','is_error':False,'result':'ok','total_cost_usd':.1}
-        cli.write_text(f'#!{sys.executable}\nimport sys,json\n'
+        script=Path(self.tmp.name)/'fake-claude.py'
+        script.write_text('import sys,json\n'
             f'json.dump({{"argv":sys.argv[1:],"stdin":sys.stdin.read()}},open({str(seen)!r},"w"))\n'
             f'print({json.dumps(json.dumps(result))},flush=True)\n')
+        cli.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{script}" "$@"\n')   # the interpreter's path may hold a space: no shebang to it
         cli.chmod(0o700)
         brief='Правило кадрів. '*400
         with patch('spend_report.record_later'):

@@ -45,6 +45,34 @@ def run(command, **kw):
     return subprocess.run(command, capture_output=True, text=True, **kw)
 
 
+VENV = ROOT / ".venv"
+PYTHON = "python@3.13"
+
+
+def in_venv() -> bool:
+    return sys.prefix != getattr(sys, "base_prefix", sys.prefix)
+
+
+def studio_python(install: bool, argv) -> None:
+    """The studio runs on its own Python 3.13 in `.venv` (4 December 2026: the system's Python 3.9 gets no fixes any
+    more and runs the server's code slower). --install makes it from Homebrew's python@3.13 and puts the packages in;
+    then, and whenever `.venv` is there, the doctor goes on in it so that it checks the Python the server will run on."""
+    if in_venv() or sys.platform != "darwin":
+        return
+    venv_python = VENV / "bin" / "python3"
+    if not venv_python.is_file() and install:
+        brew = shutil.which("brew") or next((p for p in ("/opt/homebrew/bin/brew", "/usr/local/bin/brew") if Path(p).is_file()), None)
+        if brew:
+            run([brew, "install", PYTHON], timeout=3600)
+            base = Path(brew).parent / "python3.13"
+            if base.is_file():
+                run([str(base), "-m", "venv", str(VENV)], timeout=600)
+    if venv_python.is_file():
+        if install:
+            run([str(venv_python), "-m", "pip", "install", "-q", "-r", str(ROOT / "requirements.txt")], timeout=1800)
+        os.execv(str(venv_python), [str(venv_python), str(Path(__file__).resolve()), *(sys.argv[1:] if argv is None else argv)])
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--install", action="store_true", help="встановити те, чого бракує і що можна поставити без автора")
@@ -59,11 +87,11 @@ def main(argv=None) -> int:
     if importlib.util.find_spec(speech) is None:
         absent.append("mlx-whisper" if APPLE else "faster-whisper")
     if absent and args.install:
-        run([sys.executable, "-m", "pip", "install", "--user", "-r", str(ROOT / "requirements.txt")], timeout=1800)
+        run([sys.executable, "-m", "pip", "install", *([] if in_venv() else ["--user"]), "-r", str(ROOT / "requirements.txt")], timeout=1800)
         absent = [name for name in absent if importlib.util.find_spec(name.split("==")[0].replace("-", "_").replace("Pillow", "PIL")) is None]
     for module, pip, needed in PACKAGES + [(speech, speech.replace("_", "-"), True)]:
         ok = pip not in absent and importlib.util.find_spec(module) is not None
-        report.line(ok, pip, f"{sys.executable} -m pip install --user {pip}", needed)
+        report.line(ok, pip, f'"{sys.executable}" -m pip install {"" if in_venv() else "--user "}{pip}', needed)
 
     print("\nПрограми")
     # on a new Mac ffmpeg and node come from Homebrew; --install puts them in when Homebrew is there (2 December 2026)
@@ -171,4 +199,5 @@ def main(argv=None) -> int:
 
 
 if __name__ == "__main__":
+    studio_python("--install" in sys.argv[1:], None)   # only when run as a program: a test calling main() stays put
     sys.exit(main())

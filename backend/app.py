@@ -2044,6 +2044,23 @@ def versioned_index(body: bytes) -> bytes:
 SLOW_REQUEST = 2.0
 
 
+# Python 3.9 refused JSON nested past its recursion limit by itself; 3.12+ parses any depth, so the depth is checked
+# here (4 December 2026, the server moved to Python 3.13). The studio's own requests nest a few levels.
+JSON_DEPTH = 100
+
+
+def json_depth(value) -> int:
+    deepest, todo = 0, [(value, 1)]
+    while todo:
+        item, depth = todo.pop()
+        if isinstance(item, (dict, list)):
+            deepest = max(deepest, depth)
+            if depth > JSON_DEPTH:
+                return depth
+            todo.extend((child, depth + 1) for child in (item.values() if isinstance(item, dict) else item))
+    return deepest
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "MultiBotVideoStudio/0.1"
 
@@ -2141,6 +2158,8 @@ class Handler(BaseHTTPRequestHandler):
             raise store.StudioError("Невірний JSON") from None
         if not isinstance(body, dict):
             raise store.StudioError("Очікується JSON-об’єкт")
+        if json_depth(body) > JSON_DEPTH:
+            raise store.StudioError("Невірний JSON")
         return body
 
     def check_request_origin(self):

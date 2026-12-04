@@ -87,7 +87,7 @@ class OrphanRenderTest(unittest.TestCase):
     def test_a_render_left_by_the_server_before_is_stopped_at_start(self):
         import os, subprocess
         # a "render" whose parent shell is gone: its parent becomes launchd, as after a forced restart
-        out = subprocess.run(["sh", "-c", f'{sys.executable} -c "import time; time.sleep(60)" "{motion_code.RENDERER}" >/dev/null 2>&1 & echo $!'],
+        out = subprocess.run(["sh", "-c", f'"{sys.executable}" -c "import time; time.sleep(60)" "{motion_code.RENDERER}" >/dev/null 2>&1 & echo $!'],
                              capture_output=True, text=True).stdout.strip()
         orphan = int(out)
         try:

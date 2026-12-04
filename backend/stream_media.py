@@ -247,7 +247,7 @@ def run(pid, job, source, video, duration, audio, overlap, guard):
             save(pid, job, stage='Збирання відео')
             fps = video.get('avg_frame_rate') or video.get('r_frame_rate') or '25/1'
             if fps == '0/0': fps = '25/1'
-            scale = 'scale=w=min(3840\,2160*iw/ih):h=min(2160\,3840*ih/iw):force_divisible_by=2'
+            scale = r'scale=w=min(3840\,2160*iw/ih):h=min(2160\,3840*ih/iw):force_divisible_by=2'
             cmd = [ffmpeg, '-hide_banner', '-loglevel', 'error', '-y', '-framerate', fps, '-i', str(out / '%08d.png'), '-i', str(source),
                    '-map', '0:v', *(['-map', '1:a?', '-c:a', 'aac', '-b:a', '192k'] if audio else ['-an']),
                    '-vf', scale, '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-shortest', str(output)]

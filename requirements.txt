@@ -1,4 +1,5 @@
 # Python packages of VideoKey Studio (python3 tools/doctor.py checks them; --install puts in what is missing).
+# Pillow 13 places text at fractional x, like the browser (engine/tests/test_text_raster.py)
 Pillow
 numpy
 # Offline target-language verification before any paid narration request.

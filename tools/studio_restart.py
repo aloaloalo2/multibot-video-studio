@@ -102,6 +102,19 @@ def stop(pid: int) -> bool:
     return False
 
 
+def server_python(app: Path = APP) -> str:
+    """The Python the server runs on: the studio's own `.venv` (Python 3.13 with the packages of requirements.txt, made
+    by `tools/doctor.py --install`; 4 December 2026) when it is there and works, else the Python running this script."""
+    venv = app / ".venv" / "bin" / "python3"
+    if venv.is_file():
+        try:
+            if subprocess.run([str(venv), "-c", "import PIL, numpy"], capture_output=True, timeout=30).returncode == 0:
+                return str(venv)
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return sys.executable
+
+
 LOG_LIMIT = 20 * 1024 * 1024   # a bigger log is moved to server.log.1 at the next start (it grew to 89 MB unrotated)
 
 
@@ -113,7 +126,7 @@ def start() -> int:
     except OSError:
         pass
     with open(LOG, "ab") as log:
-        process = subprocess.Popen([sys.executable, "-u", "backend/app.py", "--host", HOST, "--port", str(PORT)], cwd=APP,
+        process = subprocess.Popen([server_python(), "-u", "backend/app.py", "--host", HOST, "--port", str(PORT)], cwd=APP,
                                    stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
     for _ in range(80):
         if alive():
