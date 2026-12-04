@@ -1,0 +1,234 @@
+"""Avatar uniqualization: Codex redraws a channel's HeyGen avatar photo with the same face in a new pose
+(user, 4 December 2026: «лице ми не міняємо, але ракурс міняємо… щоб ніхто прямо не сидів ніколи… дуже правдива
+фотографія»). The pictures go into the channel's own folder, «Аватар», named by date; nothing goes to HeyGen."""
+from __future__ import annotations
+
+import os
+import re
+import shutil
+import subprocess
+import threading
+import time
+import unicodedata
+import uuid
+from pathlib import Path
+
+from PIL import Image, UnidentifiedImageError
+
+import store
+
+FOLDER = "Аватар"
+NAME = "avatar.png"
+TIMEOUT = 15 * 60
+# the pose the author likes: the Космос PRO host (user: «сидить так під наклоном чуть-чуть, в камеру дивиться»)
+POSE_CHANNEL = "2ddc1e61e4d6108e"
+ACTIVE: set[str] = set()
+LOCK = threading.Lock()
+WISHES_MAX = 1500
+
+RULES = """Make a new, true-to-life photo of the SAME person as in the first image (the identity reference).
+
+Identity, never change it: the same face, the same facial features and proportions, eyes, nose, mouth, skin, age, hair
+and beard. Anyone who knows this person must recognise him or her at once.
+
+Change everything else a little, so the photo is clearly a different shot of the same person:
+- A new camera angle and a new pose. The person NEVER sits straight and square to the camera. The body and shoulders are
+  turned a little to one side, the head is slightly tilted, and the person leans a little towards the camera while
+  looking straight into the lens, calm and attentive, like a host talking to the viewer from a home studio.
+- Use the second image ONLY as the reference for this relaxed, slightly tilted, leaning-in pose and the close webcam-like
+  framing. Do not copy that person's face, hair, clothes or room.
+- The framing can be a little closer than in the identity reference: head and upper chest, the face large in the frame.
+- A slightly different background: the same kind of place, but other details, another arrangement, softer and out of
+  focus behind the person.
+- Slightly different clothes of the same style and colour family.
+
+The result is a real photograph, not a render or an illustration: natural skin texture with pores and small
+imperfections, real hair, believable soft light from one side, natural shadows, slight depth of field, the look of a
+good camera in a real room. No text, no logo, no watermark, no frame, no extra people. Landscape 16:9."""
+
+
+def channel_dir(cid: str) -> Path:
+    return store.get_channel_folder(cid) / FOLDER
+
+
+def job_path() -> Path:
+    return store.DATA_ROOT / "avatar-unique" / "job.json"
+
+
+def _avatar(cid: str) -> dict | None:
+    try:
+        avatar = store.read_channel_settings(store.get_channel_folder(cid), {}).get("heygen_avatar")
+    except store.StudioError:
+        return None
+    return avatar if isinstance(avatar, dict) and avatar.get("id") else None
+
+
+def _made(cid: str) -> list[dict]:
+    try:
+        root = channel_dir(cid)
+    except store.StudioError:
+        return []
+    files = sorted((p for p in root.glob("*.png") if p.is_file()), key=lambda p: p.stat().st_mtime, reverse=True) if root.is_dir() else []
+    return [{"name": unicodedata.normalize("NFC", p.name), "url": f"/api/avatar-unique/{cid}/file?name={_quote(p.name)}&v={p.stat().st_mtime_ns}"} for p in files]
+
+
+def _quote(text: str) -> str:
+    from urllib.parse import quote
+    return quote(unicodedata.normalize("NFC", text))
+
+
+def state() -> dict:
+    data = store.read_json(job_path(), {}) or {}
+    if data.get("status") == "running" and not ACTIVE:
+        data.update(status="failed", error="Студію перезапустили під час унікалізації. Запустіть ще раз.")
+    return data
+
+
+def listing() -> dict:
+    avatars = []
+    for channel in store.list_channels():
+        avatar = _avatar(channel["id"])
+        if not avatar:
+            continue
+        avatars.append({"channel_id": channel["id"], "channel_name": channel["name"], "avatar_name": avatar.get("name") or "",
+                        "photo_url": f"/api/channels/{channel['id']}/heygen-avatar-photo?id={avatar['id']}",
+                        "made": _made(channel["id"])})
+    return {"avatars": avatars, "job": state()}
+
+
+def file(cid: str, name: str | None) -> Path:
+    if not name or "/" in name or name.startswith(".") or not name.lower().endswith(".png"):
+        raise store.StudioError("Невірна назва файлу", 400)
+    root = channel_dir(cid)
+    want = unicodedata.normalize("NFC", name)
+    for path in root.glob("*.png") if root.is_dir() else []:
+        if unicodedata.normalize("NFC", path.name) == want:
+            return path
+    raise store.StudioError("Файл не знайдено", 404)
+
+
+def brief(wishes: str) -> str:
+    text = RULES
+    if wishes:
+        text += "\n\nThe author's wishes for this photo (follow them unless they ask to change the face):\n" + wishes
+    return text + f'\n\nUse the built-in image generation tool and make exactly one image. Save it in the current working directory as "{NAME}" and reply only with the saved path.'
+
+
+def refs(cid: str, work: Path) -> list[Path]:
+    import heygen_avatars
+    own = heygen_avatars.cached_photo(cid, _avatar(cid)["id"])
+    identity = work / "identity.jpg"
+    shutil.copyfile(own, identity)
+    result = [identity]
+    pose = _avatar(POSE_CHANNEL)
+    if pose and cid != POSE_CHANNEL:
+        try:
+            shutil.copyfile(heygen_avatars.cached_photo(POSE_CHANNEL, pose["id"]), work / "pose.jpg")
+            result.append(work / "pose.jpg")
+        except Exception:
+            pass   # the pose is also told in words
+    return result
+
+
+def draw(prompt: str, images: list[Path], work: Path) -> subprocess.CompletedProcess:
+    import channel_plate
+    command = [str(channel_plate.codex()), "exec", "--ephemeral", "-s", "workspace-write", "--skip-git-repo-check", "-C", str(work)]
+    for image in images:
+        command += ["-i", str(image)]
+    return subprocess.run(command + ["-"], input=prompt, cwd=work, text=True, capture_output=True, timeout=TIMEOUT)
+
+
+def target(cid: str, avatar_name: str) -> Path:
+    root = channel_dir(cid)
+    root.mkdir(parents=True, exist_ok=True)
+    label = re.sub(r'[\\/:*?"<>|\n\r\t]+', " ", avatar_name or "").strip()[:40]
+    stem = time.strftime("%Y-%m-%d %H-%M") + (f" {label}" if label else "")
+    path, n = root / f"{stem}.png", 2
+    while path.exists():
+        path, n = root / f"{stem} ({n}).png", n + 1
+    return path
+
+
+def one(cid: str, wishes: str, work: Path) -> Path:
+    avatar = _avatar(cid)
+    if not avatar:
+        raise store.StudioError("У каналу немає аватара HeyGen", 404)
+    prompt = brief(wishes)
+    (work / "prompt.txt").write_text(prompt, encoding="utf-8")
+    try:
+        result = draw(prompt, refs(cid, work), work)
+    except subprocess.TimeoutExpired:
+        raise store.StudioError("Codex не намалював аватар за 15 хвилин", 504) from None
+    except OSError as error:
+        raise store.StudioError(f"Codex не запустився: {error}", 503) from None
+    log = (result.stdout or "") + (result.stderr or "")
+    made = work / NAME
+    if not made.is_file():
+        limit = re.search(r"usage limit|hit your \w* ?limit|rate limit|too many requests", log, re.I)
+        raise store.StudioError("Ліміт Codex вичерпано" if limit else "Codex не намалював аватар: " + (log.strip()[-240:] or "порожня відповідь"), 502)
+    try:
+        with Image.open(made) as picture:
+            image = picture.convert("RGB")
+    except (UnidentifiedImageError, OSError):
+        raise store.StudioError("Codex зберіг не картинку", 502) from None
+    path = target(cid, avatar.get("name") or "")
+    part = path.with_name(path.name + ".part")
+    image.save(part, "PNG")
+    part.replace(path)
+    return path
+
+
+def run(channels: list[str], wishes: str, data: dict) -> None:
+    root = job_path().parent
+    try:
+        for cid in channels:
+            data["current"] = cid
+            store.atomic_json(job_path(), data)
+            work = root / f"work-{uuid.uuid4().hex[:8]}"
+            work.mkdir(parents=True)
+            try:
+                path = one(cid, wishes, work)
+                data["done"].append({"channel_id": cid, "name": unicodedata.normalize("NFC", path.name)})
+                shutil.rmtree(work, ignore_errors=True)
+            except Exception as error:
+                data["errors"].append({"channel_id": cid, "error": str(error) or type(error).__name__})
+                if "Ліміт Codex" in str(error):
+                    break   # the next ones would hit the same limit
+        data.update(status="failed" if data["errors"] and not data["done"] else "done", current=None)
+    finally:
+        data["finished_at"] = time.time()
+        with LOCK:
+            store.atomic_json(job_path(), data)
+            ACTIVE.clear()
+
+
+def start(channels, wishes) -> dict:
+    if not isinstance(channels, list) or not channels or not all(isinstance(c, str) and re.fullmatch(r"[0-9a-f]{16}", c) for c in channels):
+        raise store.StudioError("Виберіть аватари", 400)
+    wishes = (wishes or "").strip() if isinstance(wishes, str) else ""
+    if len(wishes) > WISHES_MAX:
+        raise store.StudioError(f"Побажання довші за {WISHES_MAX} знаків", 400)
+    channels = list(dict.fromkeys(channels))
+    for cid in channels:
+        if not _avatar(cid):
+            raise store.StudioError("У вибраного каналу немає аватара HeyGen", 400)
+    import channel_plate
+    if not channel_plate.codex().is_file():
+        raise store.StudioError("Codex не знайдено на цьому комп’ютері: аватари малює саме він.", 503)
+    with LOCK:
+        if ACTIVE:
+            raise store.StudioError("Унікалізація вже йде. Дочекайтеся її.", 409)
+        root = job_path().parent
+        root.mkdir(parents=True, exist_ok=True)
+        for stale in root.glob("work-*"):
+            shutil.rmtree(stale, ignore_errors=True)
+        data = {"status": "running", "channels": channels, "done": [], "errors": [], "current": None,
+                "started_at": time.time(), "owner_pid": os.getpid()}
+        store.atomic_json(job_path(), data)
+        ACTIVE.update(channels)
+    threading.Thread(target=run, args=(channels, wishes, data), daemon=True, name="avatar-unique").start()
+    return state()
+
+
+def activities() -> list[str]:
+    return sorted(ACTIVE.copy())

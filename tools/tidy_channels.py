@@ -29,7 +29,7 @@ sys.path.insert(0, str(APP / "backend"))
 import path_rewrite  # noqa: E402
 import store  # noqa: E402
 
-KEEP = {"AGENTS.md", "CLAUDE.md", "MEMORY.md", store.CHANNEL_OTHER}
+KEEP = {"AGENTS.md", "CLAUDE.md", "MEMORY.md", store.CHANNEL_OTHER, "Аватар"}   # «Аватар»: uniqualized avatars, user 4 December 2026
 # The studio reads these while it works (translation voices, thumbnail style): they move only while it is idle and
 # right before its restart; everything else can move at any time (user, 16 November 2026: «нічого не зробив»).
 LIVE = {"Голоси для перекладу", "Еталон стилю"}

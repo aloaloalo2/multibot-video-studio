@@ -2339,6 +2339,14 @@ class Handler(BaseHTTPRequestHandler):
         if match:
             store.get_channel_folder(match.group(1))
             return self.json_response({"thumbnails": [f"/api/projects/{pid}/cover" for pid in thumbnail_gen.style_sources(match.group(1))]})
+        # avatar uniqualization: the avatars, the running job and the pictures made (4 December 2026)
+        if path == "/api/avatar-unique":
+            import avatar_unique
+            return self.json_response(avatar_unique.listing())
+        match = re.fullmatch(r"/api/avatar-unique/([0-9a-f]{16})/file", path)
+        if match:
+            import avatar_unique
+            return self.serve_media(avatar_unique.file(match.group(1), (query.get("name") or [None])[0]), cache=True)
         if path == "/api/channels" or path.startswith("/api/channels/"):
             return channel_api.get(self, path, query, ensure_idle=channel_transfer_idle)
         reverb = re.fullmatch(r'/api/audio-effects/([a-z-]+)-v[1234]\.wav', path)
@@ -2844,6 +2852,10 @@ class Handler(BaseHTTPRequestHandler):
             if method == "DELETE" and identity:
                 return self.json_response(channel_competitors.public_shared(channel_competitors.remove_shared(identity)["competitors"]))
             raise store.StudioError("Невідомий запит", 404)
+        if path == "/api/avatar-unique" and method == "POST":
+            import avatar_unique
+            body = body or {}
+            return self.json_response(avatar_unique.start(body.get("channels"), body.get("wishes")))
         if path == "/api/channels" or path.startswith("/api/channels/"):
             return channel_api.mutate(self, method, path, body, ensure_idle=channel_transfer_idle, choose_folder=choose_local_folder)
         if path == '/api/space' and method == 'POST':

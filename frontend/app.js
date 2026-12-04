@@ -155,6 +155,7 @@ function modal(title, body, actions=[]) {
   stopModalMedia();
   $('modal-backdrop').classList.remove('rename-modal-open','settings-modal-open','thumb-modal-open','channel-settings-open','episode-ideas-open');
   delete $('modal-backdrop').dataset.planMode;
+  $('modal-back')?.remove();
   $('modal-title').textContent = title;
   $('modal-body').innerHTML = body;
   const box = $('modal-actions'); box.replaceChildren();
@@ -2021,7 +2022,7 @@ function normalizeWeights(values,keys){if(keys.some(key=>!Number.isInteger(value
 
 async function openStudioSettings(){
   try{
-    modal('Загальні налаштування студії',`${studioFolderMarkup()}${studioWordBlacklistMarkup()}${studioRunwayMarkup()}${studioSpaceMarkup()}${serviceKeyMarkup()}${claudeLoginMarkup()}${studioUpdateMarkup()}<section class="settings-section" id="extension-section"><h3>Розширення Multi Bot</h3><p id="extension-state" class="extension-state">Шукаю розширення в Chrome…</p><button id="extension-update" class="secondary" type="button" hidden>Оновити розширення</button></section>`, [{label:'Зберегти',primary:true,run:async()=>{
+    modal('Загальні налаштування студії',`${studioFolderMarkup()}${studioWordBlacklistMarkup()}${studioRunwayMarkup()}${studioAvatarUniqueMarkup()}${studioSpaceMarkup()}${serviceKeyMarkup()}${claudeLoginMarkup()}${studioUpdateMarkup()}<section class="settings-section" id="extension-section"><h3>Розширення Multi Bot</h3><p id="extension-state" class="extension-state">Шукаю розширення в Chrome…</p><button id="extension-update" class="secondary" type="button" hidden>Оновити розширення</button></section>`, [{label:'Зберегти',primary:true,run:async()=>{
       const generation=state.modalGeneration,section=$('studio-folder');
       try{
         if(await saveStudioFolder())await loadChannels();
@@ -2039,7 +2040,7 @@ async function openStudioSettings(){
     fillStudioUpdate();
     fillStudioSpace();
     fillStudioFolder();
-    fillStudioWordBlacklist();fillStudioRunway();
+    fillStudioWordBlacklist();fillStudioRunway();bindStudioAvatarUnique();
     await initServiceKeys();
   }catch(error){status(error.message,true);}
 }

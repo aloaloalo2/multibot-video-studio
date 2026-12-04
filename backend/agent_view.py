@@ -290,6 +290,9 @@ def studio_status(active_exports: list[dict], project_jobs, candidates=None) -> 
     for cid in channel_plate.activities():
         busy.append(f"плашка каналу: {names.get(cid) or cid}")
         active_channels.add(cid)
+    import avatar_unique   # avatars being redrawn by Codex (4 December 2026)
+    for cid in avatar_unique.activities():
+        busy.append(f"унікалізація аватара: {names.get(cid) or cid}")
     import published   # an episode waiting for or going through its YouTube publication turns its channel's spinner
     publishing = published.active_channels() | auto_pipeline.publishing_soon()
     # the episodes themselves, so the tab's ⏳ counts a publication like any other work (3 December 2026)
