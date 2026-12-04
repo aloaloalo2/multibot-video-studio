@@ -324,6 +324,7 @@ class TransitionSoundSyncTest(unittest.TestCase):
 
     def test_join_edits_start_a_sound_pass_and_other_edits_do_not(self):
         import app
+        import export_queue  # noqa: E402
         self.assertTrue(app.changes_joins({"type": "set_join_transition", "payload": {}}))
         self.assertTrue(app.changes_joins({"type": "batch", "payload": {"actions": [{"type": "update_clip"}, {"type": "set_join_transition"}]}}))
         self.assertTrue(app.changes_joins({"type": "undo"}))
@@ -332,14 +333,16 @@ class TransitionSoundSyncTest(unittest.TestCase):
 
     def test_several_edits_in_a_row_make_one_pass(self):
         import app
+        import export_queue
         calls = []
-        with patch.object(app, "active_export", return_value=None), \
+        with patch.object(export_queue, "active_export", return_value=None), \
              patch.object(app.montage_ops, "run", side_effect=lambda pid, ops: calls.append((pid, ops))):
             for _ in range(3):
                 app.sync_transition_sounds("p" * 24, delay=.05)
             import time
             time.sleep(1.0)
-        self.assertEqual(calls, [("p" * 24, [{"op": "transition_sounds"}, {"op": "typing_sounds"}, {"op": "drawing_sounds"}])])
+        mine = [call for call in calls if call[0] == "p" * 24]   # a timer an earlier test left may fire meanwhile
+        self.assertEqual(mine, [("p" * 24, [{"op": "transition_sounds"}, {"op": "typing_sounds"}, {"op": "drawing_sounds"}])])
 
 
 class WritingAndAppearanceSoundsTest(unittest.TestCase):

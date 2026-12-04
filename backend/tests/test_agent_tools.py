@@ -17,6 +17,7 @@ from PIL import Image
 BACKEND = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BACKEND))
 import app  # noqa: E402
+import export_queue  # noqa: E402
 import agent_view  # noqa: E402
 import montage_ops  # noqa: E402
 import store  # noqa: E402
@@ -30,13 +31,13 @@ class AgentToolsTest(unittest.TestCase):
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
         base = Path(cls.tmp.name)
-        cls.originals = (store.YOUTUBE_ROOT, store.DATA_ROOT, store.PROJECTS_ROOT, store.DISABLED_PATH, store.GLOBAL_SETTINGS_PATH, app.JOBS_ROOT)
+        cls.originals = (store.YOUTUBE_ROOT, store.DATA_ROOT, store.PROJECTS_ROOT, store.DISABLED_PATH, store.GLOBAL_SETTINGS_PATH, export_queue.JOBS_ROOT)
         store.YOUTUBE_ROOT = base / "YOUTUBE"
         store.DATA_ROOT = base / "data"
         store.PROJECTS_ROOT = store.DATA_ROOT / "projects"
         store.DISABLED_PATH = store.DATA_ROOT / "disabled_channels.json"
         store.GLOBAL_SETTINGS_PATH = store.DATA_ROOT / "settings.json"
-        app.JOBS_ROOT = store.DATA_ROOT / "jobs"
+        export_queue.JOBS_ROOT = store.DATA_ROOT / "jobs"
         cls.channel = store.YOUTUBE_ROOT / "Agent Channel"
         cls.channel.mkdir(parents=True)
         (cls.channel / "video-plan.json").write_text(json.dumps({"weights": {"stock_photo": 100}}))
@@ -50,7 +51,7 @@ class AgentToolsTest(unittest.TestCase):
         cls.server.shutdown()
         cls.server.server_close()
         cls.thread.join(timeout=3)
-        store.YOUTUBE_ROOT, store.DATA_ROOT, store.PROJECTS_ROOT, store.DISABLED_PATH, store.GLOBAL_SETTINGS_PATH, app.JOBS_ROOT = cls.originals
+        store.YOUTUBE_ROOT, store.DATA_ROOT, store.PROJECTS_ROOT, store.DISABLED_PATH, store.GLOBAL_SETTINGS_PATH, export_queue.JOBS_ROOT = cls.originals
         cls.tmp.cleanup()
 
     def request(self, path, method="GET", body=None):
@@ -502,8 +503,8 @@ class AgentToolsTest(unittest.TestCase):
              patch.object(app, "busy_candidates", return_value={project["id"]}):
             status, data = self.request("/api/studio/status")
         self.assertTrue(any(line.startswith("режисура:") for line in data["busy"]))
-        app.JOBS_ROOT.mkdir(parents=True, exist_ok=True)
-        store.atomic_json(app.JOBS_ROOT / "aaaaaaaaaaaaaaaaaaaaaaaa.json", {"id": "aaaaaaaaaaaaaaaaaaaaaaaa", "project_id": project["id"], "status": "complete",
+        export_queue.JOBS_ROOT.mkdir(parents=True, exist_ok=True)
+        store.atomic_json(export_queue.JOBS_ROOT / "aaaaaaaaaaaaaaaaaaaaaaaa.json", {"id": "aaaaaaaaaaaaaaaaaaaaaaaa", "project_id": project["id"], "status": "complete",
                                                                              "progress": 100, "output_path": "/x/Video.mp4", "error": None})
         status, data = self.request(f"/api/projects/{project['id']}/exports")
         self.assertEqual((status, data["active"], data["jobs"][0]["output_path"]), (200, None, "/x/Video.mp4"))

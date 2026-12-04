@@ -5,6 +5,7 @@ import urllib.request
 from PIL import Image
 import test_backend as fixtures
 import app
+import export_queue  # noqa: E402
 import store
 import thumbnail_compare
 
@@ -32,7 +33,7 @@ class StatusAPITest(unittest.TestCase):
         store.atomic_json(store.project_dir(pid)/'analysis-state.json',{'job_id':identity})
         report={'applied':True,'script_sha256':'h','recognized_text':'spoken '*10000,'words':[{'word':'one'}]*10000}
         store.atomic_json(store.project_dir(pid)/'analysis'/identity/'result.json',report)
-        with patch.object(app,'load_job',return_value={'id':identity,'project_id':pid,'type':'speech','status':'complete'}):
+        with patch.object(export_queue,'load_job',return_value={'id':identity,'project_id':pid,'type':'speech','status':'complete'}):
             self.assertTrue(self.request(f'/api/projects/{pid}/analysis?compact=1')[1]['report']['applied'])
             self.assertNotIn('words',self.request(f'/api/projects/{pid}/analysis?compact=1')[1]['report'])
             self.assertEqual(self.request(f'/api/projects/{pid}/analysis')[1]['report']['recognized_text'],report['recognized_text'])

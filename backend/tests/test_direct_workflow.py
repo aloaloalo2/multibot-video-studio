@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import agent_runtime
 import analysis_jobs
 import app
+import export_queue  # noqa: E402
 import director
 import planner
 import store
@@ -132,7 +133,7 @@ class DirectWorkflowTest(unittest.TestCase):
         edited = store.load_project(self.pid)
         self.assertEqual(result['revision'], self.project['revision'] + 1)
         self.assertTrue(store.plan_readiness(edited)['export_ready'])
-        self.assertTrue(app.normalize_for_engine(edited)['timeline_layers'])
+        self.assertTrue(export_queue.normalize_for_engine(edited)['timeline_layers'])
         edited['tracks'][0]['hidden'] = True
         self.assertFalse(store.plan_readiness(edited)['export_ready'])
 

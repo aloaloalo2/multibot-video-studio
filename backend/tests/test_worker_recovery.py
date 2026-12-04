@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 import analysis_jobs
 import app
+import export_queue  # noqa: E402
 import director
 import episode_ideas as ideas
 import languages
@@ -28,7 +29,7 @@ class WorkerRecoveryTests(unittest.TestCase):
         for key, value in {'YOUTUBE_ROOT': youtube, 'DATA_ROOT': data, 'PROJECTS_ROOT': data / 'projects',
                            'DISABLED_PATH': data / 'disabled.json', 'GLOBAL_SETTINGS_PATH': data / 'settings.json'}.items():
             self.stack.enter_context(patch.object(store, key, value))
-        self.stack.enter_context(patch.object(app, 'JOBS_ROOT', data / 'jobs'))
+        self.stack.enter_context(patch.object(export_queue, 'JOBS_ROOT', data / 'jobs'))
         for module, key, value in [(director, 'ACTIVE', set()), (production, 'ACTIVE', set()),
                                    (thumbnail_gen, 'ACTIVE', set()), (ideas, 'ACTIVE', {}),
                                    (analysis_jobs, 'ACTIVE_JOBS', set()), (analysis_jobs, 'ACTIVE_PROJECTS', {}),
@@ -121,10 +122,10 @@ class WorkerRecoveryTests(unittest.TestCase):
         with patch.object(store, 'resolve_asset', return_value=asset), \
                 patch.object(analysis_jobs.threading, 'Thread', side_effect=RuntimeError('No thread')):
             with self.assertRaises(RuntimeError):
-                analysis_jobs.start(self.project, 'voice', app.save_job, app.load_job)
+                analysis_jobs.start(self.project, 'voice', export_queue.save_job, export_queue.load_job)
         self.assertFalse(analysis_jobs.ACTIVE_JOBS)
         self.assertEqual(analysis_jobs.ACTIVE_PROJECTS, {})
-        self.assertEqual(analysis_jobs.latest(self.pid, app.load_job)['job']['status'], 'failed')
+        self.assertEqual(analysis_jobs.latest(self.pid, export_queue.load_job)['job']['status'], 'failed')
         save = store.atomic_json
         def fail_pointer(path, data):
             if path.name == 'analysis-state.json':
@@ -132,7 +133,7 @@ class WorkerRecoveryTests(unittest.TestCase):
             save(path, data)
         with patch.object(store, 'resolve_asset', return_value=asset), patch.object(store, 'atomic_json', side_effect=fail_pointer):
             with self.assertRaises(OSError):
-                analysis_jobs.start(self.project, 'voice', app.save_job, app.load_job)
+                analysis_jobs.start(self.project, 'voice', export_queue.save_job, export_queue.load_job)
         self.assertFalse(analysis_jobs.ACTIVE_JOBS)
         self.assertEqual(analysis_jobs.ACTIVE_PROJECTS, {})
 

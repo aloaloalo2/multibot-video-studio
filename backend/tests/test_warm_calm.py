@@ -7,12 +7,14 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import app  # noqa: E402
+import export_queue  # noqa: E402
 import joins  # noqa: E402
 import motion_code  # noqa: E402
 
 
 class Renderer:
     returncode = 0
+    pid = 4242
 
     def __init__(self, command, **options):
         self.args = command
@@ -30,13 +32,15 @@ class CalmRenderTest(unittest.TestCase):
         started.clear()
 
     def test_a_render_started_in_the_background_runs_at_a_low_priority_and_the_others_do_not(self):
-        with patch.object(motion_code.subprocess, "Popen", Renderer), patch.object(motion_code, "_modules", return_value=Path("modules")):
+        with patch.object(motion_code.subprocess, "Popen", Renderer), patch.object(motion_code, "_modules", return_value=Path("modules")), \
+             patch.object(motion_code, "_tree_cpu", return_value=0.0):
             motion_code._run_once(["--spec", "a"], 5, "p")
             with motion_code.background():
                 motion_code._run_once(["--spec", "b"], 5, "p")
             motion_code._run_once(["--spec", "c"], 5, "p")
-        self.assertEqual([command[0] for command in started], ["node", "nice", "node"])
-        self.assertEqual(started[1][:4], ["nice", "-n", "15", "node"])
+        # every render yields to the author's programs; a warm-up in the background yields more (machine.YIELD < 15)
+        yielding = ["nice", "-n", str(motion_code.machine.YIELD), "node"]
+        self.assertEqual([command[:4] for command in started], [yielding, ["nice", "-n", "15", "node"], yielding])
 
 
 class WarmUpWaitsTest(unittest.TestCase):
@@ -54,8 +58,8 @@ class WarmUpWaitsTest(unittest.TestCase):
             return {}
 
         app.CAPCUT_WARMED.pop("warm-calm", None)
-        with patch.object(app.store, "load_project", return_value=project), patch.object(app, "active_export", return_value=None), \
-                patch.object(app, "exports_working", side_effect=exporting), patch.object(app, "capcut_transition_preview", side_effect=preview), \
+        with patch.object(app.store, "load_project", return_value=project), patch.object(export_queue, "active_export", return_value=None), \
+                patch.object(export_queue, "exports_working", side_effect=exporting), patch.object(app, "capcut_transition_preview", side_effect=preview), \
                 patch.object(app.time, "sleep", lambda seconds: None), patch.object(app, "UPDATE_RESTARTING", False):
             app.warm_capcut("warm-calm", project)
             deadline = time.monotonic() + 5
@@ -82,8 +86,8 @@ class WarmUpWaitsTest(unittest.TestCase):
                 time.sleep(.01)
 
         app.CAPCUT_WARMED.pop("warm-left", None)
-        with patch.object(app.store, "load_project", return_value=project), patch.object(app, "active_export", return_value=None), \
-                patch.object(app, "exports_working", return_value=False), patch.object(app, "capcut_transition_preview", side_effect=preview), \
+        with patch.object(app.store, "load_project", return_value=project), patch.object(export_queue, "active_export", return_value=None), \
+                patch.object(export_queue, "exports_working", return_value=False), patch.object(app, "capcut_transition_preview", side_effect=preview), \
                 patch.object(app, "UPDATE_RESTARTING", False):
             app.warm_capcut("warm-left", project)
             finished()
@@ -97,20 +101,20 @@ class WarmUpWaitsTest(unittest.TestCase):
         app.CAPCUT_ASKED.pop("warm-left", None)
 
     def test_only_an_export_being_made_counts_a_waiting_one_does_not(self):
-        with app.JOBS_LOCK:
-            saved = dict(app.ACTIVE_EXPORTS)
-            app.ACTIVE_EXPORTS.clear()
-            app.ACTIVE_EXPORTS["a"] = {"job": {"status": "queued"}, "cancel": False}
+        with export_queue.JOBS_LOCK:
+            saved = dict(export_queue.ACTIVE_EXPORTS)
+            export_queue.ACTIVE_EXPORTS.clear()
+            export_queue.ACTIVE_EXPORTS["a"] = {"job": {"status": "queued"}, "cancel": False}
         try:
-            self.assertFalse(app.exports_working())
-            app.ACTIVE_EXPORTS["b"] = {"job": {"status": "running"}, "cancel": False}
-            self.assertTrue(app.exports_working())
-            app.ACTIVE_EXPORTS["b"] = {"job": {"status": "queued"}, "cancel": False, "preparing": True}
-            self.assertTrue(app.exports_working())
+            self.assertFalse(export_queue.exports_working())
+            export_queue.ACTIVE_EXPORTS["b"] = {"job": {"status": "running"}, "cancel": False}
+            self.assertTrue(export_queue.exports_working())
+            export_queue.ACTIVE_EXPORTS["b"] = {"job": {"status": "queued"}, "cancel": False, "preparing": True}
+            self.assertTrue(export_queue.exports_working())
         finally:
-            with app.JOBS_LOCK:
-                app.ACTIVE_EXPORTS.clear()
-                app.ACTIVE_EXPORTS.update(saved)
+            with export_queue.JOBS_LOCK:
+                export_queue.ACTIVE_EXPORTS.clear()
+                export_queue.ACTIVE_EXPORTS.update(saved)
 
 
 if __name__ == "__main__":

@@ -117,7 +117,9 @@ class StartupTest(unittest.TestCase):
         self.assertTrue(app.STARTUP_STATE["done"])
 
     def test_migrations_come_first_and_every_former_start_up_task_is_queued(self):
-        self.assertIs(app.STARTUP_TASKS[0], app.migrate_at_start)
+        # renders a forced restart left behind are stopped first (3 December 2026), then the projects are migrated
+        self.assertEqual(app.STARTUP_TASKS[0].__name__, "stop_orphans")
+        self.assertIs(app.STARTUP_TASKS[1], app.migrate_at_start)
         names = {getattr(task, "__name__", "") for task in app.STARTUP_TASKS}
         for expected in ("reset_interrupted", "restore_hidden_projects", "resume_retimes", "razgon_kit_at_start", "update_all",
                          "keep_sounds", "backfill_all", "refresh_all", "warm", "warm_project_cache", "start_automation",

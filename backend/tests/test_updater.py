@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'engine' / 'tests')
 from updater import Updater, UpdateError, update_at_start
 import preview_js
 import app
+import export_queue  # noqa: E402
 import store
 
 
@@ -324,7 +325,7 @@ subprocess.run=run
         self.assertEqual((self.install/'app.txt').read_text(), 'third')
 
     def test_update_waits_for_the_agents(self):
-        with patch.dict(app.ACTIVE_EXPORTS, {}, clear=True), patch.object(app.analysis_jobs, 'ACTIVE_JOBS', set()), \
+        with patch.dict(export_queue.ACTIVE_EXPORTS, {}, clear=True), patch.object(app.analysis_jobs, 'ACTIVE_JOBS', set()), \
                 patch.object(app.agent_view, 'studio_status', return_value={'busy': ['створення кадрів: Горбунов / 23']}), \
                 patch.object(app.UPDATE_MANAGER, 'apply') as apply:
             with self.assertRaises(store.StudioError) as busy: app.begin_update()
@@ -333,7 +334,7 @@ subprocess.run=run
 
     def test_a_busy_update_waits_on_the_server_and_starts_after_the_work(self):
         busy = ['режисура: What If / X (abc)']
-        with patch.dict(app.ACTIVE_EXPORTS, {}, clear=True), patch.object(app.analysis_jobs, 'ACTIVE_JOBS', set()), \
+        with patch.dict(export_queue.ACTIVE_EXPORTS, {}, clear=True), patch.object(app.analysis_jobs, 'ACTIVE_JOBS', set()), \
                 patch.object(app.agent_view, 'studio_status', side_effect=lambda *a: {'busy': list(busy)}), \
                 patch.object(app.time, 'sleep'), patch.object(app.UPDATE_MANAGER, 'apply') as apply, \
                 patch.object(app.threading, 'Timer'), patch.object(app.threading, 'Thread') as thread:
@@ -351,14 +352,14 @@ subprocess.run=run
 
     def test_an_export_takes_only_the_window_s_qualities(self):
         with self.assertRaises(store.StudioError) as wrong:
-            app.start_export({"id": "a" * 24, "width": 1920, "height": 1080, "fps": 25}, True, 3_000_000)
+            export_queue.start_export({"id": "a" * 24, "width": 1920, "height": 1080, "fps": 25}, True, 3_000_000)
         self.assertEqual(wrong.exception.status, 400)
 
     def test_update_does_not_interrupt_an_export_or_audio_analysis(self):
-        with patch.dict(app.ACTIVE_EXPORTS, {'test': {}}, clear=True), patch.object(app.UPDATE_MANAGER, 'apply') as apply:
+        with patch.dict(export_queue.ACTIVE_EXPORTS, {'test': {}}, clear=True), patch.object(app.UPDATE_MANAGER, 'apply') as apply:
             with self.assertRaises(store.StudioError): app.begin_update()
             apply.assert_not_called()
-        with patch.dict(app.ACTIVE_EXPORTS, {}, clear=True), patch.object(app.analysis_jobs, 'ACTIVE_JOBS', {'test'}), patch.object(app.UPDATE_MANAGER, 'apply') as apply:
+        with patch.dict(export_queue.ACTIVE_EXPORTS, {}, clear=True), patch.object(app.analysis_jobs, 'ACTIVE_JOBS', {'test'}), patch.object(app.UPDATE_MANAGER, 'apply') as apply:
             with self.assertRaises(store.StudioError): app.begin_update()
             apply.assert_not_called()
 

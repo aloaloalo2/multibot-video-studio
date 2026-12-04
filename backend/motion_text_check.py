@@ -214,10 +214,10 @@ def measure(under: np.ndarray, with_text: Image.Image, without: Image.Image, ent
 
 def check(pid: str, only: list[str] | None = None, work: Path | None = None) -> dict:
     sys.path.insert(0, str(store.APP_ROOT / "backend"))
-    import app  # the manifest exactly as the export builds it
+    import export_queue  # the manifest exactly as the export builds it
     project = store.load_project(pid)
     width, height = int(project.get("width") or 1920), int(project.get("height") or 1080)
-    base = app.normalize_for_engine(project, code_stills=True)   # other code clips are drawn only where a still needs them
+    base = export_queue.normalize_for_engine(project, code_stills=True)   # other code clips are drawn only where a still needs them
     clips = [c for t in project.get("tracks", []) for c in t.get("clips", []) if c.get("content_type") == "code"]
     if only:
         clips = [c for c in clips if any(str(c.get("title", "")).startswith(f"{key} ") or key == c["id"] for key in only)]

@@ -18,6 +18,7 @@ from pathlib import Path
 BACKEND = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BACKEND))
 import app  # noqa: E402
+import export_queue  # noqa: E402
 import store  # noqa: E402
 import credentials  # noqa: E402
 import speech  # noqa: E402
@@ -72,14 +73,14 @@ class BackendTest(unittest.TestCase):
 
     def test_global_cleanup_guard_covers_exports_recognition_and_writing(self):
         pid = 'e' * 24
-        with patch.object(app, 'active_export', return_value={'status': 'queued'}):
+        with patch.object(export_queue, 'active_export', return_value={'status': 'queued'}):
             self.assertTrue(app.cleanup_blocked(pid))
-        with patch.object(app, 'active_export', return_value=None), \
+        with patch.object(export_queue, 'active_export', return_value=None), \
              patch.object(app, 'busy_candidates', return_value={pid}), \
              patch.object(app, 'project_jobs', return_value={'recognition': 'running'}):
             self.assertTrue(app.cleanup_blocked(pid))
         import episode_ideas
-        with patch.object(app, 'active_export', return_value=None), \
+        with patch.object(export_queue, 'active_export', return_value=None), \
              patch.object(app, 'busy_candidates', return_value=set()), \
              patch.object(episode_ideas, 'active_work', return_value=[{'project_id': pid}]):
             self.assertTrue(app.cleanup_blocked(pid))
@@ -180,7 +181,7 @@ class BackendTest(unittest.TestCase):
         self.assertEqual(status, 200)
         item = next(item for item in listed['projects'] if item['id'] == project['id'])
         self.assertEqual(item['completion_notice']['kind'], 'process')
-        with patch.object(app, 'active_export', return_value={'status': 'running'}):
+        with patch.object(export_queue, 'active_export', return_value={'status': 'running'}):
             status, response = self.request('/api/projects/' + project['id'] + '/completion/seen', 'POST', {})
         self.assertEqual((status, response['seen']), (200, True))
         self.assertEqual(store.load_project(project['id'])['revision'], revision)
@@ -190,7 +191,7 @@ class BackendTest(unittest.TestCase):
     def test_thumbnails_during_export_keep_montage_locked(self):
         project = store.create_project(store.channel_id(self.channel), 'Cover during export')
         base = '/api/projects/' + project['id']
-        with patch.object(app, 'active_export', return_value={'status': 'running'}), \
+        with patch.object(export_queue, 'active_export', return_value={'status': 'running'}), \
              patch.object(app.thumbnail_gen, 'start', return_value={'status': 'running'}) as start, \
              patch.object(app.thumbnail_gen, 'choose', return_value={'versions': []}) as choose:
             code, _ = self.request(base + '/thumbnail', 'POST', {'title': 'Cover'})
@@ -332,13 +333,13 @@ class BackendTest(unittest.TestCase):
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
         base = Path(cls.tmp.name)
-        cls.originals = (store.YOUTUBE_ROOT, store.DATA_ROOT, store.PROJECTS_ROOT, store.DISABLED_PATH, store.GLOBAL_SETTINGS_PATH, app.JOBS_ROOT)
+        cls.originals = (store.YOUTUBE_ROOT, store.DATA_ROOT, store.PROJECTS_ROOT, store.DISABLED_PATH, store.GLOBAL_SETTINGS_PATH, export_queue.JOBS_ROOT)
         store.YOUTUBE_ROOT = base / "YOUTUBE"
         store.DATA_ROOT = base / "data"
         store.PROJECTS_ROOT = store.DATA_ROOT / "projects"
         store.DISABLED_PATH = store.DATA_ROOT / "disabled_channels.json"
         store.GLOBAL_SETTINGS_PATH = store.DATA_ROOT / "settings.json"
-        app.JOBS_ROOT = store.DATA_ROOT / "jobs"
+        export_queue.JOBS_ROOT = store.DATA_ROOT / "jobs"
         # the director runs Claude Code: here its starts are only recorded
         cls.director_starts = []
         cls.director_patch = patch.object(director, "start", side_effect=lambda pid, reason="voice": cls.director_starts.append((pid, reason)) or {"status": "queued"})
@@ -361,7 +362,7 @@ class BackendTest(unittest.TestCase):
         cls.thread.join(timeout=3)
         cls.director_patch.stop()
         cls.editor_patch.stop()
-        store.YOUTUBE_ROOT, store.DATA_ROOT, store.PROJECTS_ROOT, store.DISABLED_PATH, store.GLOBAL_SETTINGS_PATH, app.JOBS_ROOT = cls.originals
+        store.YOUTUBE_ROOT, store.DATA_ROOT, store.PROJECTS_ROOT, store.DISABLED_PATH, store.GLOBAL_SETTINGS_PATH, export_queue.JOBS_ROOT = cls.originals
         cls.tmp.cleanup()
 
     def request(self, path, method="GET", body=None, headers=None):
@@ -562,7 +563,7 @@ class BackendTest(unittest.TestCase):
         captured = {}
         with patch.object(analysis_jobs, "worker", side_effect=lambda job, text, save: captured.update(script=text, source=job["script_from"])), \
              patch.object(store, "resolve_asset", return_value={"kind": "audio", "name": "voice.wav"}):
-            analysis_jobs.start(store.load_project(project["id"]), "a" * 20, app.save_job, app.load_job)
+            analysis_jobs.start(store.load_project(project["id"]), "a" * 20, export_queue.save_job, export_queue.load_job)
         for _ in range(100):
             if captured:
                 break
@@ -771,7 +772,7 @@ class BackendTest(unittest.TestCase):
         self.assertEqual(result["plan"]["frames"][0]["end"], 1.1)
         self.assertFalse(any(track["clips"] for track in result["project"]["tracks"]))
         with self.assertRaises(store.StudioError):
-            app.start_export(store.load_project(pid), True)
+            export_queue.start_export(store.load_project(pid), True)
         status, _ = self.request(endpoint, "POST", {"script": script, "timings": {"duration": 2, "sentences": phrases[:1]}})
         self.assertEqual(status, 400)
         self.assertEqual(store.load_project_plan(pid)["timing"]["status"], "audio_synced")
@@ -1170,17 +1171,17 @@ class BackendTest(unittest.TestCase):
         clip=store.load_project(pid)['tracks'][0]['clips'][0]
         store.apply_action(pid,'repeat_clip',{'clip_id':clip['id'],'asset_id':asset['id'],'period':1,'duration':2,'stream_looped':True})
         project=store.apply_action(pid,'set_layer_contrast',{'layer_id':layer['id'],'enabled':True,'amount':1.3})
-        manifest=app.normalize_for_engine(project);clips=manifest['timeline_layers'][0]['clips']
+        manifest=export_queue.normalize_for_engine(project);clips=manifest['timeline_layers'][0]['clips']
         self.assertTrue(all(c['layer_contrast']==1.3 for c in clips))
         project=store.apply_action(pid,'set_layer_contrast',{'layer_id':layer['id'],'enabled':False})
         self.assertEqual(project['tracks'][0]['contrast_amount'],1.3)
-        self.assertTrue(all('layer_contrast' not in c for c in app.normalize_for_engine(project)['timeline_layers'][0]['clips']))
+        self.assertTrue(all('layer_contrast' not in c for c in export_queue.normalize_for_engine(project)['timeline_layers'][0]['clips']))
         with self.assertRaises(store.StudioError):store.apply_action(pid,'set_layer_contrast',{'layer_id':layer['id'],'amount':3})
         project=store.apply_action(pid,'set_layer_correction',{'layer_id':layer['id'],'enabled':True,'contrast':1.1,'brightness':.9,'sharpness':.4})
-        clips=app.normalize_for_engine(project)['timeline_layers'][0]['clips']
+        clips=export_queue.normalize_for_engine(project)['timeline_layers'][0]['clips']
         self.assertTrue(all((c['layer_contrast'],c['layer_brightness'],c['layer_sharpness'])==(1.1,.9,.4) for c in clips))
         project=store.apply_action(pid,'set_layer_correction',{'layer_id':layer['id'],'enabled':False})
-        self.assertFalse(any(k in c for c in app.normalize_for_engine(project)['timeline_layers'][0]['clips'] for k in ('layer_contrast','layer_brightness','layer_sharpness')))
+        self.assertFalse(any(k in c for c in export_queue.normalize_for_engine(project)['timeline_layers'][0]['clips'] for k in ('layer_contrast','layer_brightness','layer_sharpness')))
         with self.assertRaises(store.StudioError):store.apply_action(pid,'set_layer_correction',{'layer_id':layer['id'],'sharpness':2})
 
     def test_create_channel_from_studio(self):
@@ -1206,7 +1207,7 @@ class BackendTest(unittest.TestCase):
         project = store.create_project(cid, "Motion defaults")
         project = store.apply_action(project["id"], "add_clip", {"layer_id": project["tracks"][0]["id"], "kind": "animation", "duration": 1, "keyframes": [{"time": 0, "x": .2}, {"time": 1, "x": .8}]})
         self.assertEqual(project["tracks"][0]["clips"][0]["easing"], "ease_out")
-        manifest = app.normalize_for_engine(project)
+        manifest = export_queue.normalize_for_engine(project)
         self.assertEqual(manifest["timeline_layers"][0]["clips"][0]["easing"], "ease_out")
 
     def test_service_keys_copy_is_explicit_and_keys_stay_out_of_list_and_project_data(self):
@@ -1362,7 +1363,7 @@ class BackendTest(unittest.TestCase):
         self.assertEqual(len(saved["tracks"]), 5)
         self.assertTrue(all(layer["type"] == "universal" and len(layer["clips"]) == 1 for layer in saved["tracks"]))
         self.assertEqual({clip["kind"] for layer in saved["tracks"] for clip in layer["clips"]}, {"image", "video", "audio", "text", "animation"})
-        manifest = app.normalize_for_engine(saved)
+        manifest = export_queue.normalize_for_engine(saved)
         self.assertEqual(len(manifest["timeline_layers"]), 5)
         self.assertTrue(all(len(layer["clips"]) == 1 for layer in manifest["timeline_layers"]))
 
@@ -1397,7 +1398,7 @@ class BackendTest(unittest.TestCase):
         self.assertEqual(status, 200)
         clip = result["project"]["tracks"][2]["clips"][0]
         self.assertEqual(clip["asset_id"], aid)
-        manifest = app.normalize_for_engine(result["project"])
+        manifest = export_queue.normalize_for_engine(result["project"])
         self.assertEqual(manifest["timeline_layers"][0]["clips"][0]["preset"], "slide_in")
         self.assertEqual(manifest["timeline_layers"][0]["clips"][0]["keyframes"][0]["opacity"], .1)
         self.assertEqual(manifest["timeline_layers"][1]["clips"][0]["text"], "Важлива теза")
@@ -1451,10 +1452,10 @@ class BackendTest(unittest.TestCase):
         project = store.apply_action(project["id"], "add_clip", {"layer_id": layer_id, "kind": "audio", "asset_id": audio["id"], "start": 0, "duration": audio["duration"], "volume": .2})
         result = store.generate_project_plan(cid, project["name"], project["episode_path"], project_id=project["id"], script="First synthetic sentence. Second synthetic sentence.", narration={"asset_id": audio["id"], "sentences": [{"text": "First synthetic sentence.", "start": .1, "end": .8}, {"text": "Second synthetic sentence.", "start": 1.1, "end": 2.0}]})
         project = result["project"]
-        job = app.start_export(project, True)
+        job = export_queue.start_export(project, True)
         deadline = time.monotonic() + 45
         while time.monotonic() < deadline:
-            job = app.load_job(job["id"])
+            job = export_queue.load_job(job["id"])
             if job["status"] in {"complete", "failed"}:
                 break
             time.sleep(.1)

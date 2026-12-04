@@ -7,6 +7,8 @@ import unittest
 from unittest.mock import Mock, patch
 
 import app
+
+import export_queue  # noqa: E402
 import director
 import store
 import writing_jobs
@@ -69,10 +71,10 @@ class ProcessCleanupTests(unittest.TestCase):
         def save(value):
             if entry['process'] is not None and value['status'] == 'running':
                 raise OSError('Disk full')
-        with patch.object(app, 'ACTIVE_EXPORTS', {'job': entry}), patch.object(app, 'save_job', side_effect=save), \
+        with patch.object(export_queue, 'ACTIVE_EXPORTS', {'job': entry}), patch.object(export_queue, 'save_job', side_effect=save), \
                 patch.object(app.subprocess, 'Popen', side_effect=encoder):
-            app._render_worker(job, source, output, destination, ['mock'])
-            self.assertEqual(app.ACTIVE_EXPORTS, {})
+            export_queue._render_worker(job, source, output, destination, ['mock'])
+            self.assertEqual(export_queue.ACTIVE_EXPORTS, {})
         self.assertEqual(job['status'], 'failed')
         self.assertIsNotNone(self.children[0].poll())
         guard.close.assert_called_once()
@@ -84,9 +86,9 @@ class ProcessCleanupTests(unittest.TestCase):
         guard = Mock()
         entry = {'job': job, 'process': None, 'cancel': False, 'project_guard': guard}
         command = [sys.executable, '-c', 'from pathlib import Path; import sys; Path(sys.argv[1]).write_bytes(b"complete video")', str(output)]
-        with patch.object(app, 'ACTIVE_EXPORTS', {'job': entry}), patch.object(app, 'save_job'), \
-                patch.object(app, '_check_render'), patch.object(app.language_mix, 'refresh_later', side_effect=RuntimeError('No thread')):
-            app._render_worker(job, source, output, destination, command)
+        with patch.object(export_queue, 'ACTIVE_EXPORTS', {'job': entry}), patch.object(export_queue, 'save_job'), \
+                patch.object(export_queue, '_check_render'), patch.object(app.language_mix, 'refresh_later', side_effect=RuntimeError('No thread')):
+            export_queue._render_worker(job, source, output, destination, command)
         self.assertEqual(job['status'], 'complete')
         self.assertEqual(job['progress'], 100)
         self.assertEqual(destination.read_bytes(), b'complete video')

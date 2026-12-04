@@ -6,6 +6,7 @@ from unittest.mock import patch
 from backend.tests import test_backend as support
 
 app, store = support.app, support.store
+export_queue = support.export_queue
 
 
 class ExportControlTest(unittest.TestCase):
@@ -18,8 +19,8 @@ class ExportControlTest(unittest.TestCase):
         pid = project['id']
         source = str(Path(project['episode_path']) / 'short.mp4')
         base = f'/api/projects/{pid}'
-        with patch.object(app, 'active_export', return_value={'status': 'running'}), \
-             patch.object(app, 'recent_exports', return_value=[{'status': 'running', 'export_target': 'both', 'stream_output_path': source}]), \
+        with patch.object(export_queue, 'active_export', return_value={'status': 'running'}), \
+             patch.object(export_queue, 'recent_exports', return_value=[{'status': 'running', 'export_target': 'both', 'stream_output_path': source}]), \
              patch.object(app.stream_publish.Path, 'is_file', return_value=True), \
              patch.object(app.stream_publish, 'start', return_value={'status': 'running'}) as start, \
              patch.object(app.stream_publish, 'pause', return_value={'status': 'pausing'}) as pause:
@@ -48,41 +49,41 @@ class ExportControlTest(unittest.TestCase):
             self.fail('Export queue did not progress')
         def marker(project,job,kind):return store.cache_dir(project)/'renders'/(job['id']+'.'+kind)
         jobs=[]
-        with patch.object(app,'ENGINE_SCRIPT',script),patch.object(store,'plan_readiness',return_value=ready), \
-             patch.object(app,'normalize_for_engine',side_effect=lambda project:{'timeline_layers':[],'test_fail':project['id']==projects[2]['id']}), \
-             patch.object(app,'_check_render'),patch.object(app.language_mix,'refresh_later'):
+        with patch.object(export_queue,'ENGINE_SCRIPT',script),patch.object(store,'plan_readiness',return_value=ready), \
+             patch.object(export_queue,'normalize_for_engine',side_effect=lambda project:{'timeline_layers':[],'test_fail':project['id']==projects[2]['id']}), \
+             patch.object(export_queue,'_check_render'),patch.object(app.language_mix,'refresh_later'):
             try:
-                jobs.append(app.start_export(projects[0],True))
+                jobs.append(export_queue.start_export(projects[0],True))
                 wait(lambda:marker(projects[0],jobs[0],'started').exists())
-                for project in projects[1:]:jobs.append(app.start_export(project,True))
-                self.assertEqual([app.load_job(job['id'])['queue_position'] for job in jobs[1:]],[1,2,3])
-                self.assertTrue(all(app.load_job(job['id'])['status']=='queued' for job in jobs[1:]))
-                self.assertEqual(app.start_export(projects[1],True)['id'],jobs[1]['id'])
+                for project in projects[1:]:jobs.append(export_queue.start_export(project,True))
+                self.assertEqual([export_queue.load_job(job['id'])['queue_position'] for job in jobs[1:]],[1,2,3])
+                self.assertTrue(all(export_queue.load_job(job['id'])['status']=='queued' for job in jobs[1:]))
+                self.assertEqual(export_queue.start_export(projects[1],True)['id'],jobs[1]['id'])
                 self.assertTrue(all(not marker(project,job,'started').exists() for project,job in zip(projects[1:],jobs[1:])))
                 guard=app.agent_runtime.acquire_project_guard(projects[1]['id'],'test')
                 try:self.assertIsNone(guard)
                 finally:
                     if guard:guard.close()
-                app.cancel_export(jobs[1]['id'])
-                wait(lambda:app.load_job(jobs[1]['id'])['status']=='cancelled')
-                self.assertEqual(app.load_job(jobs[2]['id'])['queue_position'],1)
+                export_queue.cancel_export(jobs[1]['id'])
+                wait(lambda:export_queue.load_job(jobs[1]['id'])['status']=='cancelled')
+                self.assertEqual(export_queue.load_job(jobs[2]['id'])['queue_position'],1)
                 self.assertFalse(marker(projects[1],jobs[1],'started').exists())
-                self.assertEqual(app.load_job(jobs[0]['id'])['status'],'running')
+                self.assertEqual(export_queue.load_job(jobs[0]['id'])['status'],'running')
                 marker(projects[0],jobs[0],'release').touch()
                 wait(lambda:marker(projects[2],jobs[2],'started').exists())
-                self.assertEqual(app.load_job(jobs[0]['id'])['status'],'complete')
-                self.assertEqual(app.load_job(jobs[3]['id'])['status'],'queued')
+                self.assertEqual(export_queue.load_job(jobs[0]['id'])['status'],'complete')
+                self.assertEqual(export_queue.load_job(jobs[3]['id'])['status'],'queued')
                 marker(projects[2],jobs[2],'release').touch()
                 wait(lambda:marker(projects[3],jobs[3],'started').exists())
-                self.assertEqual(app.load_job(jobs[2]['id'])['status'],'failed')
+                self.assertEqual(export_queue.load_job(jobs[2]['id'])['status'],'failed')
                 marker(projects[3],jobs[3],'release').touch()
-                wait(lambda:app.load_job(jobs[3]['id'])['status']=='complete')
-                wait(lambda:app.EXPORT_RUNNING is None)
-                self.assertTrue(all(app.active_export(project['id']) is None for project in projects))
+                wait(lambda:export_queue.load_job(jobs[3]['id'])['status']=='complete')
+                wait(lambda:export_queue.EXPORT_RUNNING is None)
+                self.assertTrue(all(export_queue.active_export(project['id']) is None for project in projects))
             finally:
                 for job in jobs:
-                    if app.active_export(job['project_id']):app.cancel_export(job['id'])
-                wait(lambda:all(app.active_export(project['id']) is None for project in projects))
+                    if export_queue.active_export(job['project_id']):export_queue.cancel_export(job['id'])
+                wait(lambda:all(export_queue.active_export(project['id']) is None for project in projects))
 
     def test_motion_code_is_rendered_in_the_background_before_the_queue(self):
         """28 November 2026: «експорт кнопка не ворк»: the press waited for minutes of motion-code renders."""
@@ -96,19 +97,19 @@ class ExportControlTest(unittest.TestCase):
         with patch.object(store,'plan_readiness',return_value=ready), \
              patch.object(motion_code,'pending',side_effect=lambda _p:state['pending']), \
              patch.object(motion_code,'render_all',side_effect=slow_render), \
-             patch.object(app,'normalize_for_engine',return_value={'timeline_layers':[]}), \
-             patch.object(app,'_queued_render_worker',side_effect=queued):
-            job=app.start_export(project,True)                       # answers at once
+             patch.object(export_queue,'normalize_for_engine',return_value={'timeline_layers':[]}), \
+             patch.object(export_queue,'_queued_render_worker',side_effect=queued):
+            job=export_queue.start_export(project,True)                       # answers at once
             self.assertEqual((job['status'],job['stage']),('queued','preparing'))
             self.assertTrue(rendering.wait(2))
-            self.assertEqual(app.start_export(project,True)['id'],job['id'])   # a second press: the same job
-            self.assertEqual(app.active_export(project['id'])['id'],job['id'])
+            self.assertEqual(export_queue.start_export(project,True)['id'],job['id'])   # a second press: the same job
+            self.assertEqual(export_queue.active_export(project['id'])['id'],job['id'])
             state['pending']=[]; release.set()
             deadline=time.monotonic()+5
             while not started and time.monotonic()<deadline:time.sleep(.02)
             self.assertEqual(started,[job['id']])                    # queued under the same id
-        with app.JOBS_LOCK:
-            entry=app.ACTIVE_EXPORTS.pop(job['id'],None)
+        with export_queue.JOBS_LOCK:
+            entry=export_queue.ACTIVE_EXPORTS.pop(job['id'],None)
         if entry and entry.get('project_guard'):entry['project_guard'].close()
 
     def test_a_prepared_export_stays_active_while_its_manifest_is_built(self):
@@ -125,18 +126,18 @@ class ExportControlTest(unittest.TestCase):
         with patch.object(store,'plan_readiness',return_value=ready), \
              patch.object(motion_code,'pending',side_effect=lambda _p:state['pending']), \
              patch.object(motion_code,'render_all',side_effect=rendered), \
-             patch.object(app,'normalize_for_engine',side_effect=slow_manifest), \
-             patch.object(app,'_queued_render_worker',side_effect=queued):
-            job=app.start_export(project,True)
+             patch.object(export_queue,'normalize_for_engine',side_effect=slow_manifest), \
+             patch.object(export_queue,'_queued_render_worker',side_effect=queued):
+            job=export_queue.start_export(project,True)
             self.assertTrue(building.wait(2))
-            self.assertEqual(app.active_export(project['id'])['id'],job['id'])   # still an export of this server
-            self.assertEqual(app.load_job(job['id'])['status'],'queued')
+            self.assertEqual(export_queue.active_export(project['id'])['id'],job['id'])   # still an export of this server
+            self.assertEqual(export_queue.load_job(job['id'])['status'],'queued')
             release.set()
             deadline=time.monotonic()+5
             while not started and time.monotonic()<deadline:time.sleep(.02)
             self.assertEqual(started,[job['id']])
-        with app.JOBS_LOCK:
-            entry=app.ACTIVE_EXPORTS.pop(job['id'],None)
+        with export_queue.JOBS_LOCK:
+            entry=export_queue.ACTIVE_EXPORTS.pop(job['id'],None)
         if entry and entry.get('project_guard'):entry['project_guard'].close()
 
     def test_export_is_blocked_while_agent_owns_project(self):
@@ -145,9 +146,9 @@ class ExportControlTest(unittest.TestCase):
         self.assertIsNotNone(guard)
         ready = {'stage': 'audio_synced', 'plan_ready': True, 'export_ready': True, 'reason': ''}
         try:
-            with patch.object(store, 'plan_readiness', return_value=ready), patch.object(app, 'normalize_for_engine', return_value={'timeline_layers': []}):
+            with patch.object(store, 'plan_readiness', return_value=ready), patch.object(export_queue, 'normalize_for_engine', return_value={'timeline_layers': []}):
                 with self.assertRaises(store.StudioError):
-                    app.start_export(project, True)
+                    export_queue.start_export(project, True)
         finally:
             guard.close()
 
@@ -162,11 +163,11 @@ class ExportControlTest(unittest.TestCase):
         ready = {'stage':'audio_synced','plan_ready':True,'export_ready':True,'reason':''}
         with patch.dict(os.environ,{'MULTIBOT_GPU_EXPORT':'1'}), \
              patch.object(store,'plan_readiness',return_value=ready), \
-             patch.object(app,'normalize_for_engine',return_value=manifest):
-            job=app.start_export(project,True)
+             patch.object(export_queue,'normalize_for_engine',return_value=manifest):
+            job=export_queue.start_export(project,True)
             deadline=time.monotonic()+40
             while time.monotonic()<deadline:
-                job=app.load_job(job['id'])
+                job=export_queue.load_job(job['id'])
                 if job['status'] in {'complete','failed','cancelled'}:break
                 time.sleep(.05)
             self.assertEqual(job['status'],'complete',job)
@@ -184,12 +185,12 @@ class ExportControlTest(unittest.TestCase):
                           'print(json.dumps({"stage":"gpu_fallback","message":"test"}),flush=True)\n'
                           'time.sleep(30)\n')
         ready = {'stage':'audio_synced', 'plan_ready':True, 'export_ready':True, 'reason':''}
-        with patch.object(app,'ENGINE_SCRIPT',script), patch.object(store,'plan_readiness',return_value=ready), \
-             patch.object(app,'normalize_for_engine',return_value={'timeline_layers':[]}):
-            job = app.start_export(project,True)
+        with patch.object(export_queue,'ENGINE_SCRIPT',script), patch.object(store,'plan_readiness',return_value=ready), \
+             patch.object(export_queue,'normalize_for_engine',return_value={'timeline_layers':[]}):
+            job = export_queue.start_export(project,True)
             deadline=time.monotonic()+5
             while time.monotonic()<deadline:
-                job=app.load_job(job['id'])
+                job=export_queue.load_job(job['id'])
                 if job.get('gpu_fallback'):break
                 time.sleep(.02)
             self.assertTrue(job.get('gpu_fallback'))
@@ -198,29 +199,29 @@ class ExportControlTest(unittest.TestCase):
             self.assertEqual(job['progress'],81)   # 80% of the render's 0.8 laid on 50–98 (preparation is the first half)
             self.assertIsNone(job['remaining_seconds'])
             self.assertEqual(self.request('/api/projects/'+project['id']+'/actions','POST',{'type':'undo'})[0],423)
-            app.cancel_export(job['id'])
+            export_queue.cancel_export(job['id'])
             deadline=time.monotonic()+5
-            while time.monotonic()<deadline and app.load_job(job['id'])['status']!='cancelled':time.sleep(.02)
-            self.assertEqual(app.load_job(job['id'])['status'],'cancelled')
+            while time.monotonic()<deadline and export_queue.load_job(job['id'])['status']!='cancelled':time.sleep(.02)
+            self.assertEqual(export_queue.load_job(job['id'])['status'],'cancelled')
 
     def test_export_reports_cloud_material_progress(self):
         project = store.create_project(store.channel_id(self.channel), 'Cloud preparation')
         script = Path(self.tmp.name) / 'cloud_engine.py'
         script.write_text('import json,time\nprint(json.dumps({"stage":"preparing_cloud","completed":1,"total":3}),flush=True)\ntime.sleep(30)\n')
         ready = {'stage': 'audio_synced', 'plan_ready': True, 'export_ready': True, 'reason': ''}
-        with patch.object(app, 'ENGINE_SCRIPT', script), patch.object(store, 'plan_readiness', return_value=ready), patch.object(app, 'normalize_for_engine', return_value={'timeline_layers': []}):
-            job=app.start_export(project,True)
+        with patch.object(export_queue, 'ENGINE_SCRIPT', script), patch.object(store, 'plan_readiness', return_value=ready), patch.object(export_queue, 'normalize_for_engine', return_value={'timeline_layers': []}):
+            job=export_queue.start_export(project,True)
             deadline=time.monotonic()+5
             while time.monotonic()<deadline:
-                job=app.load_job(job['id'])
+                job=export_queue.load_job(job['id'])
                 if job.get('stage')=='preparing_cloud':break
                 time.sleep(.02)
             self.assertEqual((job['cloud_completed'],job['cloud_total']),(1,3))
             self.assertIsNone(job['remaining_seconds'])
-            app.cancel_export(job['id'])
+            export_queue.cancel_export(job['id'])
             deadline=time.monotonic()+5
-            while time.monotonic()<deadline and app.load_job(job['id'])['status']!='cancelled':time.sleep(.02)
-            self.assertEqual(app.load_job(job['id'])['status'],'cancelled')
+            while time.monotonic()<deadline and export_queue.load_job(job['id'])['status']!='cancelled':time.sleep(.02)
+            self.assertEqual(export_queue.load_job(job['id'])['status'],'cancelled')
 
     def test_mixed_export_keeps_one_progress_scale_through_both_render_processes(self):
         import sys
@@ -230,20 +231,20 @@ class ExportControlTest(unittest.TestCase):
         engine=Path(self.tmp.name)/'mixed_engine.py'
         engine.write_text('import json,sys\nfrom pathlib import Path\nfor e in ({"stage":"validated"},{"stage":"gpu_start"},{"stage":"scene_done","rendered_duration":1,"total_duration":2},{"stage":"compose","progress":1},{"stage":"verify","progress":1}):print(json.dumps(e),flush=True)\nPath(sys.argv[sys.argv.index("--output")+1]).write_bytes(b"test")\n')
         ready={'export_ready':True,'plan_ready':True,'stage':'audio_synced'}
-        snapshots=[];save=app.save_job
+        snapshots=[];save=export_queue.save_job
         def record(job):
             snapshots.append((job['progress'],job['status']))
             save(job)
-        with patch.object(app,'ENGINE_SCRIPT',engine), patch.object(store,'plan_readiness',return_value=ready), \
-             patch.object(app,'normalize_for_engine',return_value={'timeline_layers':[]}), \
+        with patch.object(export_queue,'ENGINE_SCRIPT',engine), patch.object(store,'plan_readiness',return_value=ready), \
+             patch.object(export_queue,'normalize_for_engine',return_value={'timeline_layers':[]}), \
              patch.object(app.razgon_export,'export_job',return_value={'mixed':True,'blocks':{'a':1,'b':2}}), \
              patch.object(app.razgon_export,'frames_command',return_value=[sys.executable,str(frames)]), \
-             patch.object(app.razgon_export,'point_blocks_at_clips'), patch.object(app,'_check_render'), \
-             patch.object(app.language_mix,'refresh_later'),patch.object(app,'save_job',side_effect=record):
-            job=app.start_export(project,True)
+             patch.object(app.razgon_export,'point_blocks_at_clips'), patch.object(export_queue,'_check_render'), \
+             patch.object(app.language_mix,'refresh_later'),patch.object(export_queue,'save_job',side_effect=record):
+            job=export_queue.start_export(project,True)
             deadline=time.monotonic()+5
             while time.monotonic()<deadline:
-                job=app.load_job(job['id'])
+                job=export_queue.load_job(job['id'])
                 if job['status'] in {'complete','failed','cancelled'}:break
                 time.sleep(.02)
             self.assertEqual(job['status'],'complete',job)
@@ -260,31 +261,31 @@ class ExportControlTest(unittest.TestCase):
         script = Path(self.tmp.name) / 'progress_engine.py'
         script.write_text('import json,time\ntime.sleep(.3)\nprint(json.dumps({"stage":"scene_done","scene":1,"total":20,"rendered_duration":3,"total_duration":20}),flush=True)\ntime.sleep(30)\n')
         ready = {'stage': 'audio_synced', 'plan_ready': True, 'export_ready': True, 'reason': ''}
-        with patch.object(app, 'ENGINE_SCRIPT', script), patch.object(store, 'plan_readiness', return_value=ready), patch.object(app, 'normalize_for_engine', return_value={'timeline_layers': []}):
-            job = app.start_export(project, True)
+        with patch.object(export_queue, 'ENGINE_SCRIPT', script), patch.object(store, 'plan_readiness', return_value=ready), patch.object(export_queue, 'normalize_for_engine', return_value={'timeline_layers': []}):
+            job = export_queue.start_export(project, True)
             deadline=time.monotonic()+5
             while time.monotonic()<deadline:
-                job=app.load_job(job['id'])
+                job=export_queue.load_job(job['id'])
                 if job['progress']>0:break
                 time.sleep(.02)
             self.assertEqual(job['progress'],56)   # 12% of the render laid on 50–98
             self.assertGreaterEqual(job['remaining_seconds'],1)
             self.assertEqual(job['stage'],'rendering')
-            app.cancel_export(job['id'])
+            export_queue.cancel_export(job['id'])
             deadline=time.monotonic()+5
-            while time.monotonic()<deadline and app.load_job(job['id'])['status']!='cancelled':time.sleep(.02)
-            self.assertEqual(app.load_job(job['id'])['status'],'cancelled')
+            while time.monotonic()<deadline and export_queue.load_job(job['id'])['status']!='cancelled':time.sleep(.02)
+            self.assertEqual(export_queue.load_job(job['id'])['status'],'cancelled')
 
     def test_export_failure_reports_scene_and_error(self):
         project = store.create_project(store.channel_id(self.channel), 'Export error')
         script = Path(self.tmp.name) / 'failing_engine.py'
         script.write_text('import json,sys\nprint(json.dumps({"stage":"scene_start","scene":3,"total":4}),flush=True)\nprint(json.dumps({"stage":"error","message":"test encoder failure"}),flush=True)\nsys.exit(1)\n')
         ready = {'stage': 'audio_synced', 'plan_ready': True, 'export_ready': True, 'reason': ''}
-        with patch.object(app, 'ENGINE_SCRIPT', script), patch.object(store, 'plan_readiness', return_value=ready), patch.object(app, 'normalize_for_engine', return_value={'timeline_layers': []}):
-            job = app.start_export(project, True)
+        with patch.object(export_queue, 'ENGINE_SCRIPT', script), patch.object(store, 'plan_readiness', return_value=ready), patch.object(export_queue, 'normalize_for_engine', return_value={'timeline_layers': []}):
+            job = export_queue.start_export(project, True)
             deadline = time.monotonic() + 5
             while time.monotonic() < deadline:
-                job = app.load_job(job['id'])
+                job = export_queue.load_job(job['id'])
                 if job['status'] == 'failed': break
                 time.sleep(.02)
             self.assertEqual(job['status'], 'failed')
@@ -300,17 +301,17 @@ class ExportControlTest(unittest.TestCase):
                           'print("started",flush=True)\n'
                           'time.sleep(60)\n')
         ready = {'stage': 'audio_synced', 'plan_ready': True, 'export_ready': True, 'reason': ''}
-        with patch.object(app, 'ENGINE_SCRIPT', script), patch.object(app, 'STOP_GRACE', 0.3), \
-                patch.object(store, 'plan_readiness', return_value=ready), patch.object(app, 'normalize_for_engine', return_value={'timeline_layers': []}):
+        with patch.object(export_queue, 'ENGINE_SCRIPT', script), patch.object(export_queue, 'STOP_GRACE', 0.3), \
+                patch.object(store, 'plan_readiness', return_value=ready), patch.object(export_queue, 'normalize_for_engine', return_value={'timeline_layers': []}):
             code, first = self.request('/api/projects/'+project['id']+'/export', 'POST', {'confirm_export': True})
             jid = first['job']['id']
             deadline = time.monotonic() + 5
-            while app.ACTIVE_EXPORTS.get(jid, {}).get('process') is None and time.monotonic() < deadline: time.sleep(.02)
+            while export_queue.ACTIVE_EXPORTS.get(jid, {}).get('process') is None and time.monotonic() < deadline: time.sleep(.02)
             time.sleep(.5)
             self.request('/api/jobs/'+jid+'/cancel', 'POST', {})
             deadline = time.monotonic() + 5
-            while app.load_job(jid)['status'] != 'cancelled' and time.monotonic() < deadline: time.sleep(.05)
-            self.assertEqual(app.load_job(jid)['status'], 'cancelled')
+            while export_queue.load_job(jid)['status'] != 'cancelled' and time.monotonic() < deadline: time.sleep(.05)
+            self.assertEqual(export_queue.load_job(jid)['status'], 'cancelled')
 
     def test_cancel_duplicate_and_project_lock(self):
         project = store.create_project(store.channel_id(self.channel), 'Export cancellation')
@@ -324,7 +325,7 @@ class ExportControlTest(unittest.TestCase):
                           'print("started",flush=True)\n'
                           'time.sleep(60)\n')
         ready = {'stage': 'audio_synced', 'plan_ready': True, 'export_ready': True, 'reason': ''}
-        with patch.object(app, 'ENGINE_SCRIPT', script), patch.object(store, 'plan_readiness', return_value=ready), patch.object(app, 'normalize_for_engine', return_value={'timeline_layers': []}):
+        with patch.object(export_queue, 'ENGINE_SCRIPT', script), patch.object(store, 'plan_readiness', return_value=ready), patch.object(export_queue, 'normalize_for_engine', return_value={'timeline_layers': []}):
             code, first = self.request('/api/projects/'+pid+'/export', 'POST', {'confirm_export': True})
             self.assertEqual(code, 202)
             jid = first['job']['id']
@@ -345,7 +346,7 @@ class ExportControlTest(unittest.TestCase):
             self.assertIn(result['job']['status'], {'cancelling', 'cancelled'})
             deadline = time.monotonic() + 8
             while time.monotonic() < deadline:
-                job = app.load_job(jid)
+                job = export_queue.load_job(jid)
                 if job['status'] == 'cancelled': break
                 time.sleep(.02)
             self.assertEqual(job['status'], 'cancelled')
@@ -383,6 +384,6 @@ class StoppedExportOnCardTest(unittest.TestCase):
             job('a1', 'p1', 'complete', 100, 100); job('a2', 'p1', 'failed', 40, 200)    # p1: the newer one failed
             job('b1', 'p2', 'failed', 40, 100); job('b2', 'p2', 'complete', 100, 200)    # p2: done since
             job('c1', 'p3', 'cancelled', 10, 100)                                         # p3: the author's own stop
-            with patch.object(app, 'JOBS_ROOT', root), patch.dict(app._LATEST_EXPORTS, {'stamp': None, 'jobs': {}}):
-                found = app.stopped_exports()
+            with patch.object(export_queue, 'JOBS_ROOT', root), patch.dict(export_queue._LATEST_EXPORTS, {'stamp': None, 'jobs': {}}):
+                found = export_queue.stopped_exports()
         self.assertEqual(found, {'p1': {'id': 'a2', 'progress': 40, 'error': 'x'}})

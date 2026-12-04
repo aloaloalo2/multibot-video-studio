@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import app
+import export_queue  # noqa: E402
 import store
 
 
@@ -22,13 +23,13 @@ class StoppedExportsTest(unittest.TestCase):
                     ids["b"]: {"id": ids["b"], "name": "Уже йде", "channel_id": "c1"},
                     ids["c"]: {"id": ids["c"], "name": "Видалений", "channel_id": "c1", "deleted_at": 1},
                     ids["d"]: {"id": ids["d"], "name": "Другий", "channel_id": "c2"}}
-        for item in (patch.object(app, "stopped_exports", return_value=jobs),
-                     patch.object(app, "active_export", side_effect=lambda pid: {"id": "live"} if pid == ids["b"] else None),
+        for item in (patch.object(export_queue, "stopped_exports", return_value=jobs),
+                     patch.object(export_queue, "active_export", side_effect=lambda pid: {"id": "live"} if pid == ids["b"] else None),
                      patch.object(store, "project_dir", side_effect=lambda pid: self.root / pid),
                      patch.object(store, "listed_project", side_effect=lambda path: projects[path.parent.name]),
                      patch.object(store, "load_project", side_effect=lambda pid: projects[pid]),
                      patch.object(app.published, "path", side_effect=lambda pid: self.root / pid / "published.json"),
-                     patch.object(app, "channel_bitrate", return_value=8_000_000)):
+                     patch.object(export_queue, "channel_bitrate", return_value=8_000_000)):
             item.start()
             self.addCleanup(item.stop)
 
@@ -45,7 +46,7 @@ class StoppedExportsTest(unittest.TestCase):
             if project["name"] == "Другий":
                 raise store.StudioError("Немає озвучки на таймлайні", 409)
             return {"id": "new"}
-        with patch.object(app, "start_export", side_effect=start) as started:
+        with patch.object(export_queue, "start_export", side_effect=start) as started:
             result = app.resume_stopped_exports()
         self.assertEqual(result["started"], [self.ids["a"]])
         self.assertEqual(result["errors"], ["Другий: Немає озвучки на таймлайні"])

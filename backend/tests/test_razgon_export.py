@@ -11,6 +11,7 @@ from unittest.mock import patch
 from backend.tests import test_backend as support
 
 app, store = support.app, support.store
+export_queue = support.export_queue
 import razgon_export  # noqa: E402
 
 RAZGON = razgon_export.BRIDGE.parents[1] / "razgon-2d-studio"
@@ -116,15 +117,15 @@ class RazgonExportTest(unittest.TestCase):
         ready = {"stage": "audio_synced", "plan_ready": True, "export_ready": True, "reason": ""}
         # the fake render.mjs takes no memory: the RAM of the machine running the tests must not decide how many frames
         # render side by side (razgon_bridge.RAM_LIMIT)
-        normalize = app.normalize_for_engine if engine else lambda project: (_ for _ in ()).throw(AssertionError("a Razgon film does not go through the Studio engine"))
+        normalize = export_queue.normalize_for_engine if engine else lambda project: (_ for _ in ()).throw(AssertionError("a Razgon film does not go through the Studio engine"))
         with patch.dict(os.environ, {"RAZGON_RAM_LIMIT": "100"}), \
              patch.object(store, "plan_readiness", return_value=ready), patch.object(store, "load_project_plan", return_value=plan), \
-             patch.object(app, "normalize_for_engine", side_effect=normalize):
-            job = app.start_export(store.load_project(project["id"]), True)
+             patch.object(export_queue, "normalize_for_engine", side_effect=normalize):
+            job = export_queue.start_export(store.load_project(project["id"]), True)
             deadline = time.monotonic() + 120
             while time.monotonic() < deadline and job["status"] not in {"complete", "failed", "cancelled"}:
                 time.sleep(.1)
-                job = app.load_job(job["id"])
+                job = export_queue.load_job(job["id"])
         self.assertEqual(job["status"], status, job)
         return job
 
@@ -161,7 +162,7 @@ class RazgonExportTest(unittest.TestCase):
         self.assertTrue(spec["mixed"])
         self.assertEqual(project["tracks"][1]["clips"][0]["duration"], .44)
         # The normal engine manifest receives the corrected snapshot too.
-        manifest = app.normalize_for_engine(project)
+        manifest = export_queue.normalize_for_engine(project)
         block = next(c for layer in manifest["timeline_layers"] for c in layer["clips"] if c["id"] == "f1")
         self.assertEqual(block["duration"], .44)
 
@@ -233,11 +234,11 @@ class RazgonExportTest(unittest.TestCase):
         project["join_transitions"] = [{"id": "j", "from_ref": "group:g1", "to_ref": "group:g2", "type": "crossfade", "duration": .2, "seam": .4}]
         store.save_project(project)
         snapshots=[]
-        save=app.save_job
+        save=export_queue.save_job
         def record(job):
             snapshots.append((job['progress'],job['status']))
             save(job)
-        with patch.object(app,'save_job',side_effect=record):
+        with patch.object(export_queue,'save_job',side_effect=record):
             job = self.export(store.load_project(project["id"]), plan, engine=True)
         values=[progress for progress,status in snapshots]
         self.assertEqual(values,sorted(values),snapshots)
