@@ -83,9 +83,10 @@ import agent_view
 import channel_activity
 import montage_ops
 import routes
+import server_control
 import studio_state
 import capcut_previews
-capcut_previews.RESTARTING = lambda: UPDATE_RESTARTING
+capcut_previews.RESTARTING = lambda: server_control.UPDATE_RESTARTING
 import export_queue
 normalize_for_engine = export_queue.normalize_for_engine   # the agents' work scripts read the manifest through app
 import project_reads
@@ -101,25 +102,6 @@ import updater
 APP_ROOT = Path(__file__).resolve().parents[1]
 sys.path.append(str(APP_ROOT / "engine"))
 FRONTEND_ROOT = APP_ROOT / "frontend"
-UPDATE_MANAGER = updater.Updater(APP_ROOT)
-UPDATE_BOOT = uuid.uuid4().hex
-UPDATE_RESTARTING = False
-LOCAL_RESTART_PROCESS = None
-LOCAL_RESTART_ERROR = None
-# Changes run side by side; the mutex only guards this count and the restart flag, so a slow still, picker or upload
-# no longer holds every other edit (the export's cancel button among them). An update waits until the count is its own.
-IN_FLIGHT = 0
-IN_FLIGHT_DONE = threading.Condition(UPDATE_MUTEX)
-
-
-def restart_after_update():
-    global UPDATE_RESTARTING
-    try:
-        os.execv(sys.executable, [sys.executable, *sys.argv])
-    except OSError:
-        traceback.print_exc()
-        UPDATE_MANAGER.state = {'status': 'restart_failed'}
-        UPDATE_RESTARTING = False
 
 
 def bad_request_note(path: str, error: Exception) -> str:
@@ -152,147 +134,6 @@ def dump_threads(signum=None, frame=None, target: Path | None = None) -> None:
         pass
 
 
-def check_local_restart():
-    """Check restart blockers while holding UPDATE_MUTEX."""
-    if UPDATE_RESTARTING:raise store.StudioError('Студія вже готується до перезапуску.',409)
-    if IN_FLIGHT>1:raise store.StudioError('Студія зараз зберігає зміни. Дочекайтеся завершення.',409)
-    if channel_voice_lab.ACTIVE:raise store.StudioError('Генерується зразок голосу. Дочекайтеся завершення.',409)
-    with export_queue.JOBS_LOCK:exports=[dict(x['job']) for x in export_queue.ACTIVE_EXPORTS.values()]
-    busy=studio_state.studio_work_status(exports)['busy']
-    if busy:raise store.StudioError(studio_state.busy_words(busy)+'. Перезапуск доступний після завершення.',409)
-
-
-def prepare_local_restart():
-    """Close the mutation gate atomically with the final busy check."""
-    global UPDATE_RESTARTING
-    with UPDATE_MUTEX:
-        check_local_restart()
-        UPDATE_RESTARTING=True
-        def expire():
-            global UPDATE_RESTARTING
-            with UPDATE_MUTEX:UPDATE_RESTARTING=False
-        timer=threading.Timer(30,expire);timer.daemon=True;timer.start()
-        return {'prepared':True,'pid':os.getpid()}
-
-
-def local_restart_status():
-    global LOCAL_RESTART_PROCESS, LOCAL_RESTART_ERROR
-    with UPDATE_MUTEX:
-        process = LOCAL_RESTART_PROCESS
-        if process is not None and process.poll() is not None:
-            _, detail = process.communicate()
-            LOCAL_RESTART_PROCESS = None
-            if process.returncode:
-                LOCAL_RESTART_ERROR = detail.strip() or 'Перезапуск студії не вдався.'
-        return {'boot': UPDATE_BOOT, 'restarting': LOCAL_RESTART_PROCESS is not None, 'error': LOCAL_RESTART_ERROR}
-
-
-def begin_local_restart():
-    global LOCAL_RESTART_PROCESS, LOCAL_RESTART_ERROR
-    with UPDATE_MUTEX:
-        if LOCAL_RESTART_PROCESS is not None and LOCAL_RESTART_PROCESS.poll() is None:
-            return {'boot': UPDATE_BOOT}
-        check_local_restart()
-        try:
-            LOCAL_RESTART_PROCESS = subprocess.Popen(
-                [sys.executable, str(APP_ROOT / 'tools' / 'studio_restart.py')],
-                cwd=APP_ROOT, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                stderr=subprocess.PIPE, text=True, start_new_session=True,
-            )
-        except OSError:
-            raise store.StudioError('Не вдалося запустити перезапуск студії.',500) from None
-        LOCAL_RESTART_ERROR = None
-        return {'boot': UPDATE_BOOT}
-
-
-def begin_update():
-    global UPDATE_RESTARTING
-    with UPDATE_MUTEX:
-        if UPDATE_RESTARTING:
-            raise store.StudioError('Студія вже оновлюється.', 409)
-        if channel_voice_lab.ACTIVE:raise store.StudioError('Генерується зразок голосу. Дочекайтеся завершення.',409)
-        if not IN_FLIGHT_DONE.wait_for(lambda: IN_FLIGHT <= 1, timeout=30):
-            raise store.StudioError('Зараз студія зберігає зміни', 409)
-        with export_queue.JOBS_LOCK:
-            if export_queue.ACTIVE_EXPORTS:
-                raise store.StudioError('Зараз іде експорт', 409)
-            if analysis_jobs.ACTIVE_JOBS:
-                raise store.StudioError('Зараз розпізнається озвучка', 409)
-        # the restart would also cut the director, the frame agent, a thumbnail or the studio's agent mid-run, the same
-        # work studio_restart.py waits for
-        busy = studio_state.studio_work_status([])["busy"]
-        if busy:
-            # a short line by the update button, without episode names or ids (user, 1 November 2026)
-            raise store.StudioError(studio_state.busy_words(busy), 409)
-        try:
-            UPDATE_MANAGER.apply()
-        except updater.UpdateError as error:
-            raise store.StudioError(str(error), 409) from error
-        UPDATE_RESTARTING = True
-        timer = threading.Timer(1.0, restart_after_update)
-        timer.daemon = True
-        timer.start()
-        return True
-
-
-# An update asked for while the director, an agent or an export works waits here, on the server, and starts by itself
-# once the work ends: the page may be reloaded or closed meanwhile (user, 1 November 2026).
-UPDATE_QUEUED = None   # the reason it waits («Зараз працює режисер»), or None
-
-
-def queue_update(reason: str) -> None:
-    global UPDATE_QUEUED
-    with UPDATE_MUTEX:
-        start = UPDATE_QUEUED is None
-        UPDATE_QUEUED = reason
-    if start:
-        threading.Thread(target=_queued_update, daemon=True).start()
-
-
-def _queued_update() -> None:
-    global UPDATE_QUEUED
-    while UPDATE_QUEUED is not None:
-        time.sleep(15)
-        try:
-            begin_update()
-            UPDATE_QUEUED = None
-        except store.StudioError as error:
-            if str(error).startswith('Зараз '):
-                UPDATE_QUEUED = str(error)
-            else:
-                UPDATE_QUEUED = None   # a stopped update shows its own reason on the button
-
-
-# The studio updates itself (user, 26 November 2026: «автооновлення, щоб не нажимати ту кнопку… не обов'язково навіть її
-# показувати»): a new version on GitHub is applied once nothing runs (the same wait as the button's: exports, recognition,
-# the director, the agents, a voice sample) and the author has changed nothing for a while, then the studio restarts.
-# A version that failed to apply is not tried again by itself; the button still retries it.
-LAST_CHANGE = 0.0
-AUTO_UPDATE_QUIET = 120   # seconds without an edit before the studio restarts under the author
-
-
-def auto_update() -> None:
-    if UPDATE_MANAGER.state.get('status') != 'available' or UPDATE_QUEUED is not None or UPDATE_RESTARTING:
-        return
-    if time.time() - LAST_CHANGE < AUTO_UPDATE_QUIET:
-        return
-    try:
-        begin_update()
-    except store.StudioError as error:
-        if str(error).startswith('Зараз '):
-            queue_update(str(error))   # waits for the work to end, as a pressed button does
-
-
-def update_loop():
-    while True:
-        UPDATE_MANAGER.refresh()
-        try:
-            auto_update()
-        except Exception:   # noqa: BLE001 — the check goes on every two minutes
-            traceback.print_exc()
-        time.sleep(120)
-
-
 def choose_local_folder(prompt: str) -> Path:
     result = subprocess.run(["osascript", "-e", f'POSIX path of (choose folder with prompt "{prompt}")'], capture_output=True, text=True, timeout=120)
     if result.returncode:
@@ -311,7 +152,7 @@ def update_studio_settings(settings):
     # Share the start/restart mutex: no worker can launch between this check and the directory switch.
     with UPDATE_MUTEX:
         if isinstance(settings, dict) and 'youtube_root' in settings and settings['youtube_root'] != str(store.YOUTUBE_ROOT):
-            if IN_FLIGHT > 1:
+            if server_control.IN_FLIGHT > 1:
                 raise store.StudioError('Дочекайтеся збереження поточних змін перед зміною папки', 409)
             with export_queue.JOBS_LOCK:
                 exports = [dict(entry['job']) for entry in export_queue.ACTIVE_EXPORTS.values()]
@@ -710,16 +551,15 @@ class Handler(BaseHTTPRequestHandler):
             query = urllib.parse.parse_qs(parsed.query)
             if method == "GET":
                 return self.route_get(path, query)
-            global IN_FLIGHT, LAST_CHANGE
             # drawing a preview (a CapCut seam, a still, a motion check) changes nothing in a project: it neither counts
             # as a change in flight nor holds back a restart (the editor asked for seams for minutes, 25 November 2026)
             if method == "POST" and re.fullmatch(r"/api/projects/[0-9a-f]{24}/(capcut-preview|still|motion-check)", path):
                 return self.route_mutation(method, path, self.read_json_body() or {})
             with UPDATE_MUTEX:
-                if UPDATE_RESTARTING:
+                if server_control.UPDATE_RESTARTING:
                     raise store.StudioError('Студія перезапускається після оновлення.', 503)
-                IN_FLIGHT += 1
-                LAST_CHANGE = time.time()
+                server_control.IN_FLIGHT += 1
+                server_control.LAST_CHANGE = time.time()
             try:
                 project_match = re.match(r'^/api/projects/([0-9a-f]{24})(?:/|$)', path)
                 # the live preview only starts a viewer of the Razgon code and changes nothing in the project
@@ -769,8 +609,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.route_mutation(method, path, body or {})
             finally:
                 with UPDATE_MUTEX:
-                    IN_FLIGHT -= 1
-                    IN_FLIGHT_DONE.notify_all()
+                    server_control.IN_FLIGHT -= 1
+                    server_control.IN_FLIGHT_DONE.notify_all()
         except store.StudioError as exc:
             return self.json_response({"error": str(exc)}, exc.status)
         except (BrokenPipeError, ConnectionResetError):
@@ -836,9 +676,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == '/api/space':
             return self.json_response(space.all_usage(studio_state.cleanup_blocked))
         if path == '/api/update':
-            return self.json_response({**UPDATE_MANAGER.public_state(), 'boot': UPDATE_BOOT, 'restarting': UPDATE_RESTARTING, 'queued': UPDATE_QUEUED})
+            return self.json_response({**server_control.UPDATE_MANAGER.public_state(), 'boot': server_control.UPDATE_BOOT, 'restarting': server_control.UPDATE_RESTARTING, 'queued': server_control.UPDATE_QUEUED})
         if path == '/api/studio/restart':
-            return self.json_response(local_restart_status())
+            return self.json_response(server_control.local_restart_status())
         if path == "/api/projects":
             completion_notices.index_exports(export_queue.JOBS_ROOT)
             projects = store.list_projects((query.get("channel") or [None])[0])
@@ -1089,20 +929,20 @@ class Handler(BaseHTTPRequestHandler):
             completion_notices.seen(match.group(1), body.get('through'))
             return self.json_response({'seen': True})
         if method=='POST' and path=='/api/studio/restart/prepare':
-            return self.json_response(prepare_local_restart())
+            return self.json_response(server_control.prepare_local_restart())
         if method=='POST' and path=='/api/studio/restart':
-            return self.json_response(begin_local_restart(),202)
+            return self.json_response(server_control.begin_local_restart(),202)
         if method == 'POST' and path == '/api/update/check':
             # «Перевірити оновлення» in the studio's settings: ask GitHub now, not at the next two-minute round
-            UPDATE_MANAGER.refresh()
-            return self.json_response({**UPDATE_MANAGER.public_state(), 'version': UPDATE_MANAGER.version(), 'boot': UPDATE_BOOT, 'restarting': UPDATE_RESTARTING, 'queued': UPDATE_QUEUED})
+            server_control.UPDATE_MANAGER.refresh()
+            return self.json_response({**server_control.UPDATE_MANAGER.public_state(), 'version': server_control.UPDATE_MANAGER.version(), 'boot': server_control.UPDATE_BOOT, 'restarting': server_control.UPDATE_RESTARTING, 'queued': server_control.UPDATE_QUEUED})
         if method == 'POST' and path == '/api/update/apply':
             try:
-                begin_update()
+                server_control.begin_update()
             except store.StudioError as error:
                 if not str(error).startswith('Зараз '):
                     raise
-                queue_update(str(error))
+                server_control.queue_update(str(error))
                 return self.json_response({'status': 'queued', 'reason': str(error)}, 202)
             return self.json_response({'status': 'restarting'}, 202)
         match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/tidy", path)
@@ -1565,7 +1405,7 @@ def production_edits_loop():
         time.sleep(2)
         try:
             with UPDATE_MUTEX:
-                if UPDATE_RESTARTING or IN_FLIGHT:continue
+                if server_control.UPDATE_RESTARTING or server_control.IN_FLIGHT:continue
                 with export_queue.JOBS_LOCK:blocked={entry['job']['project_id'] for entry in export_queue.ACTIVE_EXPORTS.values()}
                 production_edits.tick(blocked)
         except Exception:
@@ -1721,7 +1561,7 @@ def main():
     import project_reads
     project_reads.install()
     server = StudioHTTPServer((args.host, args.port), Handler)
-    threading.Thread(target=update_loop, daemon=True).start()
+    threading.Thread(target=server_control.update_loop, daemon=True).start()
     threading.Thread(target=tidy_loop, daemon=True).start()
     # the start-up work runs in the background, one task after another, so the server answers at once and the first
     # pages do not wait behind a dozen threads holding the interpreter (the migrations alone took 8-12 s before the

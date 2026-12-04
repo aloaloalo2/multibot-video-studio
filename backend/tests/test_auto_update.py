@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 from backend.tests import test_backend as support  # noqa: F401  (sys.path)
 import app
+import server_control  # noqa: E402
 import store
 
 
@@ -16,11 +17,11 @@ class AutoUpdateTest(unittest.TestCase):
             if begin:
                 raise begin
             return True
-        with patch.dict(app.UPDATE_MANAGER.state, {'status': status}, clear=True), \
-             patch.object(app, 'LAST_CHANGE', last_change), patch.object(app, 'UPDATE_QUEUED', None), \
-             patch.object(app, 'UPDATE_RESTARTING', False), patch.object(app, 'begin_update', fake_begin), \
-             patch.object(app, 'queue_update', lambda reason: calls['queued'].append(reason)):
-            app.auto_update()
+        with patch.dict(server_control.UPDATE_MANAGER.state, {'status': status}, clear=True), \
+             patch.object(server_control, 'LAST_CHANGE', last_change), patch.object(server_control, 'UPDATE_QUEUED', None), \
+             patch.object(server_control, 'UPDATE_RESTARTING', False), patch.object(server_control, 'begin_update', fake_begin), \
+             patch.object(server_control, 'queue_update', lambda reason: calls['queued'].append(reason)):
+            server_control.auto_update()
         return calls
 
     def test_a_new_version_is_applied_when_idle(self):

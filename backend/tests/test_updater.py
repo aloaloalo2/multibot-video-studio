@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'engine' / 'tests')
 from updater import Updater, UpdateError, update_at_start
 import preview_js
 import app
+import server_control  # noqa: E402
 import export_queue  # noqa: E402
 import store
 
@@ -327,8 +328,8 @@ subprocess.run=run
     def test_update_waits_for_the_agents(self):
         with patch.dict(export_queue.ACTIVE_EXPORTS, {}, clear=True), patch.object(app.analysis_jobs, 'ACTIVE_JOBS', set()), \
                 patch.object(app.agent_view, 'studio_status', return_value={'busy': ['створення кадрів: Горбунов / 23']}), \
-                patch.object(app.UPDATE_MANAGER, 'apply') as apply:
-            with self.assertRaises(store.StudioError) as busy: app.begin_update()
+                patch.object(server_control.UPDATE_MANAGER, 'apply') as apply:
+            with self.assertRaises(store.StudioError) as busy: server_control.begin_update()
             apply.assert_not_called()
         self.assertEqual(str(busy.exception), 'Зараз працює агент кадрів')   # short, no episode or id
 
@@ -336,19 +337,19 @@ subprocess.run=run
         busy = ['режисура: What If / X (abc)']
         with patch.dict(export_queue.ACTIVE_EXPORTS, {}, clear=True), patch.object(app.analysis_jobs, 'ACTIVE_JOBS', set()), \
                 patch.object(app.agent_view, 'studio_status', side_effect=lambda *a: {'busy': list(busy)}), \
-                patch.object(app.time, 'sleep'), patch.object(app.UPDATE_MANAGER, 'apply') as apply, \
+                patch.object(app.time, 'sleep'), patch.object(server_control.UPDATE_MANAGER, 'apply') as apply, \
                 patch.object(app.threading, 'Timer'), patch.object(app.threading, 'Thread') as thread:
             try:
-                app.UPDATE_QUEUED = None
-                app.queue_update('Зараз працює режисер')
-                self.assertEqual(app.UPDATE_QUEUED, 'Зараз працює режисер')   # what GET /api/update reports after a reload
+                server_control.UPDATE_QUEUED = None
+                server_control.queue_update('Зараз працює режисер')
+                self.assertEqual(server_control.UPDATE_QUEUED, 'Зараз працює режисер')   # what GET /api/update reports after a reload
                 busy.clear()                                                    # the director ends
                 thread.call_args.kwargs['target']()
                 apply.assert_called_once()
-                self.assertIsNone(app.UPDATE_QUEUED)
+                self.assertIsNone(server_control.UPDATE_QUEUED)
             finally:
-                app.UPDATE_RESTARTING = False
-                app.UPDATE_QUEUED = None
+                server_control.UPDATE_RESTARTING = False
+                server_control.UPDATE_QUEUED = None
 
     def test_an_export_takes_only_the_window_s_qualities(self):
         with self.assertRaises(store.StudioError) as wrong:
@@ -356,11 +357,11 @@ subprocess.run=run
         self.assertEqual(wrong.exception.status, 400)
 
     def test_update_does_not_interrupt_an_export_or_audio_analysis(self):
-        with patch.dict(export_queue.ACTIVE_EXPORTS, {'test': {}}, clear=True), patch.object(app.UPDATE_MANAGER, 'apply') as apply:
-            with self.assertRaises(store.StudioError): app.begin_update()
+        with patch.dict(export_queue.ACTIVE_EXPORTS, {'test': {}}, clear=True), patch.object(server_control.UPDATE_MANAGER, 'apply') as apply:
+            with self.assertRaises(store.StudioError): server_control.begin_update()
             apply.assert_not_called()
-        with patch.dict(export_queue.ACTIVE_EXPORTS, {}, clear=True), patch.object(app.analysis_jobs, 'ACTIVE_JOBS', {'test'}), patch.object(app.UPDATE_MANAGER, 'apply') as apply:
-            with self.assertRaises(store.StudioError): app.begin_update()
+        with patch.dict(export_queue.ACTIVE_EXPORTS, {}, clear=True), patch.object(app.analysis_jobs, 'ACTIVE_JOBS', {'test'}), patch.object(server_control.UPDATE_MANAGER, 'apply') as apply:
+            with self.assertRaises(store.StudioError): server_control.begin_update()
             apply.assert_not_called()
 
 

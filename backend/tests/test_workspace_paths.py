@@ -10,6 +10,8 @@ from unittest.mock import patch
 
 import app
 
+import server_control  # noqa: E402
+
 import studio_state  # noqa: E402
 import store
 import workspace_paths
@@ -100,14 +102,14 @@ class WorkspacePathsTest(unittest.TestCase):
     def test_active_jobs_and_other_mutations_block_root_switch_only(self):
         for active, in_flight, voice in [(True, 1, set()), (False, 2, set()), (False, 1, {'voice'})]:
             with self.subTest(active=active, in_flight=in_flight, voice=voice), \
-                    patch.object(app, 'IN_FLIGHT', in_flight), patch.object(app.channel_voice_lab, 'ACTIVE', voice), \
+                    patch.object(server_control, 'IN_FLIGHT', in_flight), patch.object(app.channel_voice_lab, 'ACTIVE', voice), \
                     patch.object(studio_state, 'studio_work_status', return_value={'busy': ['work'] if active else []}):
                 with self.assertRaises(store.StudioError) as error:
                     app.update_studio_settings({'youtube_root': str(self.new)})
                 self.assertEqual(error.exception.status, 409)
                 self.assertEqual(store.YOUTUBE_ROOT, self.old)
                 self.assertEqual(app.update_studio_settings({'export_subfolder': 'Ready'})['export_subfolder'], 'Ready')
-        with patch.object(app, 'IN_FLIGHT', 1), patch.object(app.channel_voice_lab, 'ACTIVE', set()), \
+        with patch.object(server_control, 'IN_FLIGHT', 1), patch.object(app.channel_voice_lab, 'ACTIVE', set()), \
                 patch.object(studio_state, 'studio_work_status', return_value={'busy': []}):
             self.assertEqual(app.update_studio_settings({'youtube_root': str(self.new)})['youtube_root'], str(self.new))
 

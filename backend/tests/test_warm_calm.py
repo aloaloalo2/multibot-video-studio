@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import app  # noqa: E402
+import server_control  # noqa: E402
 import capcut_previews  # noqa: E402
 import export_queue  # noqa: E402
 import joins  # noqa: E402
@@ -61,7 +62,7 @@ class WarmUpWaitsTest(unittest.TestCase):
         capcut_previews.CAPCUT_WARMED.pop("warm-calm", None)
         with patch.object(app.store, "load_project", return_value=project), patch.object(export_queue, "active_export", return_value=None), \
                 patch.object(export_queue, "exports_working", side_effect=exporting), patch.object(capcut_previews, "capcut_transition_preview", side_effect=preview), \
-                patch.object(app.time, "sleep", lambda seconds: None), patch.object(app, "UPDATE_RESTARTING", False):
+                patch.object(app.time, "sleep", lambda seconds: None), patch.object(server_control, "UPDATE_RESTARTING", False):
             capcut_previews.warm_capcut("warm-calm", project)
             deadline = time.monotonic() + 5
             while "warm-calm" in capcut_previews.CAPCUT_WARMING and time.monotonic() < deadline:
@@ -89,7 +90,7 @@ class WarmUpWaitsTest(unittest.TestCase):
         capcut_previews.CAPCUT_WARMED.pop("warm-left", None)
         with patch.object(app.store, "load_project", return_value=project), patch.object(export_queue, "active_export", return_value=None), \
                 patch.object(export_queue, "exports_working", return_value=False), patch.object(capcut_previews, "capcut_transition_preview", side_effect=preview), \
-                patch.object(app, "UPDATE_RESTARTING", False):
+                patch.object(server_control, "UPDATE_RESTARTING", False):
             capcut_previews.warm_capcut("warm-left", project)
             finished()
             first = len(drawn)
