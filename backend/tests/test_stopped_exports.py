@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import app
+import studio_state  # noqa: E402
 import export_queue  # noqa: E402
 import store
 
@@ -34,12 +35,12 @@ class StoppedExportsTest(unittest.TestCase):
             self.addCleanup(item.stop)
 
     def test_only_exports_the_card_offers_to_continue_are_counted(self):
-        found = app.stopped_export_projects()
+        found = studio_state.stopped_export_projects()
         self.assertEqual([item["name"] for item in found], ["Перший", "Другий"])   # not the running one, not the deleted
         self.assertEqual(found[0]["progress"], 40)
         (self.root / self.ids["d"]).mkdir(parents=True)
         store.atomic_json(self.root / self.ids["d"] / "published.json", {"at": 5})
-        self.assertEqual([item["name"] for item in app.stopped_export_projects()], ["Перший"])   # published: its card is quiet too
+        self.assertEqual([item["name"] for item in studio_state.stopped_export_projects()], ["Перший"])   # published: its card is quiet too
 
     def test_one_play_starts_them_all_and_names_the_one_that_cannot(self):
         def start(project, confirmed, bitrate):
@@ -47,7 +48,7 @@ class StoppedExportsTest(unittest.TestCase):
                 raise store.StudioError("Немає озвучки на таймлайні", 409)
             return {"id": "new"}
         with patch.object(export_queue, "start_export", side_effect=start) as started:
-            result = app.resume_stopped_exports()
+            result = studio_state.resume_stopped_exports()
         self.assertEqual(result["started"], [self.ids["a"]])
         self.assertEqual(result["errors"], ["Другий: Немає озвучки на таймлайні"])
         self.assertEqual([call.args[1:] for call in started.call_args_list], [(True, 8_000_000)] * 2)   # confirmed, channel quality

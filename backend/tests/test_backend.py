@@ -18,6 +18,7 @@ from pathlib import Path
 BACKEND = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BACKEND))
 import app  # noqa: E402
+import studio_state  # noqa: E402
 import export_queue  # noqa: E402
 import store  # noqa: E402
 import credentials  # noqa: E402
@@ -66,24 +67,24 @@ class BackendTest(unittest.TestCase):
         summary = {'total': 1200, 'projects': 2, 'busy': 1, 'unavailable': 0}
         with patch.object(app.space, 'all_usage', return_value=summary) as scan:
             self.assertEqual(self.request('/api/space'), (200, summary))
-            scan.assert_called_once_with(app.cleanup_blocked)
+            scan.assert_called_once_with(studio_state.cleanup_blocked)
         with patch.object(app.space, 'free_all', return_value={'freed': 1200}) as free:
             self.assertEqual(self.request('/api/space', 'POST', {}), (200, {'freed': 1200}))
-            free.assert_called_once_with(app.cleanup_blocked)
+            free.assert_called_once_with(studio_state.cleanup_blocked)
 
     def test_global_cleanup_guard_covers_exports_recognition_and_writing(self):
         pid = 'e' * 24
         with patch.object(export_queue, 'active_export', return_value={'status': 'queued'}):
-            self.assertTrue(app.cleanup_blocked(pid))
+            self.assertTrue(studio_state.cleanup_blocked(pid))
         with patch.object(export_queue, 'active_export', return_value=None), \
-             patch.object(app, 'busy_candidates', return_value={pid}), \
-             patch.object(app, 'project_jobs', return_value={'recognition': 'running'}):
-            self.assertTrue(app.cleanup_blocked(pid))
+             patch.object(studio_state, 'busy_candidates', return_value={pid}), \
+             patch.object(studio_state, 'project_jobs', return_value={'recognition': 'running'}):
+            self.assertTrue(studio_state.cleanup_blocked(pid))
         import episode_ideas
         with patch.object(export_queue, 'active_export', return_value=None), \
-             patch.object(app, 'busy_candidates', return_value=set()), \
+             patch.object(studio_state, 'busy_candidates', return_value=set()), \
              patch.object(episode_ideas, 'active_work', return_value=[{'project_id': pid}]):
-            self.assertTrue(app.cleanup_blocked(pid))
+            self.assertTrue(studio_state.cleanup_blocked(pid))
 
     def test_native_animation_ops_remain_editable_and_repair_keeps_neighbours(self):
         project=store.create_project(store.channel_id(self.channel),'Live animation')
@@ -400,7 +401,7 @@ class BackendTest(unittest.TestCase):
         with self.assertRaises(urllib.error.HTTPError) as failed:
             urllib.request.urlopen(request, timeout=5)
         self.assertEqual(failed.exception.code, 403)
-        with patch.object(app, 'channel_transfer_idle', side_effect=store.StudioError('Busy', 409)):
+        with patch.object(studio_state, 'channel_transfer_idle', side_effect=store.StudioError('Busy', 409)):
             status, data = self.request('/api/channels/' + cid + '/settings-export')
             self.assertEqual(status, 409)
 

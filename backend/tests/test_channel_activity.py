@@ -76,9 +76,10 @@ class EventSoundsOutcomeTest(unittest.TestCase):
     def test_sounds_of_a_regular_film_count_as_done(self):
         from unittest.mock import patch
         import app
+        import studio_state  # noqa: E402
         with patch.object(app.razgon_sound, 'state', return_value=None):
-            self.assertEqual(app.channel_task_outcome({'kind': 'музика й ефекти', 'channel_id': 'c', 'project_id': 'p'}), 'done')
+            self.assertEqual(studio_state.channel_task_outcome({'kind': 'музика й ефекти', 'channel_id': 'c', 'project_id': 'p'}), 'done')
         with patch.object(app.razgon_sound, 'state', return_value={'status': 'failed'}), \
-                patch.object(app, 'project_jobs', return_value={'музика й ефекти': 'failed'}), \
+                patch.object(studio_state, 'project_jobs', return_value={'музика й ефекти': 'failed'}), \
                 patch.object(app.episode_pause, 'paused', return_value=None):
-            self.assertEqual(app.channel_task_outcome({'kind': 'музика й ефекти', 'channel_id': 'c', 'project_id': 'p'}), 'failed')
+            self.assertEqual(studio_state.channel_task_outcome({'kind': 'музика й ефекти', 'channel_id': 'c', 'project_id': 'p'}), 'failed')

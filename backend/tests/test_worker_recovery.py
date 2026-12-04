@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 import analysis_jobs
 import app
+import studio_state  # noqa: E402
 import export_queue  # noqa: E402
 import director
 import episode_ideas as ideas
@@ -213,9 +214,9 @@ class WorkerRecoveryTests(unittest.TestCase):
     def test_status_keeps_owned_workers_busy_during_terminal_receipt_publication(self):
         director.ACTIVE.add(self.pid)
         store.atomic_json(director.state_path(self.pid),{'status':'done','create_video':True})
-        self.assertEqual(app.project_jobs(self.pid)['режисура'],'running')
+        self.assertEqual(studio_state.project_jobs(self.pid)['режисура'],'running')
         director.ACTIVE.clear()
-        self.assertEqual(app.project_jobs(self.pid)['режисура'],'done')
+        self.assertEqual(studio_state.project_jobs(self.pid)['режисура'],'done')
 
     def test_director_to_frames_handoff_holds_the_restart_gate(self):
         import threading,work_guard

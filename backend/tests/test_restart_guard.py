@@ -3,6 +3,7 @@ from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import app,store,languages
+import studio_state  # noqa: E402
 import episode_ideas
 
 class RestartGuardTest(unittest.TestCase):
@@ -45,7 +46,7 @@ class RestartGuardTest(unittest.TestCase):
         with patch.object(store,'load_project',return_value={}),patch.object(app.analysis_jobs,'latest',return_value={}), \
              patch.object(app.director,'state',return_value={}),patch.object(app.thumbnail_gen,'state',return_value={}), \
              patch.object(app.agent_runtime,'snapshot',return_value={}),patch.object(languages,'load_state',return_value={'jobs':{'pl|thumbnail':{'status':'failed'}}}):
-            self.assertEqual(app.project_jobs(pid)['мови'],'running')
+            self.assertEqual(studio_state.project_jobs(pid)['мови'],'running')
 
 
     def test_update_waits_for_frame_worker_even_when_project_is_missing_from_status(self):

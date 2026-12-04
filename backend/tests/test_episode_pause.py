@@ -258,6 +258,7 @@ class StoppedNarrationTest(unittest.TestCase):
 
     def test_play_goes_on_with_frames_that_stopped_by_themselves_and_says_what_refused(self):
         import app
+        import studio_state  # noqa: E402
         import director
         import production
         import project_narration
@@ -270,6 +271,6 @@ class StoppedNarrationTest(unittest.TestCase):
              patch.object(episode_pause.store, "load_project_plan", return_value={}), \
              patch.object(director, "state", return_value={}), patch.object(project_narration, "ACTIVE", set()), \
              patch.object(production, "resume", side_effect=episode_pause.store.StudioError("Немає доступу до Claude", 503)) as resume:
-            errors = app.resume_project("p")
+            errors = studio_state.resume_project("p")
         resume.assert_called_once_with("p")
         self.assertEqual(errors, ["Немає доступу до Claude"])   # the page shows it: the pause itself is already lifted

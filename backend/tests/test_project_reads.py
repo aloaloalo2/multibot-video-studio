@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import app
+import studio_state  # noqa: E402
 import project_reads
 import store
 
@@ -114,7 +115,7 @@ class StartupTest(unittest.TestCase):
         with patch("traceback.print_exc"):
             app.run_startup([lambda: done.append("first"), failing, lambda: done.append("last")])
         self.assertEqual(done, ["first", "failing", "last"])
-        self.assertTrue(app.STARTUP_STATE["done"])
+        self.assertTrue(studio_state.STARTUP_STATE["done"])
 
     def test_migrations_come_first_and_every_former_start_up_task_is_queued(self):
         # renders a forced restart left behind are stopped first (3 December 2026), then the projects are migrated
@@ -129,11 +130,11 @@ class StartupTest(unittest.TestCase):
         self.assertLess(order.index("reset_interrupted"), order.index("start_edits_queue"))
 
     def test_a_restart_waits_while_the_projects_are_migrated_after_a_start(self):
-        with patch.dict(app.STARTUP_STATE, current="migrate_at_start"), \
+        with patch.dict(studio_state.STARTUP_STATE, current="migrate_at_start"), \
              patch.object(app.agent_view, "studio_status", return_value={"busy": [], "activities": [], "active_channels": []}):
-            busy = app.studio_work_status([])["busy"]
+            busy = studio_state.studio_work_status([])["busy"]
         self.assertIn("перенесення службових файлів після запуску", busy)
-        self.assertEqual(app.busy_words(busy), "Зараз працює перенесення файлів після запуску")
+        self.assertEqual(studio_state.busy_words(busy), "Зараз працює перенесення файлів після запуску")
 
 
 if __name__ == "__main__":

@@ -17,6 +17,7 @@ from PIL import Image
 BACKEND = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BACKEND))
 import app  # noqa: E402
+import studio_state  # noqa: E402
 import export_queue  # noqa: E402
 import agent_view  # noqa: E402
 import montage_ops  # noqa: E402
@@ -499,8 +500,8 @@ class AgentToolsTest(unittest.TestCase):
         project = self.project(frames=1)
         status, data = self.request("/api/studio/status")
         self.assertEqual((status, data["busy"]), (200, []))
-        with patch.object(app, "project_jobs", return_value={"режисура": "running"}), \
-             patch.object(app, "busy_candidates", return_value={project["id"]}):
+        with patch.object(studio_state, "project_jobs", return_value={"режисура": "running"}), \
+             patch.object(studio_state, "busy_candidates", return_value={project["id"]}):
             status, data = self.request("/api/studio/status")
         self.assertTrue(any(line.startswith("режисура:") for line in data["busy"]))
         export_queue.JOBS_ROOT.mkdir(parents=True, exist_ok=True)

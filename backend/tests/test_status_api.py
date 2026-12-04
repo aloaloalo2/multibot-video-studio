@@ -5,6 +5,7 @@ import urllib.request
 from PIL import Image
 import test_backend as fixtures
 import app
+import studio_state  # noqa: E402
 import export_queue  # noqa: E402
 import store
 import thumbnail_compare
@@ -63,7 +64,7 @@ class StatusAPITest(unittest.TestCase):
         pid=self.project['id']
         busy={'busy':['мови: x'],'active_channels':[self.cid],'activities':[{'project_id':pid,'channel_id':self.cid,'kind':'мови','status':'running'}]}
         with patch.object(app.agent_view,'studio_status',return_value=busy), patch.object(app.episode_pause,'paused',return_value={'stopped':{}}):
-            result=app.studio_work_status([])
+            result=studio_state.studio_work_status([])
         self.assertEqual(result['active_channels'],[])
         self.assertEqual(result['activities'],[])
         self.assertEqual(result['busy'][0],'мови: x')   # a restart still waits for it
@@ -75,7 +76,7 @@ class StatusAPITest(unittest.TestCase):
             {'project_id':pid,'channel_id':self.cid,'kind':'режисура','status':'running'},
             {'project_id':pid,'channel_id':self.cid,'kind':'озвучення сценарію','status':'running'}]}
         with patch.object(app.agent_view,'studio_status',return_value=busy), patch.object(app.episode_pause,'paused',return_value={'stopped':{'narration':{}}}):
-            result=app.studio_work_status([])
+            result=studio_state.studio_work_status([])
         self.assertEqual([a['kind'] for a in result['activities']],['режисура'])
         self.assertEqual(result['active_channels'],[self.cid])
 
@@ -86,7 +87,7 @@ class StatusAPITest(unittest.TestCase):
         state={'jobs':{'ru|voice':{'status':'running','kind':'voice','code':'ru','started_at':2000}}}
         with patch.object(app.agent_view,'studio_status',return_value=busy), patch.object(app.episode_pause,'paused',return_value={'paused_at':1000,'stopped':{}}), \
              patch.object(app.languages,'load_state',return_value=state):
-            result=app.studio_work_status([])
+            result=studio_state.studio_work_status([])
         self.assertEqual([a['kind'] for a in result['activities']],['мови'])
         self.assertEqual(result['active_channels'],[self.cid])
 
@@ -94,13 +95,13 @@ class StatusAPITest(unittest.TestCase):
         from channel_activity import Notices
         task={'channel_id':self.cid,'project_id':self.project['id'],'kind':'створення кадрів','status':'running'}
         with patch.object(app.channel_activity,'notices',Notices()), \
-                patch.object(app,'studio_work_status',return_value={'busy':['work'],'active_channels':[self.cid],'activities':[task]}), \
-                patch.object(app,'project_jobs',return_value={'створення кадрів':'done'}) as receipts:
+                patch.object(studio_state,'studio_work_status',return_value={'busy':['work'],'active_channels':[self.cid],'activities':[task]}), \
+                patch.object(studio_state,'project_jobs',return_value={'створення кадрів':'done'}) as receipts:
             code,data=self.request('/api/studio/status')
             self.assertEqual(code,200)
             self.assertEqual(data['channel_notices'],{})
             receipts.assert_not_called()
-            with patch.object(app,'studio_work_status',return_value={'busy':[],'active_channels':[],'activities':[]}):
+            with patch.object(studio_state,'studio_work_status',return_value={'busy':[],'active_channels':[],'activities':[]}):
                 code,data=self.request('/api/studio/status')
             self.assertEqual(code,200)
             self.assertEqual(data['channel_notices'][self.cid]['status'],'done')
