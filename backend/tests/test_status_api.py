@@ -9,6 +9,8 @@ import studio_state  # noqa: E402
 import export_queue  # noqa: E402
 import store
 import thumbnail_compare
+import thumbnail_gen  # noqa: E402
+import channel_activity  # noqa: E402
 
 
 class StatusAPITest(unittest.TestCase):
@@ -23,8 +25,8 @@ class StatusAPITest(unittest.TestCase):
     def setUp(self):self.project=store.create_project(self.cid,'Read-only status fixture')
 
     def test_thumbnail_poll_never_builds_script_frames_or_gallery(self):
-        with patch.object(app.thumbnail_gen,'defaults',side_effect=AssertionError('full thumbnail context')),patch.object(app.languages,'thumbnail_gallery',side_effect=AssertionError('full gallery')), \
-                patch.object(app.thumbnail_gen,'state',return_value={'status':'running','writer':'claude','wishes':'private '*10000}),patch.object(app.languages,'thumbnail_status',return_value=[]):
+        with patch.object(thumbnail_gen,'defaults',side_effect=AssertionError('full thumbnail context')),patch.object(app.languages,'thumbnail_gallery',side_effect=AssertionError('full gallery')), \
+                patch.object(thumbnail_gen,'state',return_value={'status':'running','writer':'claude','wishes':'private '*10000}),patch.object(app.languages,'thumbnail_status',return_value=[]):
             status,data=self.request('/api/projects/'+self.project['id']+'/thumbnail?compact=1')
         self.assertEqual(status,200);self.assertTrue(data['compact']);self.assertNotIn('wishes',data['job'])
         self.assertEqual(data['job']['writer'],'claude');self.assertNotIn('script',data)
@@ -94,7 +96,7 @@ class StatusAPITest(unittest.TestCase):
     def test_channel_notice_follows_real_receipt_without_starting_work(self):
         from channel_activity import Notices
         task={'channel_id':self.cid,'project_id':self.project['id'],'kind':'створення кадрів','status':'running'}
-        with patch.object(app.channel_activity,'notices',Notices()), \
+        with patch.object(channel_activity,'notices',Notices()), \
                 patch.object(studio_state,'studio_work_status',return_value={'busy':['work'],'active_channels':[self.cid],'activities':[task]}), \
                 patch.object(studio_state,'project_jobs',return_value={'створення кадрів':'done'}) as receipts:
             code,data=self.request('/api/studio/status')

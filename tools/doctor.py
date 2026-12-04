@@ -133,10 +133,6 @@ def main(argv=None) -> int:
         report.line(False, "Claude Code (режисер і агент кадрів)", "встановіть застосунок Claude і увійдіть у свою підписку")
     report.line(CODEX.is_file(), "Codex у застосунку ChatGPT (картинки для кадрів)",
                 "встановіть застосунок ChatGPT для Mac і увійдіть у свою підписку", needed=False)
-    if sys.platform == "darwin":
-        key = run(["security", "find-generic-password", "-s", "pixabay-youtube-api"]).returncode == 0
-        report.line(key, "ключ Pixabay у Зв'язці ключів (стокові фото й відео)",
-                    "отримайте ключ на pixabay.com/api/docs і збережіть його кнопкою «Пошук Pixabay.command»", needed=False)
 
     print("\n2D-анімація Razgon")
     try:

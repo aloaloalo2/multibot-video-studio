@@ -364,14 +364,12 @@ button.danger:hover:not(:disabled){background:#523034}
 @media(max-width:900px){.workspace.creation-workspace{grid-template-columns:minmax(0,1fr)}.animation-production{max-height:360px}}
 .panel,.timeline-panel{background:#181819;border:1px solid #1d1d1f;border-radius:14px;min-width:0;overflow:hidden}
 .panel{display:flex;flex-direction:column}
-.panel-title,.library-tabs,.transition-shelf,.search,.transport{flex-shrink:0}
+.panel-title,.library-tabs,.transition-shelf,.transport{flex-shrink:0}
 .panel-title{min-height:41px;border-bottom:1px solid #1d1d1f;padding:10px 12px;display:flex;justify-content:space-between;align-items:center;gap:8px}
 .panel-title h2,.timeline-toolbar h2{font-size:14px;font-weight:600;margin:0}
 .panel-title .icon-button,.modal-head .icon-button{flex:none}
 .panel-title span{color:#96989f;font-size:11px;white-space:nowrap}
 .icon-button{border:0;background:#2d2d32;color:#d5d6dc;border-radius:7.5px;min-width:26px;min-height:26px;font-size:19px;line-height:1}
-.search{margin:10px 10px 8px;width:calc(100% - 20px);border:1px solid #3c3c42;border-radius:9px;background:#28282c;color:#f1f1f2;padding:9px}
-.search::placeholder{color:#8b8d95}
 .library-tabs{display:flex;flex-wrap:nowrap;gap:4px;padding:10px 10px 8px;overflow-x:auto;scrollbar-width:none}.library-tabs::-webkit-scrollbar{display:none}.library-tabs button{flex:none}
 .library-tabs button{border:0;background:none;color:#989aa2;padding:6px 7px;border-radius:7.5px;font-size:12px;white-space:nowrap}
 .library-tabs button.active{background:#303036;color:#f1f1f2}
@@ -379,18 +377,10 @@ button.danger:hover:not(:disabled){background:#523034}
 .asset{display:flex;align-items:center;gap:10px;text-align:left;width:100%;min-width:0;flex:none;border:1px solid #34343a;border-radius:10px;padding:8px;background:var(--ui-surface);color:#eeeeef;min-height:60px}
 .asset:hover,.asset:focus-visible{border-color:var(--ui-accent)}
 .asset img,.asset-thumb{width:57px;height:41px;flex:none;object-fit:cover;border-radius:5px;background:linear-gradient(130deg,#555b59,#2a3337);display:grid;place-items:center;color:#e2e4e5}
-.asset-video-result{border:1px solid #34343a;border-radius:10px;padding:7px;background:var(--ui-surface);display:grid;gap:7px}
-.asset-video-result video{width:100%;aspect-ratio:16/9;object-fit:cover;background:#0c0d0f;border-radius:6.5px}
-.asset-result-actions{display:flex;gap:5px}
-.asset-result-actions button{border:1px solid #48484e;background:#303036;color:#ebebee;border-radius:7.5px;padding:5px 7px;font-size:11px;flex:1}
-.asset-result-actions .asset-use{border-color:#8e722e;color:#f4d18d}
-.asset-result-actions button:hover{border-color:var(--ui-accent)}
 .asset-info{min-width:0;flex:1;line-height:1.35}
 .asset-info strong{display:block;font-size:12px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .asset-info small{display:block;margin-top:3px;color:#999ba3;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .empty-state{color:#96989f;padding:15px 10px;font-size:12px;line-height:1.5}
-.pixabay-kind{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#a9abb2;font-size:11px;padding:0 11px 9px}
-.pixabay-kind select{background:#29292e;border:1px solid #45454a;border-radius:7.5px;color:#f1f1f2;padding:5px 8px}
 .transition-chip{border:1px solid #585042;background:#38332c;color:#edce91;border-radius:7.5px;padding:5px 8px;font-size:11px;cursor:grab}
 .transition-library{flex:1;min-height:70px;overflow:auto;padding:0 10px 10px;display:flex;flex-direction:column;gap:8px}
 .transition-library .transition-chip{min-height:55px;flex:none;text-align:left;font-size:13px;padding:12px}
@@ -892,13 +882,12 @@ button.channel-settings-button{width:30px;height:30px;padding:0;margin-left:-2px
 .modal,.panel,.timeline-panel,.banner,.overview-empty,.plan-summary,.plan-timeline,.plan-cost-estimate,.speech-report,.plan-stage,.plan-script,.plan-table,
 .voice-drop,.director-card,.agent-message,.agent-composer,.agent-cost{border-radius:var(--ui-radius-dialog)}
 .settings-section,.channel-kind-card>span,.logo-preview,.thumb-current,.plan-settings-warning,.service-key-panel,.weights-summary,
-.easing-card,.universal-properties section,.asset,.asset-video-result,.preview-surface,.export-gaps,.agent-empty>span{border-radius:var(--ui-radius-panel)}
+.easing-card,.universal-properties section,.asset,.preview-surface,.export-gaps,.agent-empty>span{border-radius:var(--ui-radius-panel)}
 button.subtle,.sidebar-add,.project-item,
-.project-views button,.settings-import-row button,.logo-file-button,.timeline-toolbar button,.inspector-actions button,.search,.preview-zoom,
+.project-views button,.settings-import-row button,.logo-file-button,.timeline-toolbar button,.inspector-actions button,.preview-zoom,
 .modal-body input,.modal-body select,.modal-body textarea,.settings-section textarea,.voice-script textarea,.thumb-view textarea,.style-toolbar select,.agent-reasoning select,
-.field-row input:not([type=range]),.field-row select,.universal-properties input:not([type=range]),.universal-properties select,.universal-properties button,
-.pixabay-kind select,.asset-result-actions button,.library-tabs button,.modal-body .weight-row,.service-key-row,.render-progress{border-radius:var(--ui-radius-field)}
-.style-thumb img,.style-add-box,.style-frame,.asset-preview img,.asset-preview video,.asset-video-result video,.plan-attached,.plan-format-chip,.layer-heading{border-radius:11.5px}
+.field-row input:not([type=range]),.field-row select,.universal-properties input:not([type=range]),.universal-properties select,.universal-properties button,.library-tabs button,.modal-body .weight-row,.service-key-row,.render-progress{border-radius:var(--ui-radius-field)}
+.style-thumb img,.style-add-box,.style-frame,.asset-preview img,.asset-preview video,.plan-attached,.plan-format-chip,.layer-heading{border-radius:11.5px}
 /* a connector between neighbouring steps, so they read as one path */
 /* the selected step points at its pane below */
 .frame-strip-row{display:flex;align-items:center;gap:12px;margin:4px 0 18px}
@@ -2205,7 +2194,6 @@ select option{background:#232327;color:#f1f1f2}
 .episode-director.working .episode-director-line strong::before{display:none;content:none}.episode-director .episode-director-line{align-items:flex-start;margin:0}.episode-director .episode-director-line strong{justify-content:flex-start}
 
 .narration-stop{margin-left:8px}.narration-stop[hidden]{display:none!important}
-
 
 .narration-choices[hidden]{display:none!important}
 .narration-generation.is-generating .narration-choice-profile{display:none}
@@ -3654,7 +3642,7 @@ button.secondary,.modal-actions>button:not(.primary):not(.danger){border-color:#
 .modal .channel-settings-group>summary:hover{background:#ffffff05}
 .modal .modal-body .weight-row,.modal .channel-settings-panel .weight-row,.modal .voice-player.voice-player-reference{background:#1b1b1f;border-color:#2a2b30}
 .modal .channel-font-menu{background:#151518;border-color:#2d2e34}
-.modal :is(.field-row input:not([type=range]),.field-row select,.pixabay-kind select,.timeline-add-menu summary){background:#18181c;border-color:#2d2e34}
+.modal :is(.field-row input:not([type=range]),.field-row select,.timeline-add-menu summary){background:#18181c;border-color:#2d2e34}
 /* the main white buttons glow on hover (27 November 2026: «Glow при наведенні») */
 :is(#export-open,.glow-action,#project-next-action):not(:disabled):hover,button.primary:not(:disabled):hover{box-shadow:0 0 26px rgba(255,255,255,.42),0 0 6px rgba(255,255,255,.55)}
 button.primary{transition:background-color .15s,box-shadow .2s}
@@ -3756,7 +3744,6 @@ button.create-action svg{width:17px;height:17px;flex:none;fill:none;stroke:curre
 .stack-context-menu .stream-contrast-toggle{display:flex;align-items:center;gap:8px;padding:7px 10px;margin:0;font-size:11px;color:#dedce2;cursor:pointer}.stream-contrast-toggle input{margin:0;accent-color:#76d8a3}.stream-contrast-controls{display:flex;align-items:center;gap:7px;padding:2px 10px 8px;color:#bfc0c8;font-size:11px}.stream-contrast-controls input{width:105px;accent-color:#76d8a3}.stream-contrast-controls span{min-width:30px;text-align:right}.stream-contrast-controls input:disabled{opacity:.4}
 
 .stream-contrast-controls[hidden]{display:none}
-
 
 .project-publish.project-stream-publish{background:#494b51;color:#fff}.project-publish.project-stream-publish:hover{background:#60636b;color:#fff}
 /* Publication controls may wrap while the duration keeps its own space. */

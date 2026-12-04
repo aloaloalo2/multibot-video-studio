@@ -2,7 +2,7 @@
 # One double click on a new Mac: checks everything VideoKey Studio needs and puts in what can be installed without the
 # author (Python packages, ffmpeg and node through Homebrew, the Whisper model, the Razgon kit with its Node packages,
 # the Playwright Chromium for motion code), then starts the studio. What needs the author (Homebrew itself, the Claude and
-# ChatGPT apps with their sign-in, the Pixabay key) is listed with the exact step (user, 2 December 2026: «все необхідне
+# ChatGPT apps with their sign-in) is listed with the exact step (user, 2 December 2026: «все необхідне
 # було в студії»).
 cd "${0:A:h}"
 export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"

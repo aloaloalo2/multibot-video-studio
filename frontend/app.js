@@ -14,8 +14,8 @@ function loadMonitorSettings(){
 }
 
 const state = {
-  channels: [], channel: null, projects: [], project: null, assets: [], assetsLoading:false, pixabay: [], projectExports:new Map(),
-  selected: null, selectedTrack: null, libraryTab: 'all', pixabayKind: 'video', search: '',
+  channels: [], channel: null, projects: [], project: null, assets: [], assetsLoading:false, projectExports:new Map(),
+  selected: null, selectedTrack: null, libraryTab: 'all',
   playhead: 0, playing: false, ...loadMonitorSettings(), scrubbing:false, audioNodes: [], zoom: 1, busy: false, job: null, poll: null, exportWatch: null,
   activeLayer: null, replaceMode: false, previewNodes: new Map(), previewSignature: '', navigation: 0, restoringProject:false,
   previewZoom:1,previewPanX:0,previewPanY:0,
@@ -205,7 +205,7 @@ async function loadChannels(preferred,{restoreLocation=false}={}) {
   if(route?.view==='trending'){openTrendingVideos({updateUrl:false});return true;}
   if (!state.channels.length) {
     if(route)throw new Error('Канал тимчасово недоступний');
-    ++state.navigation;stopPlayback();state.assets=[];state.pixabay=[];state.selected=null;state.selectedTransition=null;
+    ++state.navigation;stopPlayback();state.assets=[];state.selected=null;state.selectedTransition=null;
     state.channel=null; state.projects=[]; state.project=null;
     renderProject();syncRoute(true); status('Додайте папку каналу, щоб почати.'); return;
   }
@@ -470,7 +470,7 @@ async function selectChannel(id,{updateUrl=true,loadProjects=true}={}) {
   if(loadProjects&&!remembered)channelLists().set(id,data.projects||[]);
   $('channel-list').classList.remove('channel-opening');
   state.channel=channel;state.view='editor';
-  state.project=null; state.selected=null;state.selectedTransition=null; state.assets=[]; state.pixabay=[];state.projects=data.projects || [];
+  state.project=null; state.selected=null;state.selectedTransition=null; state.assets=[];state.projects=data.projects || [];
   renderChannels();
   if(updateUrl)syncRoute();
   renderProject();
@@ -702,7 +702,7 @@ async function selectProject(id,{updateUrl=true,view='editor'}={}) {
   // «щоб проект запоминав, як я зблизив таймлайн, на якому місці… обновляю сторінку і таймлайн збивається»)
   const remembered=readTimelineView(id);
   if(remembered){state.zoom=remembered.zoom;state.playhead=remembered.playhead;}
-  const requested=Number(new URLSearchParams(location.search).get('t'));if(!updateUrl&&requested>0&&Number.isFinite(requested))state.playhead=requested;state.pixabay=[];state.previewNodes.clear();state.previewSignature='';
+  const requested=Number(new URLSearchParams(location.search).get('t'));if(!updateUrl&&requested>0&&Number.isFinite(requested))state.playhead=requested;state.previewNodes.clear();state.previewSignature='';
   state.assets=state.project.assets || [];state.assetsLoading=true;state.analysis=null;state.job=exportState.job;
   state.plan=sourceForProject(plan);state.planError=plan.error || '';state.planSettingsMatch=plan.settings_match ?? null;state.view=view==='plan'?'editor':view;
   if(updateUrl)syncRoute();
@@ -741,10 +741,10 @@ async function selectProject(id,{updateUrl=true,view='editor'}={}) {
       if(result.job){state.job=result.job;updateExportLock();pollJob();return;}
       if(!branding)return;
       const revision=state.project.revision;
-      const branding=await api(`/api/projects/${encodeURIComponent(id)}/branding?version=${encodeURIComponent(state.project.branding_version||'')}`);
-      if(!branding.project || state.project?.id!==id || state.project.revision!==revision || exportIsActive())return;
+      const fresh=await api(`/api/projects/${encodeURIComponent(id)}/branding?version=${encodeURIComponent(state.project.branding_version||'')}`);
+      if(!fresh.project || state.project?.id!==id || state.project.revision!==revision || exportIsActive())return;
       // A logo refresh preserves playback position and the current selection.
-      state.project=branding.project;
+      state.project=fresh.project;
       const refreshed=new Map(state.project.assets.map(asset=>[asset.id,asset]));
       state.assets=state.assets.map(asset=>refreshed.get(asset.id)||asset);
       for(const asset of refreshed.values())if(!state.assets.some(item=>item.id===asset.id))state.assets.push(asset);
@@ -1411,13 +1411,9 @@ new ResizeObserver(()=>{const box=$('preview-composition');if(!state.project || 
 studioFontsReady.then(()=>{if(state.project && isUniversal() && !state.playing)renderUniversalPreview();});
 
 function visibleAssets() {
-  const query=state.libraryTab==='pixabay'?state.search.toLocaleLowerCase():'';
-  const list=state.libraryTab==='pixabay' ? state.pixabay : state.assets;
+  const list=state.assets;
   const used=new Set((state.project?.tracks || []).flatMap(track=>(track.clips || []).map(clip=>clip.asset_id)));
-  return list.filter(asset=>{
-    if(asset.source==='episode'&&!used.has(asset.id)&&/\/Studio\/(QA|sheets|Review|Stock|GeneratedPhotos)\//.test(asset.path || ''))return false;
-    return !query || `${asset.name || ''} ${asset.source || ''}`.toLocaleLowerCase().includes(query);
-  });
+  return list.filter(asset=>!(asset.source==='episode'&&!used.has(asset.id)&&/\/Studio\/(QA|sheets|Review|Stock|GeneratedPhotos)\//.test(asset.path || '')));
 }
 
 // Read dimensions from the original video, lazily and with bounded concurrency. A preview proxy may have a smaller size.
@@ -1439,7 +1435,7 @@ function pumpVideoQuality(){
   }
 }
 function assetSourceLabel(asset){
-  const labels={episode:'Файл випуску',project:'Медіатека',local:'Локальний файл','speech-analysis':'Озвучка з відео',pixabay:'Pixabay',audio:'Аудіо',video:'Відео',image:'Фото'};
+  const labels={episode:'Файл випуску',project:'Медіатека',local:'Локальний файл','speech-analysis':'Озвучка з відео',audio:'Аудіо',video:'Відео',image:'Фото'};
   return labels[asset.source] || asset.source || labels[asset.kind] || 'Локальний файл';
 }
 
@@ -1448,7 +1444,7 @@ function openAssetPreview(asset){
   const kind=(asset.kind || '').toLowerCase();
   const url=asset.preview_video_url || asset.preview_url || asset.media_url || asset.url;
   const name=asset.name || 'Матеріал';
-  const pid=state.project?.id,streamVideo=kind==='video'&&state.channel?.settings?.stream_24_7===true&&state.libraryTab!=='pixabay';
+  const pid=state.project?.id,streamVideo=kind==='video'&&state.channel?.settings?.stream_24_7===true;
   const process=operation=>async()=>{try{const target=operation==='upscale'?layers().find(layer=>(layer.clips||[]).some(clip=>clip.kind==='video'&&clip.asset_id===asset.id)):null;await api(`/api/projects/${encodeURIComponent(pid)}/stream-media`,'POST',{operation,asset_id:asset.id,overlap:1,...(target?{layer_id:target.id}:{})});closeModal();document.querySelector('.stream-workspace')?.refreshStreamJob?.();status(operation==='loop'?'Зациклюємо відео. Результат з’явиться в медіатеці.':target?'Збільшуємо відео до 4K. Повтори на доріжці оновляться після обробки.':'Збільшуємо відео до 4K. Результат з’явиться в медіатеці.');watchStreamMedia(pid);}catch(error){status(error.message,true);}};
   modal('Перегляд медіа',`<div class="asset-preview"><strong>${esc(name)}</strong><div id="asset-preview-media"></div><p>${esc(assetSourceLabel(asset))}${asset.duration?' · '+clock(asset.duration):''}</p></div>`,streamVideo?[{label:'Зробити луп',run:process('loop')},{label:'Збільшити до 4K',run:process('upscale')}]:[]);
   const container=$('asset-preview-media');
@@ -1465,28 +1461,19 @@ function openAssetPreview(asset){
 function renderAssets() {
   const transitions=state.libraryTab==='transitions';
   const effects=state.libraryTab==='effects';$('effect-library').hidden=!effects;
-  $('transition-library').hidden=!transitions;$('asset-list').hidden=transitions;$('asset-search').hidden=state.libraryTab!=='pixabay';$('asset-search').placeholder='Пошук у Pixabay';
+  $('transition-library').hidden=!transitions;$('asset-list').hidden=transitions;
   if(transitions)return;
   if(effects){$('asset-list').hidden=true;return;}
   const list=$('asset-list');
   // Most edits only move clips; rebuilding hundreds of cards then costs time and reloads thumbnails.
   const used=[...new Set((state.project?.tracks || []).flatMap(track=>(track.clips || []).map(clip=>clip.asset_id)))].sort().join();
-  const key=[state.project?.id,state.libraryTab,state.libraryTab==='pixabay'?state.search:'',state.assetsLoading,used];
-  if(list._assets===state.assets&&list._pixabay===state.pixabay&&list._key?.every((value,index)=>value===key[index]))return;
-  list._assets=state.assets;list._pixabay=state.pixabay;list._key=key;
+  const key=[state.project?.id,state.libraryTab,state.assetsLoading,used];
+  if(list._assets===state.assets&&list._key?.every((value,index)=>value===key[index]))return;
+  list._assets=state.assets;list._key=key;
   list.replaceChildren();
   const assets=visibleAssets();
-  if (!assets.length) {const empty=document.createElement('div');empty.className='empty-state';empty.textContent=state.libraryTab==='pixabay' ? 'Введіть запит, щоб знайти матеріали Pixabay.' : (state.project?(state.assetsLoading?'Завантаження медіатеки...':state.libraryTab==='all'?'Додайте медіафайл через кнопку «+».':'Матеріалів цього типу ще немає.'):'Оберіть випуск.');list.append(empty);return;}
+  if (!assets.length) {const empty=document.createElement('div');empty.className='empty-state';empty.textContent=state.project?(state.assetsLoading?'Завантаження медіатеки...':state.libraryTab==='all'?'Додайте медіафайл через кнопку «+».':'Матеріалів цього типу ще немає.'):'Оберіть випуск.';list.append(empty);return;}
   for (const asset of assets) {
-    if(state.libraryTab==='pixabay' && asset.kind==='video' && asset.preview_video_url){
-      const row=document.createElement('div');row.className='asset-video-result';row.draggable=true;
-      const preview=document.createElement('video');preview.src=asset.preview_video_url;preview.muted=true;preview.playsInline=true;preview.preload='none';preview.setAttribute('aria-label',`Попередній перегляд: ${asset.name || 'відео'}`);
-      const info=document.createElement('div');info.className='asset-info';info.innerHTML=`<strong>${esc(asset.name || 'Стокове відео')}</strong><small>${esc(asset.source || 'Pixabay')}${asset.duration?' · '+clock(asset.duration):''}</small>`;
-      const buttons=document.createElement('div');buttons.className='asset-result-actions';
-      const play=document.createElement('button');play.type='button';play.className='asset-preview-toggle';play.textContent='▶ Переглянути';play.addEventListener('click',async()=>{if(preview.paused){document.querySelectorAll('.asset-video-result video').forEach(item=>{if(item!==preview)item.pause();});try{preview.currentTime=0;await preview.play();play.textContent='❚❚ Пауза';}catch{status('Не вдалося відтворити прев’ю цього стоку.',true);}}else{preview.pause();play.textContent='▶ Переглянути';}});preview.addEventListener('ended',()=>play.textContent='▶ Переглянути');
-      const add=document.createElement('button');add.type='button';add.className='asset-use';add.textContent='＋ На таймлайн';add.addEventListener('click',()=>useAsset(asset).catch(error=>status(error.message,true)));
-      buttons.append(play,add);row.append(preview,info,buttons);row.addEventListener('dragstart',event=>event.dataTransfer.setData('application/x-videostudio-asset',JSON.stringify({id:asset.id,kind:asset.kind,source:'pixabay'})));list.append(row);continue;
-    }
     const button=document.createElement('button');button.className='asset';button.type='button';button.draggable=true;button.title=asset.name || 'Матеріал';
     const kind=(asset.kind || '').toLowerCase();
     const thumb=asset.thumbnail_url || ((kind==='image'||kind==='photo') ? (asset.preview_url || asset.url) : null);
@@ -1512,14 +1499,7 @@ async function refreshCurrentProject(snapshot=null) {
 
 async function useAsset(asset, sceneId=selectedScene()?.id, options={}) {
   if (!state.project) throw new Error('Спершу оберіть випуск.');
-  const id=state.project.id,navigation=state.navigation;
-  let chosen=asset;
-  if (state.libraryTab==='pixabay' || asset.pixabay_id) {
-    const result=await api(`/api/projects/${encodeURIComponent(id)}/assets/from-pixabay`,'POST',{kind:asset.kind,id:asset.pixabay_id || asset.id});
-    if(state.project?.id!==id||state.navigation!==navigation)return;
-    chosen=result.asset;
-    if(!await refreshCurrentProject())return;
-  }
+  const chosen=asset;
   if(isUniversal()){await useUniversalAsset(chosen,sceneId,options);return;}
   if(chosen.kind==='audio'){openAddAudio(chosen);return;}
   if(!sceneId){await action('add_scene',{asset_id:chosen.id,duration:5,title:chosen.name},`Додано кадр «${chosen.name}».`);return;}
@@ -2372,13 +2352,8 @@ for(const logo of document.querySelectorAll('.brand-logo')){logo.addEventListene
 $('overview-channel-settings').addEventListener('click',()=>{if(state.channel)openChannelSettings(state.channel);});
 $('overview-create').addEventListener('click',()=>openNewEpisodeWizard());
 $('global-settings').addEventListener('click',openStudioSettings);
-$('asset-search').addEventListener('input',event=>{state.search=event.target.value;renderAssets();if(state.libraryTab==='pixabay')debouncedPixabay();});
-let searchTimer;
-function debouncedPixabay(){clearTimeout(searchTimer);searchTimer=setTimeout(searchPixabay,350);}
-async function searchPixabay(){const request=state.pixabaySearchRequest=(state.pixabaySearchRequest||0)+1,query=state.search.trim(),kind=state.pixabayKind,navigation=state.navigation;const current=()=>state.pixabaySearchRequest===request&&state.search.trim()===query&&state.pixabayKind===kind&&state.navigation===navigation;if(!query){state.pixabay=[];renderAssets();return;}try{const data=await api(`/api/pixabay/search?kind=${kind}&q=${encodeURIComponent(query)}`);if(!current())return;state.pixabay=data.results||[];renderAssets();status(`Знайдено ${state.pixabay.length} матеріалів Pixabay.`);}catch(error){if(!current())return;state.pixabay=[];renderAssets();status(error.message,true);}}
-function selectLibraryTab(tab){state.libraryTab=tab;$('pixabay-kind-control').hidden=tab!=='pixabay';document.querySelectorAll('.library-tabs button').forEach(item=>{const active=item.dataset.tab===tab;item.classList.toggle('active',active);item.setAttribute('aria-selected',String(active));});renderAssets();if(tab==='pixabay')searchPixabay();}
+function selectLibraryTab(tab){state.libraryTab=tab;document.querySelectorAll('.library-tabs button').forEach(item=>{const active=item.dataset.tab===tab;item.classList.toggle('active',active);item.setAttribute('aria-selected',String(active));});renderAssets();}
 document.querySelectorAll('.library-tabs button').forEach(button=>button.addEventListener('click',()=>selectLibraryTab(button.dataset.tab)));
-$('pixabay-kind').addEventListener('change',event=>{state.pixabayKind=event.target.value;searchPixabay();});
 $('add-file').addEventListener('click',()=>{if(!state.project){status('Оберіть випуск.',true);return;}$('local-media-file').click();});
 async function uploadLocalMedia(file){
   if(!file||!state.project)return;

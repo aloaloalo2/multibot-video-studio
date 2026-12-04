@@ -6,6 +6,10 @@ import app,store,languages
 import server_control  # noqa: E402
 import studio_state  # noqa: E402
 import episode_ideas
+import trending_videos  # noqa: E402
+import title_translation  # noqa: E402
+import channel_translation_voices  # noqa: E402
+import thumbnail_gen  # noqa: E402
 
 class RestartGuardTest(unittest.TestCase):
     def tearDown(self):
@@ -45,7 +49,7 @@ class RestartGuardTest(unittest.TestCase):
     def test_active_language_worker_blocks_restart_even_if_disk_status_is_stale(self):
         pid='a'*24;languages.ACTIVE.add(languages.job_key(pid,'pl','thumbnail'))
         with patch.object(store,'load_project',return_value={}),patch.object(app.analysis_jobs,'latest',return_value={}), \
-             patch.object(app.director,'state',return_value={}),patch.object(app.thumbnail_gen,'state',return_value={}), \
+             patch.object(app.director,'state',return_value={}),patch.object(thumbnail_gen,'state',return_value={}), \
              patch.object(app.agent_runtime,'snapshot',return_value={}),patch.object(languages,'load_state',return_value={'jobs':{'pl|thumbnail':{'status':'failed'}}}):
             self.assertEqual(studio_state.project_jobs(pid)['мови'],'running')
 
@@ -56,9 +60,9 @@ class RestartGuardTest(unittest.TestCase):
         with patch.object(app.production,'ACTIVE',{pid}),patch.object(server_control,'IN_FLIGHT',1),patch.object(app.analysis_jobs,'ACTIVE_JOBS',set()), \
              patch.object(app.agent_view,'studio_status',side_effect=lambda *args:{'busy':[],'activities':[],'active_channels':[]}), \
              patch.object(episode_ideas,'active_work',return_value=[]), \
-             patch.object(app.trending_videos,'busy',return_value=False), \
-             patch.object(app.title_translation,'busy',return_value=False), \
-             patch.object(app.channel_translation_voices,'busy',return_value=False), \
+             patch.object(trending_videos,'busy',return_value=False), \
+             patch.object(title_translation,'busy',return_value=False), \
+             patch.object(channel_translation_voices,'busy',return_value=False), \
              patch.object(server_control.UPDATE_MANAGER,'apply') as apply,patch.object(app.threading,'Timer') as timer:
             with self.assertRaises(store.StudioError):server_control.begin_update()
             apply.assert_not_called();timer.assert_not_called()

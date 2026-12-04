@@ -72,8 +72,6 @@ JSON mutations require an object with `Content-Type: application/json`, local `H
 | GET | `/api/projects/<id>/assets` | `{assets}` from project media and episode folder |
 | GET | `/api/projects/<id>/assets/<asset-id>/file` | Local media bytes with single-range support |
 | POST | `/api/projects/<id>/assets/pick` | Native file chooser; optional `{path}`; copies media; `{asset}` |
-| GET | `/api/pixabay/search?kind=video&q=...` | `{results}` using the existing keychain-backed client |
-| POST | `/api/projects/<id>/assets/from-pixabay` | `{kind,pixabay_id,quality?}` saves one selected result and its source record; `{asset}` |
 | POST | `/api/projects/<id>/export` | `{confirm_export:true}` starts verified render; `{job}` |
 | GET | `/api/jobs/<id>` | `{job:{status,progress,output_path,error}}` |
 | GET | `/api/studio/status` | `{busy:[lines],exports}`: running exports and every project's recognition, director, frame production, thumbnail and studio-agent job in one request |
@@ -86,7 +84,7 @@ Supported v2 actions: `add_layer {name?,to_index?}`, `remove_layer {layer_id}`, 
 
 Transitions support cut, crossfade, and swipe in both the editor and renderer. The current project schema uses universal layers with one media item per layer, and its array order determines the visual stacking order. Existing scene-based projects are converted when read, with their original scenes and tracks kept in `legacy_backup` on the first edit.
 
-API keys are stored with native macOS Keychain calls. Pixabay reuses the existing `pixabay-youtube-api` entry. Pexels, Unsplash, and optional custom services currently support key storage, without media-search adapters. Provider metadata contains only identifiers and display names. A key-presence status does not validate provider credentials. Tests mock the vault and never write real credentials.
+API keys are stored with native macOS Keychain calls. Optional custom services support key storage. The studio has no stock search: Pixabay, Pexels and Unsplash were removed on 4 December 2026. Provider metadata contains only identifiers and display names. A key-presence status does not validate provider credentials. Tests mock the vault and never write real credentials.
 
 ## Manifest
 
@@ -135,4 +133,4 @@ Episode folders contain user deliverables and source media. Service metadata liv
 
 ### Channel directory
 
-`youtube_root` selects the parent directory containing channel folders. The default is the Studio installation’s parent. The native picker does not save; PATCH validates an existing readable/writable directory, persists it in backend/data/settings.json and applies it immediately when Studio is idle. New episodes and their publication outputs use the selected channel directory. Existing project paths and files are not migrated or renamed. Re-selecting a previous directory restores its channel/project list. Internal project data and caches remain in Studio. Server startup, episode/Pixabay tools and Razgon synchronization share workspace_paths.py.
+`youtube_root` selects the parent directory containing channel folders. The default is the Studio installation’s parent. The native picker does not save; PATCH validates an existing readable/writable directory, persists it in backend/data/settings.json and applies it immediately when Studio is idle. New episodes and their publication outputs use the selected channel directory. Existing project paths and files are not migrated or renamed. Re-selecting a previous directory restores its channel/project list. Internal project data and caches remain in Studio. Server startup, episode tools and Razgon synchronization share workspace_paths.py.

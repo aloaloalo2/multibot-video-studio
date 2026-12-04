@@ -329,14 +329,14 @@ function renderUniversalTimeline(){
 async function dropOnUniversalLane(event,lane){
   event.preventDefault();lane.classList.remove('drop-lane');
   try{const layerId=lane.dataset.layerId,start=layerTime(event,lane);const moved=event.dataTransfer.getData('application/x-videostudio-clip');if(moved){await action('move_clip',{clip_id:moved,to_layer_id:layerId,start},'Кліп перенесено на шар.');state.selected=moved;state.activeLayer=layerId;renderTimeline();renderInspector();return;}
-    const raw=event.dataTransfer.getData('application/x-videostudio-asset');if(raw){const data=JSON.parse(raw),asset=(data.source==='pixabay'?state.pixabay:state.assets).find(item=>item.id===data.id);if(asset)await useAsset(asset,undefined,{layerId,start,autoAdd:true});}
+    const raw=event.dataTransfer.getData('application/x-videostudio-asset');if(raw){const data=JSON.parse(raw),asset=state.assets.find(item=>item.id===data.id);if(asset)await useAsset(asset,undefined,{layerId,start,autoAdd:true});}
   }catch(error){status(error.message,true);}
 }
 
 async function dropOnUniversalClip(event,clipId){
   event.preventDefault();event.stopPropagation();event.currentTarget.classList.remove('drop-target');
   try{const transition=event.dataTransfer.getData('application/x-videostudio-transition');if(transition){status('\u041f\u0435\u0440\u0435\u0445\u0456\u0434 \u0441\u043b\u0456\u0434 \u043f\u0435\u0440\u0435\u0442\u044f\u0433\u043d\u0443\u0442\u0438 \u0441\u0430\u043c\u0435 \u043d\u0430 \u0441\u0442\u0438\u043a \u043a\u0430\u0434\u0440\u0456\u0432.',true);return;}
-    const raw=event.dataTransfer.getData('application/x-videostudio-asset');if(raw){const data=JSON.parse(raw),asset=(data.source==='pixabay'?state.pixabay:state.assets).find(item=>item.id===data.id);if(asset)await useAsset(asset,clipId,{replace:true});}
+    const raw=event.dataTransfer.getData('application/x-videostudio-asset');if(raw){const data=JSON.parse(raw),asset=state.assets.find(item=>item.id===data.id);if(asset)await useAsset(asset,clipId,{replace:true});}
   }catch(error){status(error.message,true);}
 }
 

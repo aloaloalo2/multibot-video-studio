@@ -247,12 +247,11 @@ def people_style(project: dict) -> str:
 
 
 def people_rules(project: dict) -> dict:
-    """The three places of the photo brief that depend on how people look: the picture rule, stock choice, the check."""
+    """The two places of the photo brief that depend on how people look: the picture rule and the check."""
     style = people_style(project)
     if style == "real":
-        return {"rule": PEOPLE_REAL, "stock": "можна з живими людьми, якщо вони пасують до слів",
-                "check": "люди живі й природні, без стикменів і дудлів"}
-    return {"rule": PEOPLE, "stock": "без живих людей", "check": "люди лише стикмени"}
+        return {"rule": PEOPLE_REAL, "check": "люди живі й природні, без стикменів і дудлів"}
+    return {"rule": PEOPLE, "check": "люди лише стикмени"}
 
 
 def accents_step(project: dict, tools: str) -> str:
@@ -341,10 +340,8 @@ def photo_brief(project: dict, request: dict, notes: str = "") -> str:
 Кадри, які вже стоять на таймлайні, не переробляй, якщо автор не просить правок саме до них.
 1. Спочатку перевір перелік готових PNG та шляхів у карті. Якщо автор додав картинки чи відео в папку випуску,
    а вони пасують до кадру, бери їх.
-2. Стокові фото й відео (формати stock_photo, stock_video): python3 "{tools}/studio.py" stock {project['id']} N "англійські слова" [--video]
-   складає аркуш пронумерованих варіантів Pixabay для кадру N; подивись його (Read) і вибери за змістом слів кадру, {people['stock']},
-   а відео не коротше за кадр. Вибраний ставить кадром одна команда: python3 "{tools}/studio.py" stock-pick {project['id']} N <id> [--video].
-   Нічого не підходить: інші слова, ще один аркуш.
+2. Стокові формати (stock_photo, stock_video): стокової бібліотеки в студії немає, Pixabay прибрано (4 грудня 2026).
+   Бери для них файли автора з папки випуску, а коли таких немає, такий кадр малює Codex як живе фото за кроком 3.
 3. Створені зображення (generated_photo, generated_video як картинка з рухом): малює Codex.
    Це може бути фото, інфографіка, схема, рентген, ілюстрація чи будь-який інший доречний стиль. Вибирай стиль за змістом кадру. Через термінал:
    промпт у файлі, потім python3 "{tools.rsplit('/', 1)[0]}/razgon-plugin/razgon-2d-studio-plugin/skills/make-2d-video/kit/tools/codex_image.py" --prompt <файл промпту> --out <аркуш у службовій папці студії> --background.

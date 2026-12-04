@@ -355,7 +355,7 @@ class ProductionTest(unittest.TestCase):
     def test_photo_channel_receives_its_brief_and_needs_visual_review_after_placement(self):
         self.animated = False
         text = production.photo_brief(self.project, REQUEST)
-        for part in ("кадри студії 1-3 з 73", "stock-pick", "codex_image.py", "studio.py\" place", "--backdrop host|blur|grid", "plan", "undo", "без стикменів",
+        for part in ("кадри студії 1-3 з 73", "Pixabay прибрано", "codex_image.py", "studio.py\" place", "--backdrop host|blur|grid", "plan", "undo", "без стикменів",
                      "razgon_bridge.py", "Не запускай експорт"):
             self.assertIn(part, text)
         plan = {"frames": [{"number": n, "start": 2.0 * (n - 1), "end": 2.0 * n} for n in range(1, 4)]}

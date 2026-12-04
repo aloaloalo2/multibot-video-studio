@@ -324,21 +324,23 @@ class TransitionSoundSyncTest(unittest.TestCase):
 
     def test_join_edits_start_a_sound_pass_and_other_edits_do_not(self):
         import app
+        import transition_sync  # noqa: E402
         import export_queue  # noqa: E402
-        self.assertTrue(app.changes_joins({"type": "set_join_transition", "payload": {}}))
-        self.assertTrue(app.changes_joins({"type": "batch", "payload": {"actions": [{"type": "update_clip"}, {"type": "set_join_transition"}]}}))
-        self.assertTrue(app.changes_joins({"type": "undo"}))
-        self.assertFalse(app.changes_joins({"type": "update_clip", "payload": {}}))
-        self.assertFalse(app.changes_joins({"type": "batch", "payload": {"actions": [{"type": "add_clip"}]}}))
+        self.assertTrue(transition_sync.changes_joins({"type": "set_join_transition", "payload": {}}))
+        self.assertTrue(transition_sync.changes_joins({"type": "batch", "payload": {"actions": [{"type": "update_clip"}, {"type": "set_join_transition"}]}}))
+        self.assertTrue(transition_sync.changes_joins({"type": "undo"}))
+        self.assertFalse(transition_sync.changes_joins({"type": "update_clip", "payload": {}}))
+        self.assertFalse(transition_sync.changes_joins({"type": "batch", "payload": {"actions": [{"type": "add_clip"}]}}))
 
     def test_several_edits_in_a_row_make_one_pass(self):
         import app
+        import transition_sync  # noqa: E402
         import export_queue
         calls = []
         with patch.object(export_queue, "active_export", return_value=None), \
              patch.object(app.montage_ops, "run", side_effect=lambda pid, ops: calls.append((pid, ops))):
             for _ in range(3):
-                app.sync_transition_sounds("p" * 24, delay=.05)
+                transition_sync.sync_transition_sounds("p" * 24, delay=.05)
             import time
             time.sleep(1.0)
         mine = [call for call in calls if call[0] == "p" * 24]   # a timer an earlier test left may fire meanwhile

@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import agent_runtime
 import analysis_jobs
 import app
+import derived  # noqa: E402
 import export_queue  # noqa: E402
 import director
 import planner
@@ -139,14 +140,14 @@ class DirectWorkflowTest(unittest.TestCase):
 
     def test_mode_switch_invalidates_cached_readiness_without_rewriting_project(self):
         old_bytes = store.project_path(self.pid).read_bytes()
-        self.assertFalse(app.derived_state(self.project)[0]['editor_ready'])
+        self.assertFalse(derived.derived_state(self.project)[0]['editor_ready'])
         self.direct()
-        self.assertTrue(app.derived_state(self.project)[0]['editor_ready'])
+        self.assertTrue(derived.derived_state(self.project)[0]['editor_ready'])
         store.update_channel_settings(self.cid, {'plan_mode': 'director'})
-        self.assertTrue(app.derived_state(self.project)[0]['editor_ready'])
+        self.assertTrue(derived.derived_state(self.project)[0]['editor_ready'])
         before = copy.deepcopy(self.project['tracks'])
         self.project = store.apply_action(self.pid, 'set_plan_mode', {'mode':'director'})
-        self.assertFalse(app.derived_state(self.project)[0]['editor_ready'])
+        self.assertFalse(derived.derived_state(self.project)[0]['editor_ready'])
         self.assertEqual(self.project['tracks'], before)
 
     def test_real_source_saved_without_fabricated_frames_or_timeline_change(self):

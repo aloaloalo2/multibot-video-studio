@@ -4,85 +4,62 @@
 from __future__ import annotations
 
 import argparse
-import collections
-import copy
 import hashlib
 import json
 import math
 import mimetypes
-import os
 import re
 import signal
-import shutil
 import subprocess
 import sys
 import threading
 import time
 import traceback
 import urllib.parse
-import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-import joins
-import machine
 import store
-import job_timing
-import script_drafts
-import stream_workspace
 import stream_claude
 import stream_media
-import stream_export
 import stream_publish
-import status_views
-import thumbnail_compare
-import script_editing
 import technical_files
-import covers
 import channel_transfer
 import channel_api
-import trending_videos
-import trending_popular
-import title_translation
-import channel_translation_voices
 import style_lab
 import director
 import spend_report
-import project_costs
-import production_context
 import director_plan
 import episode_restart
-import export_delivery
 import process_cleanup
 from work_guard import MUTEX as UPDATE_MUTEX
-import frame_progress
 import space
 import production
-import thumbnail_gen
 import image_delivery
 import languages
 import language_mix
 import agent_runtime
-import agent_storage
-import credentials
 import analysis_jobs
 import razgon_live
-import razgon_export
-import razgon_sound
 import published
 import episode_pause
 import topics
-import audio_level
-import waveforms
-import export_names
 import completion_notices
 import project_narration
 import narration_revision
 import channel_voice_lab
 import agent_view
-import channel_activity
 import montage_ops
 import routes
+import api_library  # noqa: F401  (each api_* module registers its routes on import)
+import api_languages  # noqa: F401
+import api_project_info  # noqa: F401
+import api_project_edits  # noqa: F401
+import api_studio_views  # noqa: F401
+import api_project_views  # noqa: F401
+import transition_sync
+import stills
+import derived
 import server_control
 import studio_state
 import capcut_previews
@@ -90,13 +67,6 @@ capcut_previews.RESTARTING = lambda: server_control.UPDATE_RESTARTING
 import export_queue
 normalize_for_engine = export_queue.normalize_for_engine   # the agents' work scripts read the manifest through app
 import project_reads
-import api_library  # noqa: F401  (each api_* module registers its routes)
-import api_languages  # noqa: F401
-import api_project_info  # noqa: F401
-import api_project_edits  # noqa: F401
-from timeline_manifest import build as timeline_manifest, valid_local_source
-import thumbnails
-import updater
 
 
 APP_ROOT = Path(__file__).resolve().parents[1]
@@ -161,201 +131,12 @@ def update_studio_settings(settings):
         return store.update_global_settings(settings)
 
 
-def pixabay_module():
-    if str(store.APP_ROOT / "tools") not in sys.path:
-        sys.path.append(str(store.APP_ROOT / "tools"))   # after backend: tools/ holds same-named CLI wrappers (music_library)
-    import pixabay  # type: ignore
-    return pixabay
-
-
-def search_pixabay(query: str, kind: str, limit=12) -> list[dict]:
-    if kind not in {"video", "image"} or not 1 <= len(query) <= 100 or not 1 <= limit <= 30:
-        raise store.StudioError("Невірний запит Pixabay")
-    pixabay = pixabay_module()
-    try:
-        data = pixabay.api_get(kind, q=query, per_page=max(3, limit), safesearch="true")
-    except RuntimeError as exc:
-        raise store.StudioError(str(exc), 503) from None
-    results = []
-    for hit in data.get("hits", [])[:limit]:
-        result = pixabay.summary(hit, kind)
-        result["pixabay_id"] = hit.get("id")
-        result["name"] = hit.get("name") or hit.get("heading") or hit.get("tags") or ("Pixabay #" + str(hit.get("id")))
-        result["source"] = "Pixabay"
-        if kind == "video":
-            result["duration"] = hit.get("duration")
-            # Pixabay API video results have media URLs but no image thumbnail.
-            # A video URL in an <img> would display as a broken preview.
-            result["preview_url"] = None
-            result["thumbnail_url"] = None
-            result["preview_video_url"] = hit.get("videos", {}).get("tiny", {}).get("url")
-        else:
-            result["preview_url"] = hit.get("webformatURL") or hit.get("previewURL")
-            result["thumbnail_url"] = hit.get("previewURL")
-        results.append(result)
-    return results
-
-
-def from_pixabay(project: dict, kind: str, asset_id: int, quality: str | None = None) -> dict:
-    if kind not in {"video", "image"}:
-        raise store.StudioError("Невідомий тип матеріалу")
-    quality = quality or ("medium" if kind == "video" else "large")
-    if quality not in ({"medium", "large"} if kind == "video" else {"large", "fullhd"}):
-        raise store.StudioError("Недоступна якість матеріалу")
-    dest = store.media_dir(project)
-    pixabay = pixabay_module()
-    try:
-        record = pixabay.download(kind, asset_id, quality, dest)
-    except RuntimeError as exc:
-        raise store.StudioError(str(exc), 503) from None
-    asset = store.asset_record(Path(record["local_file"]), project["id"], "pixabay")
-    asset["source_page"] = record["source_page"]
-    asset["author"] = record["author"]
-    asset["review_status"] = record["review_status"]
-    with store.LOCK:
-        latest = store.load_project(project["id"])
-        latest.setdefault("assets", []).append(asset)
-        latest["revision"] += 1
-        store.save_project(latest)
-    return asset
-
-
 import episode_automation
 import auto_pipeline
 episode_automation.JOB_CALLBACKS = (export_queue.save_job, export_queue.load_job)
 
 
-STILL_SCRIPT = APP_ROOT / "engine" / "still.py"
-STILL_LOCK = threading.Lock()
-
-
 listed = project_reads.listed   # moved to project_reads (4 December 2026); app.listed stays for callers
-
-
-def export_still(project: dict, moment: float, frames: int = 1, cpu: bool = False) -> dict:
-    """A still of the export at `moment` (the first of `frames` frames), drawn by the export's own renderer on a
-    window of the render manifest (engine/still.py), to hold against the preview at the same moment. Razgon code
-    frames are not rendered here: they stay code until «Експорт MP4» (user, 30 October 2026)."""
-    manifest = export_queue.normalize_for_engine(project, code_stills=True)
-    from render_cache import renderer_version
-    key = hashlib.sha256(json.dumps([manifest, round(float(moment), 4), int(frames), bool(cpu), renderer_version(APP_ROOT / "engine")],
-                                    sort_keys=True, default=str).encode()).hexdigest()[:20]
-    folder = store.cache_dir(project) / "stills"
-    folder.mkdir(parents=True, exist_ok=True)
-    output = folder / f"still-{key}.png"
-    info_path = folder / f"still-{key}.json"
-    notes = [f"«{clip.get('title')}» тут код Razgon: на стоп-кадрі його немає, його малює тільки «Експорт MP4»"
-             for track in project.get("tracks", []) for clip in track.get("clips", [])
-             if str(clip.get("title", "")).startswith("Razgon") and float(clip["start"]) <= moment < float(clip["start"]) + float(clip["duration"])]
-    if info_path.is_file() and all(Path(path).is_file() for path in store.read_json(info_path, {}).get("outputs", [])):
-        return {**store.read_json(info_path), "cached": True, "notes": notes}
-    with STILL_LOCK:
-        manifest_path = folder / f"still-{key}-manifest.json"
-        code_folder = folder / f"still-{key}-code"
-        import timeline_manifest as manifests
-        # motion code is drawn for this moment only (one frame), or rendered for the clips of this stretch (a run of frames)
-        if int(frames) <= 1:
-            manifest = manifests.code_drawn(project, manifest, [float(moment)], code_folder)[0]
-        else:
-            manifest = manifests.code_rendered(project, manifest, float(moment), float(moment) + int(frames) / float(manifest.get("fps", 30)))
-        store.atomic_json(manifest_path, manifest)
-        try:
-            result = subprocess.run(["nice", "-n", "10", sys.executable, str(STILL_SCRIPT), "--project", str(manifest_path), "--time", str(moment),
-                                     "--output", str(output), "--frames", str(int(frames))] + (["--cpu"] if cpu else []),
-                                    capture_output=True, text=True, timeout=900,
-                                    env={**os.environ, "MULTIBOT_RENDER_CACHE": str(folder.parent / "render-cache")})
-        finally:
-            manifest_path.unlink(missing_ok=True)
-            shutil.rmtree(code_folder, ignore_errors=True)
-        try:
-            info = json.loads(result.stdout.strip().splitlines()[-1])
-        except (ValueError, IndexError):
-            info = {"error": (result.stdout + result.stderr)[-1500:]}
-        if result.returncode or info.get("error"):
-            raise store.StudioError("Стоп-кадр не вийшов: " + str(info.get("error") or "")[-600:], 500)
-        info["urls"] = [f"/api/projects/{project['id']}/stills/{Path(path).name}" for path in info["outputs"]]
-        store.atomic_json(info_path, info)
-        # about the last twenty stills of a project: a 1080p PNG takes some 3 MB
-        stills = sorted(folder.glob("still-*"), key=lambda item: item.stat().st_mtime, reverse=True)
-        for old in stills[40:]:
-            old.unlink(missing_ok=True)
-    return {**info, "cached": False, "notes": notes}
-
-
-JOIN_ACTIONS = {"set_join_transition", "undo", "redo", "delete_group", "move_group"}
-SOUND_OPS = {"transition_sounds", "typing_sounds", "drawing_sounds", "appear_sounds", "soundtrack"}
-SOUND_SYNC: dict = {}   # project → a timer of the pending sync
-SOUND_SYNC_LOCK = threading.Lock()
-
-
-def changes_joins(body: dict) -> bool:
-    """Whether an action (or a batch) adds, changes or removes a transition, or moves the frames it stands between."""
-    if body.get("type") in JOIN_ACTIONS:
-        return True
-    if body.get("type") == "batch":
-        return any(isinstance(a, dict) and a.get("type") in JOIN_ACTIONS for a in (body.get("payload") or {}).get("actions") or [])
-    return False
-
-
-def sync_transition_sounds(pid: str, delay: float = 2.0) -> None:
-    """The transitions' sounds follow the transitions by themselves: a moment after a transition is added, changed or
-    removed, every transition of the film has its sound and a cut none (user, 25 November 2026: «озвучку переходів
-    ставити там, де дійсно переход… щоб автоматично ставилось»). Several edits in a row make one pass."""
-    def run():
-        with SOUND_SYNC_LOCK:
-            SOUND_SYNC.pop(pid, None)
-        try:
-            if export_queue.active_export(pid):
-                return
-            montage_ops.run(pid, [{"op": "transition_sounds"}, {"op": "typing_sounds"}, {"op": "drawing_sounds"}])
-        except Exception as error:   # a sound pass never breaks the edit it follows
-            try:
-                print(f"Transition sounds {pid}: {error}", file=sys.stderr, flush=True)
-            except OSError:
-                pass
-    with SOUND_SYNC_LOCK:
-        previous = SOUND_SYNC.pop(pid, None)
-        if previous:
-            previous.cancel()
-        timer = threading.Timer(delay, run)
-        timer.daemon = True
-        SOUND_SYNC[pid] = timer
-        timer.start()
-
-
-_DERIVED = {}
-_SUMMARIES = {}
-_SUMMARY_TURNS = {}
-_DERIVED_LOCK = threading.Lock()
-
-
-def _derived_key(project: dict) -> tuple:
-    """Everything plan_readiness and voice_gains read: the project's timing fields and audio clips, the plan file's
-    version and the version of every audio file on the timeline."""
-    try:
-        plan = store.project_plan_file(project)
-        plan_key = store.plan_file_key(plan) if plan else None
-    except (store.StudioError, OSError):
-        plan_key = "unreadable"
-    try:
-        source_path = store.project_dir(project["id"]) / "source-timing.json"
-        source_key = store.plan_file_key(source_path) if source_path.is_file() else None
-    except (store.StudioError, OSError, KeyError):
-        source_key = None
-    paths = {asset.get("id"): asset.get("path") for asset in project.get("assets", [])}
-    audio = []
-    for track in project.get("tracks", []):
-        for clip in track.get("clips", []):
-            if clip.get("kind") != "audio":
-                continue
-            path = paths.get(clip.get("asset_id"))
-            try:
-                stat = os.stat(path) if path else None
-            except OSError:
-                stat = None
-            audio.append((clip.get("asset_id"), path, stat and (stat.st_size, stat.st_mtime_ns), clip.get("start"), clip.get("duration"),
-                          clip.get("trim_start"), clip.get("volume"), bool(track.get("muted"))))
-    return (project.get("revision"), project.get('branding_version'), project.get("duration"), project.get("fps"), project.get("episode_path"), plan_key, source_key, tuple(audio), store.project_plan_mode(project))
 
 
 def razgon_kit_at_start() -> None:
@@ -370,23 +151,6 @@ def razgon_kit_at_start() -> None:
         razgon_sync.at_start()
     except Exception as error:   # never let it stop the Studio
         sys.stderr.write(f"[video-studio] Razgon kit sync skipped: {error}\n")
-
-
-def derived_state(project: dict, tokens: bool = False):
-    """(production readiness, voice gains) of a project, computed once per version of what they read: every project
-    response carries both, and measuring them again took most of a request on a long episode. With tokens=True also the
-    voice files' tokens (audio_level.voice_state), decided with the gains."""
-    key = _derived_key(project)
-    with _DERIVED_LOCK:
-        hit = _DERIVED.get(project["id"])
-    if not (hit and hit[0] == key):
-        readiness = store.plan_readiness(project)
-        gains, files = audio_level.voice_state(project)
-        hit = (key, readiness, gains, files)
-        with _DERIVED_LOCK:
-            _DERIVED[project["id"]] = hit
-    result = (copy.deepcopy(hit[1]), dict(hit[2]))
-    return result + (dict(hit[3]),) if tokens else result
 
 
 _STATIC_VERSIONS = {}
@@ -452,7 +216,7 @@ class Handler(BaseHTTPRequestHandler):
                     project = dict(store.load_project(project["id"]))
             project.update(store.history_state(project["id"]))
             # the preview plays the voice at the export's level (audio_gain)
-            project["production"], project["audio_gain"], project["voice_files"] = derived_state(project, tokens=True)
+            project["production"], project["audio_gain"], project["voice_files"] = derived.derived_state(project, tokens=True)
             project["plan_mode"] = project["production"].get("plan_mode", store.project_plan_mode(project))
             project["plan_mode_editable"] = True
             project["stream_live_bitrate"] = stream_media.LIVE_BITRATE
@@ -673,221 +437,6 @@ class Handler(BaseHTTPRequestHandler):
             return answer
         if path == "/api/channels" or path.startswith("/api/channels/"):
             return channel_api.get(self, path, query, ensure_idle=studio_state.channel_transfer_idle)
-        if path == '/api/space':
-            return self.json_response(space.all_usage(studio_state.cleanup_blocked))
-        if path == '/api/update':
-            return self.json_response({**server_control.UPDATE_MANAGER.public_state(), 'boot': server_control.UPDATE_BOOT, 'restarting': server_control.UPDATE_RESTARTING, 'queued': server_control.UPDATE_QUEUED})
-        if path == '/api/studio/restart':
-            return self.json_response(server_control.local_restart_status())
-        if path == "/api/projects":
-            completion_notices.index_exports(export_queue.JOBS_ROOT)
-            projects = store.list_projects((query.get("channel") or [None])[0])
-            auto_settings = {}
-            stopped = export_queue.stopped_exports()
-            for item in projects:
-                item['export_stopped'] = None if export_queue.active_export(item['id']) else stopped.get(item['id'])
-                item["freeable"] = space.freeable(item["id"])   # «Звільнити місце» only when there is something to free
-                receipts = store.read_json(completion_notices.path(item['id']), {}) or {}
-                item['last_export_at'] = (receipts.get('export') or {}).get('at', 0)
-                project = store.listed_project(store.project_dir(item['id']) / 'project.json')
-                item['completion_notice'] = completion_notices.notice(project, receipts)
-                item['ready_stage'] = completion_notices.ready_stage(project, receipts, item)
-                item['published'] = published.check(item)   # the blue Finder tag, kept even without the folder
-                item['publishing'] = published.publishing(item)   # tools/youtube_publish.py prepare is at work
-                if item['publishing'] == 'stopped':
-                    item['publishing_note'] = published.stopped_note(item['id'])
-                # the step the channel's automation is about to do: the card shows it coming, not a button to press
-                try:
-                    if item.get('channel_id') not in auto_settings:
-                        auto_settings[item.get('channel_id')] = store.read_channel_settings(store.get_channel_folder(item['channel_id']), {}) or {}
-                    if auto_settings[item.get('channel_id')].get('stream_24_7'):
-                        item['stream_project'] = True
-                        export_outputs = stream_publish.outputs(export_queue.recent_exports(item['id'], 400, item.get('episode_path')))
-                        item['publication_targets'] = list(export_outputs)
-                        item['stream_upload'] = stream_publish.status(item['id'], export_outputs.get('stream'))
-                    item['auto_due'] = auto_pipeline.listed(item, project, auto_settings[item.get('channel_id')])
-                except (store.StudioError, OSError, KeyError, ValueError):
-                    item['auto_due'] = None
-                item['episode_paused'] = episode_pause.resumable(item['id'])
-                item['episode_pause_label'] = episode_pause.label(item['id']) if item['episode_paused'] else None
-                if (item.get('production_request') or {}).get('status') in {'requested', 'in_progress'} and item['id'] not in production.ACTIVE:
-                    # a card must not read «Створюємо кадри» for a run no agent works on (it was put right only when
-                    # the project was opened; 16 November 2026 stability pass)
-                    try:
-                        settled = production.settle(item['id'])
-                        if settled is not None:
-                            item['production_request'] = {**item['production_request'], **{k: settled.get(k) for k in ('status', 'paused', 'paused_by', 'error', 'limit')}}
-                    except (store.StudioError, OSError, ValueError):
-                        pass
-            return self.json_response({"projects": projects})
-        if path == "/api/exports/active":
-            with export_queue.JOBS_LOCK:
-                jobs=[dict(entry['job']) for entry in export_queue.ACTIVE_EXPORTS.values()
-                      if entry['job'].get('status') in {'queued','running','cancelling'}]
-            return self.json_response({'jobs':jobs})
-        if path == "/api/paused-projects":
-            return self.json_response({"projects": studio_state.paused_projects(), "exports": studio_state.stopped_export_projects()})
-        if path == "/api/studio/status":
-            with export_queue.JOBS_LOCK:
-                jobs = [dict(entry['job']) for entry in export_queue.ACTIVE_EXPORTS.values()]
-            result = studio_state.channel_completion_status(studio_state.studio_work_status(jobs), jobs)
-            result['busy'] += ['озвучення: тест голосу каналу' for _ in channel_voice_lab.ACTIVE.copy()]
-            return self.json_response(result)
-        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/export/active", path)
-        if match:
-            return self.json_response({'job': export_queue.active_export(match.group(1))})
-        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/branding", path)
-        if match:
-            project=store.load_project(match.group(1))
-            if (query.get('version') or [''])[0]==project.get('branding_version','off'):
-                return self.json_response({'unchanged':True})
-            return self.json_response({'project':project})
-        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/exports", path)
-        if match:
-            listed(match.group(1))
-            return self.json_response({"active": export_queue.active_export(match.group(1)), "jobs": export_queue.recent_exports(match.group(1))})
-        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/summary", path)
-        if match:
-            # one summary of a project is worked out at a time: six requests for the same film used to work it out six
-            # times side by side, 120–145 s each, and slowed every other answer of the studio (2 December 2026)
-            with _DERIVED_LOCK:
-                turn = _SUMMARY_TURNS.setdefault(match.group(1), threading.Lock())
-            with turn:
-                project = store.load_project(match.group(1))
-                key = _derived_key(project)
-                with _DERIVED_LOCK:
-                    hit = _SUMMARIES.get(project["id"])
-                if hit and hit[0] == key:
-                    summary = copy.deepcopy(hit[1])
-                else:
-                    readiness, gains = derived_state(project)
-                    summary = agent_view.project_summary({**project, "audio_gain": gains}, readiness)
-                    with _DERIVED_LOCK:
-                        _SUMMARIES[project["id"]] = (key, copy.deepcopy(summary))
-            wanted = (query.get("frames") or [""])[0]
-            if wanted:
-                # «10-20», «46,49» or «3,10-12»: the agents write all three
-                spans = []
-                for part in wanted.replace(" ", "").split(","):
-                    low, _, high = part.partition("-")
-                    try:
-                        spans.append((float(low), float(high or low)))
-                    except ValueError:
-                        raise store.StudioError("Кадри вкажіть так: 10-20 або 46,49")
-                summary["frames"] = [row for row in summary["frames"] if isinstance(row["n"], int) and any(low <= row["n"] <= high for low, high in spans)]
-            if (query.get("issues") or [""])[0] in {"1", "true"}:
-                summary["frames"] = [row for row in summary["frames"] if row["issues"]]
-            if (query.get("format") or [""])[0] == "text":
-                lines = summary["head"] + [row["line"] + "".join("\n       ! " + issue for issue in row["issues"]) for row in summary["frames"]]
-                lines += ["Проблеми: " + ("немає" if not summary["issues"] else str(len(summary["issues"])))] + ["  " + issue for issue in summary["issues"] if not issue.startswith("кадр ")]
-                return self.text_response("\n".join(lines) + "\n")
-            return self.json_response(summary)
-        match = re.fullmatch(r"/api/capcut/effects/(capcut_e\d{2})/preview\.webm", path)
-        if match:
-            if match.group(1) not in store.capcut_effects():
-                raise store.StudioError("Ефект не знайдено", 404)
-            # a drawn effect is served at once: behind the lock it waited for transitions being drawn (11 s each) and
-            # the effects showed late on the frames (user, 25 November 2026: «довго грузяться… ефекти не видно»)
-            # each effect behind its own lock: behind the one CAPCUT_LOCK the editor's three or four effects waited for
-            # each other, 13–24 s for previews already drawn on the disk (3 December 2026)
-            target = capcut_previews.EFFECT_PREVIEWS.get(match.group(1))
-            if target is None or not target.is_file():
-                with capcut_previews.EFFECT_LOCKS.setdefault(match.group(1), threading.Lock()):
-                    target = capcut_previews.EFFECT_PREVIEWS.get(match.group(1))
-                    if target is None or not target.is_file():
-                        target = capcut_previews.capcut_run(["--effect", match.group(1)], timeout=300)
-                        capcut_previews.EFFECT_PREVIEWS[match.group(1)] = target
-            return self.serve_media(target)
-        match = re.fullmatch(r"/api/capcut/media/(transition-direct-capcut-[0-9a-f]{24}\.mp4)", path)
-        if match:
-            target = store.DATA_ROOT / "capcut-cache" / match.group(1)
-            if not target.is_file():
-                raise store.StudioError("Прев'ю переходу не знайдено", 404)
-            return self.serve_media(target)
-        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/stills/(still-[0-9a-f]{20}(?:-\d{2})?\.png)", path)
-        if match:
-            target = store.cache_dir(store.listed_project(store.project_dir(match.group(1)) / "project.json")) / "stills" / match.group(2)
-            if not target.is_file():
-                raise store.StudioError("Стоп-кадр не знайдено", 404)
-            return self.serve_media(target)
-        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/analysis", path)
-        if match:
-            return self.json_response(analysis_jobs.latest(match.group(1), export_queue.load_job, compact=(query.get('compact') or [''])[0]=='1'))
-        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/razgon-live", path)
-        if match:
-            return self.json_response(razgon_live.status(match.group(1)))
-        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/agent", path)
-        if match:
-            project_id = match.group(1)
-            conversation = agent_storage.get_conversation(project_id)
-            return self.json_response({"messages": conversation["messages"], "costs": agent_storage.cost_summary(conversation["costs"]), "job": agent_runtime.snapshot(project_id), "settings": agent_storage.get_settings(project_id)})
-        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/stream-claude", path)
-        if match:
-            return self.json_response({'job': stream_claude.state(match.group(1))})
-        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/stream-media", path)
-        if match:
-            return self.json_response({'job': stream_media.status(match.group(1)), 'operations': ['loop', 'audio_loop', 'fill_loop', 'upscale'], 'controls': ['pause', 'resume']})
-        if path == "/api/pixabay/search":
-            q = (query.get("q") or [""])[0].strip()
-            kind = (query.get("kind") or ["video"])[0]
-            limit = int((query.get("limit") or ["12"])[0])
-            return self.json_response({"results": search_pixabay(q, kind, limit)})
-        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})", path)
-        if match:
-            answer = studio_state.paused_view(match.group(1))
-            capcut_previews.warm_capcut(match.group(1), answer)   # the episode is opened: its CapCut seams are drawn ahead
-            return self.json_response({"project": answer})
-        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/plan", path)
-        if match:
-            pid = match.group(1)
-            project = store.load_project(pid)
-            if store.project_plan_mode(project) == "direct":
-                return self.json_response({"plan": None, "source": store.load_project_narration(pid), "settings_match": None})
-            plan = store.load_project_plan(pid)
-            return self.json_response({"plan": plan, "source": None, "settings_match": store.plan_settings_match(pid, plan)})
-        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/stream-workspace", path)
-        if match:
-            return self.json_response(stream_workspace.read(match.group(1)))
-        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/assets", path)
-        if match:
-            project = store.load_project(match.group(1))
-            return self.json_response({"assets": [asset for asset in store.discover_assets(project) if store.asset_available(project, asset)]})
-        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/assets/([0-9a-f]{20})/waveform", path)
-        if match:
-            # the project is read once per version of its file for the whole burst: a film opens with some forty of
-            # these at once, and each used to parse the megabyte of its timeline again (2 December 2026)
-            import media_delivery
-            project,asset=media_delivery.resolve(*match.groups())
-            if asset.get('kind') not in {'audio','video'}:raise store.StudioError('Waveform requires audio')
-            return self.cached_json_file(*waveforms.peaks_file(asset['path'],store.project_dir(project['id'])/'waveforms'))
-        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/thumbnail", path)
-        if match:
-            if (query.get('compact') or [''])[0]=='1':
-                listed(match.group(1))
-                return self.json_response({'compact':True,'job':status_views.job(thumbnail_gen.state(match.group(1))),
-                                           'thumbnail_jobs':languages.thumbnail_status(match.group(1))})
-            return self.json_response({**thumbnail_gen.defaults(match.group(1)), **languages.thumbnail_gallery(match.group(1))})
-        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/thumbnails/([^/]+\.png)", path)
-        if match:
-            return self.serve_thumbnail(thumbnail_gen.version_file(*match.groups()), download=(query.get('download') or [None])[0])
-        match = re.fullmatch(r'/api/projects/([0-9a-f]{24})/thumbnail-reference/([0-9a-f]{64}\.jpg)', path)
-        if match:
-            return self.serve_media(thumbnail_compare.source(*match.groups()), cache=True)
-        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/space", path)
-        if match:
-            return self.json_response({**space.usage(match.group(1)), "exporting": bool(export_queue.active_export(match.group(1)))})
-        match = re.fullmatch(r"/api/jobs/([0-9a-f]{24})", path)
-        if match:
-            return self.json_response({"job": export_queue.load_job(match.group(1))})
-        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/capcut-ready", path)
-        if match:
-            project = store.load_project(match.group(1))
-            capcut_previews.warm_capcut(project["id"], project)   # the rest is drawn ahead in the background
-            ready = capcut_previews.capcut_ready(project)
-            return self.json_response({"ready": ready, "urls": capcut_previews.capcut_ready_urls(project, ready), "revision": project.get("revision")})
-        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/create-video", path)
-        if match:
-            return self.json_response(analysis_jobs.creation_status(store.load_project(match.group(1)), export_queue.load_job))
         if path.startswith("/api/"):
             raise store.StudioError("Сторінку не знайдено", 404)
         if path in ("/trending", "/trending/"):
@@ -991,7 +540,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.json_response(result)
         match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/agent/start", path)
         if match and method == "POST":
-            callbacks = {"search": search_pixabay, "import": from_pixabay, "export_active": export_queue.active_export}
+            callbacks = {"export_active": export_queue.active_export}
             return self.json_response({"job": agent_runtime.start(match.group(1), body.get("message"), callbacks, body.get("allow_images") is True)}, 202)
         match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/stream-claude", path)
         if match and method == "POST":
@@ -1148,8 +697,8 @@ class Handler(BaseHTTPRequestHandler):
                 capcut_previews.warm_capcut(match.group(1))   # new seams are drawn ahead at once
                 # accents and transitions an op laid get their pencil and transition sounds a moment later (the sound
                 # ops themselves start no further pass)
-                if any(isinstance(op, dict) and op.get("op") not in SOUND_OPS for op in body.get("ops") or []):
-                    sync_transition_sounds(match.group(1))
+                if any(isinstance(op, dict) and op.get("op") not in transition_sync.SOUND_OPS for op in body.get("ops") or []):
+                    transition_sync.sync_transition_sounds(match.group(1))
             return self.json_response(result)
         match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/event-sounds", path)
         if match and method == "POST":
@@ -1196,15 +745,15 @@ class Handler(BaseHTTPRequestHandler):
             moment = float(body["time"])
             if not 0 <= moment <= float(project.get("duration", 0)) + 1:
                 raise store.StudioError("Момент поза роликом")
-            return self.json_response(export_still(project, moment, max(1, min(30, int(body.get("frames", 1)))), body.get("cpu") is True))
+            return self.json_response(stills.export_still(project, moment, max(1, min(30, int(body.get("frames", 1)))), body.get("cpu") is True))
         match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/actions", path)
         if match and method == "POST":
             project = store.apply_action(match.group(1), body["type"], body.get("payload", {}), body.get("expected_revision"))
             # a frame render that a newer one replaced is not kept (store.prune_razgon_renders)
             if store.prune_razgon_renders(match.group(1))["removed"]:
                 project = store.load_project(match.group(1))
-            if changes_joins(body):
-                sync_transition_sounds(match.group(1))
+            if transition_sync.changes_joins(body):
+                transition_sync.sync_transition_sounds(match.group(1))
             return self.json_response({"project": project})
         match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/assets/relocate", path)
         if match and method == "POST":
@@ -1231,16 +780,6 @@ class Handler(BaseHTTPRequestHandler):
             project = store.load_project(match.group(1))
             selected = Path(body["path"]).expanduser().resolve() if body.get("path") else choose_local_file("Оберіть медіафайл")
             return self.json_response({"asset": store.import_asset_file(project, selected)}, 201)
-        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/stock-sheet", path)
-        if match and method == "POST":
-            import stock_sheet
-            return self.json_response(stock_sheet.sheet(store.load_project(match.group(1)), body.get("frame", 0), str(body.get("query") or ""),
-                                                        str(body.get("kind") or "image"), body.get("count", 8)))
-        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/assets/from-pixabay", path)
-        if match and method == "POST":
-            project = store.load_project(match.group(1))
-            selected_id = body.get("pixabay_id", body.get("id"))
-            return self.json_response({"asset": from_pixabay(project, body["kind"], int(selected_id), body.get("quality"))}, 201)
         match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/export", path)
         if match and method == "POST":
             project = store.load_project(match.group(1))

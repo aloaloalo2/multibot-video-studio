@@ -127,7 +127,7 @@ class AgentRuntimeTest(unittest.TestCase):
         pid = self.project["id"]
         def reply(*args, **kwargs):
             agent_runtime.cancel(pid)
-            return {"role": "assistant", "tool_calls": [{"id": "call-1", "type": "function", "function": {"name": "search_stock", "arguments": '{"query":"apple","kind":"image"}'}}]}
+            return {"role": "assistant", "tool_calls": [{"id": "call-1", "type": "function", "function": {"name": "get_plan", "arguments": '{"offset":0}'}}]}
         with patch.object(agent_runtime.agent_openrouter.credentials, "vault", return_value=Vault()), patch.object(agent_runtime.agent_openrouter, "chat", side_effect=reply), patch.object(agent_runtime, "execute") as execute:
             agent_runtime.start(pid, "Переглянь план", self.callbacks)
             for _ in range(100):

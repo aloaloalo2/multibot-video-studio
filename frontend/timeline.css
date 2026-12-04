@@ -144,7 +144,7 @@
 .graphic-font-sample{grid-column:1/-1;font-size:20px;padding:10px;line-height:1.35;}
 @media(max-width:760px){.timeline-scroll{--timeline-label-width:155px;}.timeline-toolbar h2{font-size:10px;}.timeline-panel{height:260px;}}
 /* Pointer feedback for controls that had no hover state. Touch screens skip it so a tap does not leave a control lit. */
-.channel-select,#add-channel,.project-views button,.library-tabs button,.icon-button,.transport button,.frame-group-clip,.track-clip,.transition-join,.transport input[type=range],.speech-issues summary,.speech-existing summary,.timeline-add-menu summary,.plan-zoom button,.transition-filters button,.transition-favorite,.agent-reasoning select,.pixabay-kind select{transition:background-color .12s,color .12s,filter .12s,box-shadow .12s,opacity .12s;}
+.channel-select,#add-channel,.project-views button,.library-tabs button,.icon-button,.transport button,.frame-group-clip,.track-clip,.transition-join,.transport input[type=range],.speech-issues summary,.speech-existing summary,.timeline-add-menu summary,.plan-zoom button,.transition-filters button,.transition-favorite,.agent-reasoning select{transition:background-color .12s,color .12s,filter .12s,box-shadow .12s,opacity .12s;}
 .transport input[type=range]{cursor:pointer;}
 @media(hover:hover){
 .channel-select:hover{background:transparent;color:#f1f1f2;}
@@ -162,7 +162,7 @@
 .timeline-add-menu summary:hover{background:#34343a;border-color:#5c5c63;color:#fff;}
 .transition-filters button:not(.active):not([aria-pressed=true]):hover{background:#303037;color:#f1f1f2;}
 .transition-favorite:hover{color:#efbe56;}
-.agent-reasoning select:not(:disabled):hover,.pixabay-kind select:hover,.modal-body select:hover{border-color:#6a6a73;}
+.agent-reasoning select:not(:disabled):hover,.modal-body select:hover{border-color:#6a6a73;}
 #agent-allow-images:hover{filter:brightness(1.2);}
 }
 .time-ruler-marks .timeline-gap{position:absolute;top:0;bottom:0;min-width:2px;background:repeating-linear-gradient(135deg,rgba(229,72,77,.55) 0 4px,rgba(229,72,77,.22) 4px 8px);pointer-events:none;}

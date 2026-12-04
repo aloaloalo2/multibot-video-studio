@@ -117,9 +117,8 @@ by `production.settle` whenever a project or the list is read and at start-up: d
 otherwise stopped (a fresh request gets 30 s to start).
 
 `production.start` runs for every channel. A photo channel's agent (`production.photo_brief`, Claude Opus 5.5 at
-`high`) reads the plan and makes each frame by its format: the author's own pictures from the episode folder first,
-stock through `studio.py stock` (a numbered contact sheet of Pixabay previews, `backend/stock_sheet.py`, looked at
-instead of lists of tags) and `studio.py stock-pick` (downloads the chosen one into the project and places it), pictures drawn by Codex through
+`high`) reads the plan and makes each frame by its format: the author's own pictures from the episode folder first
+(the studio has no stock library since Pixabay was removed on 4 December 2026), pictures drawn by Codex through
 `VideoKey Studio/razgon-2d-studio/tools/codex_image.py`, text frames itself and `razgon_2d` frames as code through
 `razgon_bridge.py`, and puts each frame at its time with `python3 tools/studio.py place P N FILE|--text` (the montage op
 `place`: the plan frame's start and length, a slow zoom on a photo, the group «Кадр N»). How people look follows the channel's «Люди в кадрах» (`people_style` in `video-plan.json`, `production.people_rules`):
@@ -209,7 +208,7 @@ Project storage, settings and real .env/key/PEM files cannot be replaced by a re
 «Оновити студію.command» is the one-time macOS bootstrap for an older blocked updater. It discovers the running installation through the listener's working folder, then the registered native-helper command, its own checkout, and bounded known-location/Spotlight discovery. Verify the official origin and project markers before selecting any candidate. Never ask a novice to choose a code folder, recursively scan the whole home, or guess between multiple installations: ask them to open the intended Studio normally and run the helper again. It fetches only the configured official origin, extracts updater/update_backup/studio_restart from one Git revision into a temporary folder, and uses studio_restart --root --stop-only before updating. That stop checks all jobs and verifies the listener's working folder; another copy or an unrelated service is preserved. The helper restarts the updated or restored installation through the normal tool. Keep its executable bit in the downloadable ZIP. Opening the helper never bypasses active-job guards.
 
 The normal update button keeps the existing server-side queue while any work of agent_view.studio_status runs (director, frame agent, thumbnail, narration, writing or exports). The fetch runs outside the updater's lock. requirements.txt lists the Python packages and tools/doctor.py
-[--install]` checks a Mac end to end (packages, ffmpeg, node, the Whisper model, Claude, Codex, the Pixabay key,
+[--install]` checks a Mac end to end (packages, ffmpeg, node, the Whisper model, Claude, Codex,
 Razgon's node_modules, the update state, that the server loads). `backend/waveforms.py` reads PCM peaks with `array`
 (audioop is gone from Python 3.13). Tests: `backend/tests/test_updater.py`, `tools/tests/test_doctor.py`.
 
@@ -1513,7 +1512,7 @@ What stops an episode before the automatic montage (user, 27 November 2026: «О
 
 ## Папка tools тільки в кінці шляху пошуку модулів, 27 листопада 2026 року
 
-Музика не лягла на ролик Карла «Warum ist in 50 Jahren niemand auf den Mond zurückgekehrt?», хоча в налаштуваннях каналу вона ввімкнена. Причина: `app.py` при старті ставив `tools/` першою в `sys.path`, і `import music_library` брав консольну обгортку `tools/music_library.py` замість `backend/music_library.py` («module 'music_library' has no attribute 'selected'»). Тепер `tools/` лише дописується в кінець (`app.razgon_kit_at_start`, `app.pixabay_module`, `motion_code._modules`), а `backend/tests/test_tools_path.py` це перевіряє. Нові однойменні файли в `tools/` і `backend/` можливі, тож `sys.path.insert(0, tools)` у коді студії не використовувати.
+Музика не лягла на ролик Карла «Warum ist in 50 Jahren niemand auf den Mond zurückgekehrt?», хоча в налаштуваннях каналу вона ввімкнена. Причина: `app.py` при старті ставив `tools/` першою в `sys.path`, і `import music_library` брав консольну обгортку `tools/music_library.py` замість `backend/music_library.py` («module 'music_library' has no attribute 'selected'»). Тепер `tools/` лише дописується в кінець (`app.razgon_kit_at_start`, `motion_code._modules`), а `backend/tests/test_tools_path.py` це перевіряє. Нові однойменні файли в `tools/` і `backend/` можливі, тож `sys.path.insert(0, tools)` у коді студії не використовувати.
 
 ## Плавний рух у кадрах-коді, 27 листопада 2026 року
 

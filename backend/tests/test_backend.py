@@ -25,6 +25,7 @@ import credentials  # noqa: E402
 import speech  # noqa: E402
 import planner  # noqa: E402
 import director  # noqa: E402
+import thumbnail_gen  # noqa: E402
 
 
 
@@ -49,7 +50,7 @@ class BackendTest(unittest.TestCase):
         root = '/api/projects/'+project['id']
         routes = [root+'/thumbnails/cover.png', root+'/languages/original/thumbnail',
                   root+'/languages/pl/file/thumbnail', root+'/languages/pl/thumbnails/v1.png']
-        with patch.object(app.thumbnail_gen, 'version_file', return_value=source), \
+        with patch.object(thumbnail_gen, 'version_file', return_value=source), \
              patch.object(app.languages, 'cover', return_value=source), \
              patch.object(app.languages, 'file_path', return_value=source), \
              patch.object(app.languages.language_thumbnails, 'version_file', return_value=source):
@@ -120,7 +121,7 @@ class BackendTest(unittest.TestCase):
             self.assertEqual(code,202)
             self.assertEqual(start.call_args.kwargs['base'],'v2.png')
             self.assertEqual(start.call_args.args[4],'Bigger phone')
-        with patch.object(app.thumbnail_gen,'start',return_value={'status':'running'}) as start:
+        with patch.object(thumbnail_gen,'start',return_value={'status':'running'}) as start:
             code,_=self.request(root+'/thumbnail','POST',{'title':'T','base':'Превью v3.png','wishes':'Bigger phone'})
             self.assertEqual(code,202)
             self.assertEqual(start.call_args.kwargs.get('base',start.call_args.args[5] if len(start.call_args.args)>5 else None),'Превью v3.png')
@@ -193,8 +194,8 @@ class BackendTest(unittest.TestCase):
         project = store.create_project(store.channel_id(self.channel), 'Cover during export')
         base = '/api/projects/' + project['id']
         with patch.object(export_queue, 'active_export', return_value={'status': 'running'}), \
-             patch.object(app.thumbnail_gen, 'start', return_value={'status': 'running'}) as start, \
-             patch.object(app.thumbnail_gen, 'choose', return_value={'versions': []}) as choose:
+             patch.object(thumbnail_gen, 'start', return_value={'status': 'running'}) as start, \
+             patch.object(thumbnail_gen, 'choose', return_value={'versions': []}) as choose:
             code, _ = self.request(base + '/thumbnail', 'POST', {'title': 'Cover'})
             self.assertEqual(code, 202)
             start.assert_called_once()
@@ -1226,10 +1227,10 @@ class BackendTest(unittest.TestCase):
         with patch.object(credentials, "_keychain", fake):
             status, result = self.request("/api/service-keys")
             self.assertEqual(status, 200)
-            self.assertEqual({item["id"] for item in result["providers"]}, {"pixabay", "pexels", "unsplash", "openrouter", "elevenlabs", "fishaudio", "heygen", "youtube", "stream-studio"})
-            status, result = self.request("/api/service-keys", "POST", {"provider_id": "pixabay", "key": example})
+            self.assertEqual({item["id"] for item in result["providers"]}, {"openrouter", "elevenlabs", "fishaudio", "heygen", "youtube", "stream-studio"})
+            status, result = self.request("/api/service-keys", "POST", {"provider_id": "youtube", "key": example})
             self.assertEqual(status, 200)
-            self.assertEqual(fake.entries["pixabay-youtube-api"], example)
+            self.assertEqual(fake.entries["multibot-video-studio-youtube"], example)
             self.assertNotIn(example, json.dumps(result))
             status, result = self.request("/api/service-keys", "POST", {"provider_id": "custom", "name": "Test stock service", "key": example})
             self.assertEqual(status, 200)
@@ -1240,23 +1241,23 @@ class BackendTest(unittest.TestCase):
             status, result = self.request("/api/service-keys")
             self.assertEqual(status, 200)
             self.assertNotIn(example, json.dumps(result))
-            self.assertTrue(next(item for item in result["providers"] if item["id"] == "pixabay")["configured"])
-            status, _ = self.request("/api/service-keys", "POST", {"provider_id": "pexels", "key": "invalid\nvalue"})
+            self.assertTrue(next(item for item in result["providers"] if item["id"] == "youtube")["configured"])
+            status, _ = self.request("/api/service-keys", "POST", {"provider_id": "heygen", "key": "invalid\nvalue"})
             self.assertEqual(status, 400)
-            self.assertNotIn("multibot-video-studio-pexels", fake.entries)
-            self.assertEqual(self.request("/api/service-keys/copy", "POST", {"provider_id": "pixabay"}), (200, {"key": example}))
+            self.assertNotIn("multibot-video-studio-heygen", fake.entries)
+            self.assertEqual(self.request("/api/service-keys/copy", "POST", {"provider_id": "youtube"}), (200, {"key": example}))
             custom_id = next(item["id"] for item in result["providers"] if item["name"] == "Test stock service")
             self.assertEqual(self.request("/api/service-keys/copy", "POST", {"provider_id": custom_id}), (200, {"key": example}))
-            for provider_id in ("unknown", ["pixabay"]):
+            for provider_id in ("unknown", ["youtube"]):
                 self.assertEqual(self.request("/api/service-keys/copy", "POST", {"provider_id": provider_id})[0], 400)
-            self.assertEqual(self.request("/api/service-keys/copy", "POST", {"provider_id": "pexels"})[0], 404)
-            self.assertEqual(self.request("/api/service-keys/copy", "POST", {"provider_id": "pixabay"}, headers={"Origin": "https://outside.example"})[0], 403)
+            self.assertEqual(self.request("/api/service-keys/copy", "POST", {"provider_id": "heygen"})[0], 404)
+            self.assertEqual(self.request("/api/service-keys/copy", "POST", {"provider_id": "youtube"}, headers={"Origin": "https://outside.example"})[0], 403)
             self.assertEqual(self.request("/api/service-keys/copy")[0], 404)
             with patch.object(fake, "read", side_effect=RuntimeError(example)):
-                status, error = self.request("/api/service-keys/copy", "POST", {"provider_id": "pixabay"})
+                status, error = self.request("/api/service-keys/copy", "POST", {"provider_id": "youtube"})
                 self.assertEqual(status, 503)
                 self.assertNotIn(example, json.dumps(error))
-            req = urllib.request.Request(self.base_url+"/api/service-keys/copy", data=b'{"provider_id":"pixabay"}', headers={"Content-Type": "application/json"})
+            req = urllib.request.Request(self.base_url+"/api/service-keys/copy", data=b'{"provider_id":"youtube"}', headers={"Content-Type": "application/json"})
             with urllib.request.urlopen(req) as response:
                 self.assertEqual(response.headers['Cache-Control'], 'no-store')
                 self.assertEqual(json.load(response), {"key": example})

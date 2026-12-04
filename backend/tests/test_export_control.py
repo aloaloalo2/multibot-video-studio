@@ -4,6 +4,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from backend.tests import test_backend as support
+import razgon_export  # noqa: E402
 
 app, store = support.app, support.store
 export_queue = support.export_queue
@@ -237,9 +238,9 @@ class ExportControlTest(unittest.TestCase):
             save(job)
         with patch.object(export_queue,'ENGINE_SCRIPT',engine), patch.object(store,'plan_readiness',return_value=ready), \
              patch.object(export_queue,'normalize_for_engine',return_value={'timeline_layers':[]}), \
-             patch.object(app.razgon_export,'export_job',return_value={'mixed':True,'blocks':{'a':1,'b':2}}), \
-             patch.object(app.razgon_export,'frames_command',return_value=[sys.executable,str(frames)]), \
-             patch.object(app.razgon_export,'point_blocks_at_clips'), patch.object(export_queue,'_check_render'), \
+             patch.object(razgon_export,'export_job',return_value={'mixed':True,'blocks':{'a':1,'b':2}}), \
+             patch.object(razgon_export,'frames_command',return_value=[sys.executable,str(frames)]), \
+             patch.object(razgon_export,'point_blocks_at_clips'), patch.object(export_queue,'_check_render'), \
              patch.object(app.language_mix,'refresh_later'),patch.object(export_queue,'save_job',side_effect=record):
             job=export_queue.start_export(project,True)
             deadline=time.monotonic()+5

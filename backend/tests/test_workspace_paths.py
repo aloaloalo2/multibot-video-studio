@@ -80,7 +80,7 @@ class WorkspacePathsTest(unittest.TestCase):
         run = subprocess.run([sys.executable, '-c', code], cwd=store.APP_ROOT / 'backend',
                              capture_output=True, text=True, check=True)
         self.assertEqual(run.stdout.strip(), str(self.new))
-        for name, attribute in [('episode', 'ROOT'), ('pixabay', 'ROOT'), ('razgon_sync', 'YOUTUBE')]:
+        for name, attribute in [('episode', 'ROOT'), ('razgon_sync', 'YOUTUBE')]:
             spec = importlib.util.spec_from_file_location('workspace_test_' + name, store.APP_ROOT / 'tools' / (name + '.py'))
             module = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(module)

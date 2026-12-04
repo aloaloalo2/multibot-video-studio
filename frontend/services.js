@@ -5,14 +5,12 @@ function serviceKeyMarkup(){
 async function initServiceKeys(){
   const list=$('service-key-list'),feedback=$('service-key-feedback'),customButton=$('service-key-save');
   const mask='••••••••••••••••';
-  const licenses={pixabay:{url:'https://pixabay.com/service/license-summary/',label:'Фото та відео'},pexels:{url:'https://www.pexels.com/legal-pages/license/',label:'Фото та відео'},unsplash:{url:'https://unsplash.com/license',label:'Фото за Unsplash License'}};
   function notice(message,error=false){feedback.textContent=message;feedback.classList.toggle('invalid',error);}
   async function refresh(){
     const result=await api('/api/service-keys');
     if($('service-key-list')!==list)return;
     list.replaceChildren();
-    // Pexels and Unsplash are not used by the studio yet: they show only when a key was saved before
-    for(const provider of (result.providers || []).filter(item=>!['pixabay','pexels','unsplash'].includes(item.id))){
+    for(const provider of (result.providers || [])){
       const row=document.createElement('div');row.className='service-key-panel';
       const header=document.createElement('div');header.className='service-key-row';
       const name=document.createElement('strong');name.textContent=provider.name;
@@ -49,7 +47,6 @@ async function initServiceKeys(){
       });
       row.append(label,button);
       if(provider.id==='youtube'){const details=document.createElement('div');details.className='service-license';const type=document.createElement('span');type.textContent='Для «У тренді»: швидке оновлення конкурентів. Ключ лише читає публічні дані; створіть його на окремому акаунті Google і ввімкніть YouTube Data API v3';const link=document.createElement('a');link.href='https://console.cloud.google.com/apis/library/youtube.googleapis.com';link.target='_blank';link.rel='noopener noreferrer';link.textContent='Google Cloud';details.append(type,link);row.append(details);}
-      if(licenses[provider.id]){const details=document.createElement('div');details.className='service-license';const type=document.createElement('span');type.textContent=licenses[provider.id].label;const link=document.createElement('a');link.href=licenses[provider.id].url;link.target='_blank';link.rel='noopener noreferrer';link.textContent='Ліцензія';details.append(type,link);row.append(details);}
       list.append(row);
     }
   }

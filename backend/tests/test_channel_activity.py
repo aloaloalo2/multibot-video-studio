@@ -3,6 +3,7 @@ import unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from channel_activity import Notices
+import razgon_sound  # noqa: E402
 
 
 class ChannelActivityTest(unittest.TestCase):
@@ -77,9 +78,9 @@ class EventSoundsOutcomeTest(unittest.TestCase):
         from unittest.mock import patch
         import app
         import studio_state  # noqa: E402
-        with patch.object(app.razgon_sound, 'state', return_value=None):
+        with patch.object(razgon_sound, 'state', return_value=None):
             self.assertEqual(studio_state.channel_task_outcome({'kind': 'музика й ефекти', 'channel_id': 'c', 'project_id': 'p'}), 'done')
-        with patch.object(app.razgon_sound, 'state', return_value={'status': 'failed'}), \
+        with patch.object(razgon_sound, 'state', return_value={'status': 'failed'}), \
                 patch.object(studio_state, 'project_jobs', return_value={'музика й ефекти': 'failed'}), \
                 patch.object(app.episode_pause, 'paused', return_value=None):
             self.assertEqual(studio_state.channel_task_outcome({'kind': 'музика й ефекти', 'channel_id': 'c', 'project_id': 'p'}), 'failed')

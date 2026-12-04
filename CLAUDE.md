@@ -18,14 +18,14 @@ answer in Ukrainian. The detailed rules of every subsystem are in @AGENTS.md and
   with a hash of its content (`app.versioned_index`), so a changed file reaches the browser on the next reload.
 - `engine/` — the export renderer (`render.py`; `gpu_prepare.py` + `gpu_render.swift` on Apple Silicon).
 - `tools/` — `studio.py` (the agent's entry point, below), `studio_restart.py`, `razgon_bridge.py` (Razgon 2D ↔ studio),
-  `video_plan.py`, `episode.py`, `pixabay.py`, `razgon_sync.py` (brings the Razgon working copy up to the kit at every
+  `video_plan.py`, `episode.py`, `razgon_sync.py` (brings the Razgon working copy up to the kit at every
   start; a change to Razgon goes into the kit in `razgon-plugin/` to reach other Macs).
 
 ## Setting up a Mac
 
 «Встановити студію.command» (a double click on a new Mac) runs `python3 tools/doctor.py --install` and then starts the
 studio. The doctor checks everything the studio needs (Python packages from `requirements.txt`, Homebrew, FFmpeg,
-Node.js, the Whisper model, Claude, Codex, the Pixabay key, the Razgon copy with its Node packages, the Playwright
+Node.js, the Whisper model, Claude, Codex, the Razgon copy with its Node packages, the Playwright
 Chromium that renders motion code, updates, that the server loads) and puts in what it can (ffmpeg and node through
 Homebrew). The server also creates the Razgon copy from the kit at start when a Mac has none (`razgon_sync.at_start`).
 Anything a new Mac needs belongs in the doctor and the README, not only in someone's memory (user, 2 December 2026).
@@ -57,8 +57,6 @@ one project (`"Горбунов 23"`).
 - `python3 tools/studio.py replace P --frame 12 FILE` — a new picture, with the clip's title, box and motion kept.
 - `python3 tools/studio.py plan P [--frames 1-20] [--todo]` — the plan a line a frame: time, format, the director's idea,
   the words and ✓ when the frame is made. Read it instead of the plan's JSON.
-- `python3 tools/studio.py stock P 12 "fatty liver" [--video]` — a numbered sheet of Pixabay candidates for frame 12 (one
-  PNG to look at, a short line each); `stock-pick P 12 ID [--video] [--trim 2]` downloads the chosen one and places it.
 - `python3 tools/studio.py undo P` / `redo P`, `remove P 12` (the frame off the timeline with its group),
   `place P all-text` (every text frame not placed yet, one undo step).
 - `python3 tools/studio.py place P 12 FILE` (or `--text`, `--asset ID`, `--motion zoom_in|zoom_out|none`) — puts frame 12 of

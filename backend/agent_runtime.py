@@ -29,8 +29,6 @@ TOOLS = [
     tool("get_project", "Get the project revision, layers, frame groups and available media.", {}),
     tool("get_source", "Read a page of actual narration phrase timings. Direct montage does not require a frame plan.", {"offset": {"type": "integer"}}, ("offset",)),
     tool("get_plan", "Read a page of the saved video plan.", {"offset": {"type": "integer"}}, ("offset",)),
-    tool("search_stock", "Search Pixabay for stock images or video.", {"query": {"type": "string"}, "kind": {"type": "string", "enum": ["image", "video"]}}, ("query", "kind")),
-    tool("import_stock", "Import a chosen Pixabay result into this project's library.", {"pixabay_id": {"type": "integer"}, "kind": {"type": "string", "enum": ["image", "video"]}}, ("pixabay_id", "kind")),
     tool("add_clip", "Add a clip on an existing layer. For text, optional size, color, alignment and position control its appearance. Optionally add it to a frame group. Returns its id and revision.", {"layer_id": {"type": "string"}, "kind": {"type": "string", "enum": ["video", "image", "audio", "text"]}, "asset_id": {"type": "string"}, "text": {"type": "string"}, "start": {"type": "number"}, "duration": {"type": "number"}, "group_id": {"type": "string"}, "font_size": {"type": "number", "minimum": 8, "maximum": 300}, "font_weight": {"type": "integer", "minimum": 100, "maximum": 900}, "text_align": {"type": "string", "enum": ["left", "center", "right"]}, "line_height": {"type": "number", "minimum": 0.9, "maximum": 2}, "color": {"type": "string", "pattern": "^#[0-9a-fA-F]{6}$"}, "x": {"type": "number", "minimum": 0, "maximum": 1}, "y": {"type": "number", "minimum": 0, "maximum": 1}, "width": {"type": "number", "minimum": 0.01, "maximum": 1}, "height": {"type": "number", "minimum": 0.01, "maximum": 1}, "expected_revision": {"type": "integer"}}, ("layer_id", "kind", "start", "duration", "expected_revision")),
     tool("group_clips", "Create one scene group for the clips belonging to one frame. Scene groups appear together on the frames row. Returns the group id and new revision.", {"clip_ids": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 200}, "title": {"type": "string"}, "expected_revision": {"type": "integer"}}, ("clip_ids", "title", "expected_revision")),
     tool("set_transition", "Set a transition on a clip with the current revision.", {"clip_id": {"type": "string"}, "type": {"type": "string", "enum": ["cut", "crossfade", "swipe"]}, "duration": {"type": "number"}, "expected_revision": {"type": "integer"}}, ("clip_id", "type", "duration", "expected_revision")),
@@ -151,8 +149,6 @@ def execute(project_id, name, args, callbacks, allow_images):
                 raise store.StudioError("Агент зараз не працює", 409)
             JOBS[project_id]["selection"] = selection
         return {"selected": selection}
-    if name == "search_stock":
-        return {"results": callbacks["search"](args.get("query", ""), args.get("kind", ""), 8)}
     if name == "remember_channel":
         text = args.get("text", "").strip()
         if not text or len(text) > 2000:
@@ -160,12 +156,9 @@ def execute(project_id, name, args, callbacks, allow_images):
         current = agent_storage.get_memory(project["channel_id"])
         agent_storage.set_memory(project["channel_id"], (current + "\n" + text).strip())
         return {"saved": True}
-    if name in EDIT_ACTIONS | {"import_stock", "generate_transparent_png", "generate_image"}:
+    if name in EDIT_ACTIONS | {"generate_transparent_png", "generate_image"}:
         if callbacks["export_active"](project_id):
             raise store.StudioError("Під час експорту змінювати проєкт не можна", 423)
-    if name == "import_stock":
-        result = callbacks["import"](project, args.get("kind"), int(args.get("pixabay_id")))
-        return {"asset": {key: result.get(key) for key in ("id", "name", "kind", "source")}, "revision": store.load_project(project_id)["revision"]}
     if name in {"generate_transparent_png", "generate_image"}:
         if not allow_images:
             raise store.StudioError("Генерацію зображень не дозволено для цього запиту")

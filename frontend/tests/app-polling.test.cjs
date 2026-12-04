@@ -21,6 +21,8 @@ test('the open episode reads nothing while hidden and asks for the logo every th
   assert.match(block,/document\.hidden/);
   assert.match(block,/branding=\+\+exportWatchTicks%3===0/);
   assert.match(block,/if\(!branding\)return;/);
+  // the block once declared its own `const branding` after this check: every third tick threw and the logo never refreshed
+  assert.doesNotMatch(block,/(const|let) branding\b/);
   assert.match(source,/if\(state\.project&&state\.exportWatch\)state\.exportWatchTick\?\.\(true\)/);
 });
 

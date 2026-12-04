@@ -10,7 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 import store
 
 
-DEFAULTS = [{"id": "pixabay", "name": "Pixabay"}, {"id": "pexels", "name": "Pexels"}, {"id": "unsplash", "name": "Unsplash"}, {"id": "openrouter", "name": "OpenRouter"}, {"id": "elevenlabs", "name": "ElevenLabs"}, {"id": "fishaudio", "name": "Fish Audio"}, {"id": "heygen", "name": "HeyGen"}, {"id": "youtube", "name": "YouTube Data API"}, {"id": "stream-studio", "name": "Stream Studio"}]
+DEFAULTS = [{"id": "openrouter", "name": "OpenRouter"}, {"id": "elevenlabs", "name": "ElevenLabs"}, {"id": "fishaudio", "name": "Fish Audio"}, {"id": "heygen", "name": "HeyGen"}, {"id": "youtube", "name": "YouTube Data API"}, {"id": "stream-studio", "name": "Stream Studio"}]
 _keychain = None
 
 
@@ -86,7 +86,7 @@ def vault():
 
 
 def service_name(provider_id):
-    return "pixabay-youtube-api" if provider_id == "pixabay" else "multibot-video-studio-" + provider_id
+    return "multibot-video-studio-" + provider_id
 
 
 def metadata_path():
@@ -125,7 +125,7 @@ def providers():
             configured = None
         item = {"id": provider["id"], "name": provider["name"], "configured": configured}
         result.append(item)
-    visible = [item for item in result if item['configured'] and item['id'] not in {'pixabay', 'pexels', 'unsplash'}]
+    visible = [item for item in result if item['configured']]
     with ThreadPoolExecutor(max_workers=6) as executor:
         for item, masked in zip(visible, executor.map(masked_provider_key, (item['id'] for item in visible))):
             if masked:

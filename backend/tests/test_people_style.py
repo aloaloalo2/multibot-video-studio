@@ -25,7 +25,7 @@ class PeopleStyleTest(unittest.TestCase):
         for settings in ({}, {"people_style": "doodle"}):
             rules = self.rules(settings)
             self.assertIs(rules["rule"], production.PEOPLE)
-            self.assertIn("без живих людей", rules["stock"])
+            self.assertEqual(rules["check"], "люди лише стикмени")
 
     def test_disabled_stickmen_override_legacy_picture_choice_only_for_future_prompts(self):
         settings={'people_style':'stickman','animation':{'allow_stickmen':False}}
