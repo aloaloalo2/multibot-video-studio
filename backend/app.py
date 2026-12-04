@@ -82,6 +82,8 @@ import channel_voice_lab
 import agent_view
 import channel_activity
 import montage_ops
+import routes
+import api_library  # noqa: F401  (registers its routes)
 from timeline_manifest import build as timeline_manifest, valid_local_source
 import thumbnails
 import updater
@@ -2302,46 +2304,12 @@ class Handler(BaseHTTPRequestHandler):
         return self.json_response({"asset": asset}, 201)
 
     def route_get(self, path, query):
+        if routes.dispatch('GET', self, path, query):
+            return None
         provider = re.fullmatch(r'/api/projects/([0-9a-f]{24})/image-provider', path)
         if provider:
             import openrouter_images
             return self.json_response({**openrouter_images.setting(provider.group(1)), 'spent': openrouter_images.spent(provider.group(1))})
-        if path == '/api/title-translation':
-            return self.json_response(title_translation.options())
-        if path == "/api/competitors":
-            import channel_competitors
-            return self.json_response(channel_competitors.public_shared(channel_competitors.read_shared()))
-        shared_icon = re.fullmatch(r"/api/competitors/(UC[A-Za-z0-9_-]{22})/icon", path)
-        if shared_icon:
-            import channel_competitors
-            raw = channel_competitors.icon_shared(shared_icon.group(1))
-            if raw is None:
-                raise store.StudioError("Немає логотипа конкурента", 404)
-            self.send_response(200)
-            self.send_header("Content-Type", "image/png")
-            self.send_header("Content-Length", str(len(raw)))
-            self.send_header("Cache-Control", "private, max-age=31536000, immutable")
-            self.send_header("X-Content-Type-Options", "nosniff")
-            self.end_headers()
-            self.wfile.write(raw)
-            return
-        picture = re.fullmatch(r"/api/trending-videos/icon/([A-Za-z0-9_-]{6,64})", path)
-        if picture:
-            found = trending_videos.icon(picture.group(1))
-            if not found:
-                raise store.StudioError("Немає картинки", 404)
-            data, kind = found
-            self.send_response(200)
-            self.send_header("Content-Type", kind)
-            self.send_header("Content-Length", str(len(data)))
-            self.send_header("Cache-Control", "public, max-age=31536000, immutable")   # the link changes with the picture
-            self.end_headers()
-            self.wfile.write(data)
-            return None
-        if path == "/api/trending-videos":
-            return self.json_response(trending_videos.view())
-        if path == "/api/trending-videos/popular":
-            return self.json_response(trending_popular.view())
         editing = re.fullmatch(r'/api/projects/([0-9a-f]{24})/script-editing(?:/(status|[0-9a-f]{32}))?', path)
         if editing:
             return self.json_response(script_editing.availability(editing.group(1)) if editing.group(2)=='status' else script_editing.view(*editing.groups()))
@@ -2358,30 +2326,14 @@ class Handler(BaseHTTPRequestHandler):
         if match:
             store.get_channel_folder(match.group(1))
             return self.json_response({"thumbnails": [f"/api/projects/{pid}/cover" for pid in thumbnail_gen.style_sources(match.group(1))]})
-        # avatar uniqualization: the avatars, the running job and the pictures made (4 December 2026)
-        if path == "/api/avatar-unique":
-            import avatar_unique
-            return self.json_response(avatar_unique.listing())
-        match = re.fullmatch(r"/api/avatar-unique/([0-9a-f]{16})/file", path)
-        if match:
-            import avatar_unique
-            return self.serve_media(avatar_unique.file(match.group(1), (query.get("name") or [None])[0]), cache=True)
         if path == "/api/channels" or path.startswith("/api/channels/"):
             return channel_api.get(self, path, query, ensure_idle=channel_transfer_idle)
-        reverb = re.fullmatch(r'/api/audio-effects/([a-z-]+)-v[1234]\.wav', path)
-        if reverb:
-            import narration_effects
-            return self.serve_media(narration_effects.microphone_noise(reverb.group(1)[6:]) if reverb.group(1).startswith('noise-') else narration_effects.microphone_noise() if reverb.group(1)=='microphone' else narration_effects.impulse(reverb.group(1)), cache=True)
         dry_narration = re.fullmatch(r'/api/projects/([0-9a-f]{24})/narration/original', path)
         if dry_narration:
             speed = (query.get('speed') or [None])[0]
             return self.serve_media(project_narration.tempo_preview(dry_narration.group(1), speed) if speed is not None else project_narration.original_audio(dry_narration.group(1)))
         if path == '/api/space':
             return self.json_response(space.all_usage(cleanup_blocked))
-        if path == '/api/limits':
-            import ai_limits   # Claude Code's and Codex's 5-hour limits, from their own local logs
-            import spending   # and what the paid services cost today, this week and this month
-            return self.json_response({**ai_limits.cached(store.DATA_ROOT), 'spending': spending.summary()})
         revision=re.fullmatch(r'/api/projects/([0-9a-f]{24})/narration/revision',path)
         if revision:
             return self.json_response(narration_revision.snapshot(revision.group(1)))
@@ -2407,35 +2359,6 @@ class Handler(BaseHTTPRequestHandler):
             if "writing" in stopped and draft.get("status") not in {"queued", "running", "cancelling"}:
                 draft["writing_paused"] = episode_pause.WRITING.get(stopped["writing"].get("stage"), "Сценарій на паузі")
             return self.json_response(draft)
-        if path == "/api/sound-effects":
-            import sound_settings
-            return self.json_response({"categories": sound_settings.catalog(), "transitions": sound_settings.transition_catalog(), "music_styles": sound_settings.music_catalog(), "library": __import__("sfx_library").catalog(), "library_selection": True, "music_library": __import__("music_library").public()})
-        library_match = re.fullmatch(r"/api/sfx-library/([0-9]+)\.wav", path)
-        if library_match:
-            import sfx_library
-            row = next((r for r in sfx_library.catalog() if r['mixkit_id'] == library_match.group(1)), None)
-            if row is None:
-                raise store.StudioError('Звук не знайдено', 404)
-            return self.serve_media(sfx_library.leveled(row), cache=True)
-        sound_match = re.fullmatch(r"/api/sound-effects/([a-z_]+)\.wav", path)
-        if sound_match:
-            import sound_settings
-            return self.serve_media(sound_settings.preview(sound_match.group(1)), cache=True)
-        if path == "/api/music-library/ids":   # Multi Bot marks the «Фонотека» tracks the library already has «✓ VideoKey»
-            import music_library
-            return self.json_response({"ids": [row["id"] for row in music_library.catalog()]})
-        music_track = re.fullmatch(r"/api/music-library/([A-Za-z0-9_-]{6,40})\.mp3", path)
-        if music_track:
-            import music_library
-            return self.serve_media(music_library.track_path(music_track.group(1)), cache=True)
-        music_style = re.fullmatch(r"/api/music-styles/([a-z]+)\.mp3", path)
-        if music_style:
-            import sound_settings
-            return self.serve_media(sound_settings.music_preview(music_style.group(1)), cache=True)
-        transition_sound = re.fullmatch(r"/api/transition-sounds/([a-z]+)\.wav", path)
-        if transition_sound:
-            import sound_settings
-            return self.serve_media(sound_settings.preview(transition_sound.group(1), transition=True), cache=True)
         if path == "/api/extension":
             import extension
             return self.json_response(extension.state())
@@ -2803,6 +2726,8 @@ class Handler(BaseHTTPRequestHandler):
         return self.serve_static(path, (query.get("v") or [None])[0])
 
     def route_mutation(self, method, path, body):
+        if routes.dispatch(method, self, path, body):
+            return None
         # prop sheets through OpenRouter for an episode while Codex's limit is out (backend/openrouter_images.py)
         provider = re.fullmatch(r'/api/projects/([0-9a-f]{24})/image-provider(/draw)?', path)
         if provider and method == 'POST':
@@ -2871,10 +2796,6 @@ class Handler(BaseHTTPRequestHandler):
             if method == "DELETE" and identity:
                 return self.json_response(channel_competitors.public_shared(channel_competitors.remove_shared(identity)["competitors"]))
             raise store.StudioError("Невідомий запит", 404)
-        if path == "/api/avatar-unique" and method == "POST":
-            import avatar_unique
-            body = body or {}
-            return self.json_response(avatar_unique.start(body.get("channels"), body.get("wishes")))
         if path == "/api/channels" or path.startswith("/api/channels/"):
             return channel_api.mutate(self, method, path, body, ensure_idle=channel_transfer_idle, choose_folder=choose_local_folder)
         if path == '/api/space' and method == 'POST':
