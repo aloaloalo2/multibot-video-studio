@@ -731,13 +731,14 @@ function codeAssetUrls(clip){
 }
 
 // the sounds the studio makes itself, new and random on every press (backend/stream_ambience.py)
+const NOISE_SHARE=0.2;   // backend/stream_ambience.NOISE_START
 const STREAM_SOUNDS=[['fire','Камін','🔥'],['rain','Дощ','🌧'],['wind','Вітер','🌬'],['waves','Хвилі','🌊']];
 function openStreamSoundMenu(anchor,pid,layerId,pickFile){
   closeStackMenu();const menu=document.createElement('div');menu.className='stack-context-menu stream-sound-menu';menu.setAttribute('role','menu');
   const note=document.createElement('p');note.className='stream-sound-note';note.textContent='Згенерувати (щоразу новий варіант)';menu.append(note);
   for(const [kind,label,icon] of STREAM_SOUNDS){const item=document.createElement('button');item.type='button';item.setAttribute('role','menuitem');item.textContent=`${icon} ${label}`;
     item.onclick=async()=>{closeStackMenu();anchor.disabled=true;const was=anchor.textContent;anchor.textContent='Генеруємо…';
-      try{await api(`/api/projects/${encodeURIComponent(pid)}/stream-ambience`,'POST',{kind,layer_id:layerId});if(state.project?.id===pid)await refreshCurrentProject();status(`${label}: звук додано на таймлайн.`);}
+      try{const made=await api(`/api/projects/${encodeURIComponent(pid)}/stream-ambience`,'POST',{kind,layer_id:layerId});if(state.project?.id===pid)await refreshCurrentProject();status(made.noise_layer_id?`Камін: тріск і шум окремими доріжками. Шум тихий (${Math.round(made.noise_volume_as_before*NOISE_SHARE*100)}%); як раніше він звучав на ${Math.round(made.noise_volume_as_before*100)}%.`:`${label}: звук додано на таймлайн.`);}
       catch(error){status(error.message,true);}finally{anchor.disabled=false;anchor.textContent=was;}};
     menu.append(item);}
   if(typeof openStreamMusicPicker==='function'){const lib=document.createElement('button');lib.type='button';lib.setAttribute('role','menuitem');lib.textContent='🎵 Музика з бібліотеки';lib.onclick=()=>{closeStackMenu();openStreamMusicPicker(anchor,pid,layerId,pickFile);};menu.append(lib);}
