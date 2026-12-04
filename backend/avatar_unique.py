@@ -44,9 +44,11 @@ Change everything else a little, so the photo is clearly a different shot of the
   looking straight into the lens, calm and attentive, like a host talking to the viewer from a home studio.
 - The framing is close, like a host sitting near the camera: head and shoulders, the face large in the frame, a
   microphone on an arm in the near foreground.
-{references}- A slightly different background: the same kind of place, but other details, another arrangement, softer and out of
-  focus behind the person.
-- Slightly different clothes of the same style and colour family.
+{references}- This shot's own setting, light, clothes and camera (follow them, they are picked so that the channels' avatars do not
+  look alike):
+{look}
+- Avoid the stock "YouTuber in a dark room" look: no dark room with shelves of books, candles, warm table lamps and a
+  black gaming chair, unless the setting above asks for it. The background stays softly out of focus.
 
 The result is a real photograph, not a render or an illustration: natural skin texture with pores and small
 imperfections, real hair, believable soft light from one side, natural shadows, slight depth of field, the look of a
@@ -125,9 +127,55 @@ def file(cid: str, name: str | None) -> Path:
     raise store.StudioError("Файл не знайдено", 404)
 
 
-def brief(wishes: str, roles: list[str] | None = None) -> str:
+# Each avatar of a run gets its own setting, light, clothes and camera (user, 4 December 2026: «дуже шаблонно»: six
+# hosts came out in the same dark room with shelves and a warm lamp, all in black, posed alike)
+SETTINGS = (
+    "a bright living room in the daytime, a big window behind to one side, light walls and a plant",
+    "a modern kitchen with a light worktop, daylight from a window",
+    "a home office with a light wall, a whiteboard or a map on it",
+    "a clean garage workshop with tools on a pegboard, cool daylight from the open door",
+    "a glassed balcony or winter garden with green plants and soft daylight",
+    "a small recording room with acoustic panels in a muted colour (sage green, terracotta or slate blue)",
+    "an attic room with a sloped wooden ceiling and a skylight",
+    "a loft with a brick wall and large industrial windows",
+    "a minimal study with a plain painted wall in a calm colour and one framed picture",
+    "a reading corner in a library with daylight, the shelves far behind and blurred",
+)
+LIGHTS = (
+    "soft overcast daylight from a window at the side",
+    "late afternoon sun, warm and low, a little rim light on the hair",
+    "even cool daylight, bright and airy",
+    "a large soft key light from one side and a gentle fill, natural and clean",
+    "morning light, fresh and slightly cool",
+)
+CLOTHES = (
+    "a light grey crew-neck sweater", "a navy denim shirt", "an olive green overshirt over a white T-shirt",
+    "a beige knit sweater", "a dark green hoodie", "a burgundy henley", "a blue chambray shirt",
+    "a white T-shirt under an open flannel shirt", "a camel quarter-zip pullover", "a mustard crew-neck sweatshirt",
+)
+CAMERAS = (
+    "the body turned to the left of the frame, the head tilted a little to the right",
+    "the body turned to the right of the frame, the head tilted a little to the left",
+    "the camera a little higher than the eyes, the person leaning in with the forearms on the desk",
+    "the camera a little lower than the eyes, the person sitting back slightly, one shoulder nearer the lens",
+    "the person a little off centre to the left, the shoulders at an angle",
+    "the person a little off centre to the right, the shoulders at an angle",
+)
+
+
+def looks(count: int, rng=None) -> list[str]:
+    """Different settings, lights, clothes and cameras for the avatars of one run, none repeated while the lists last."""
+    import random
+    rng = rng or random.Random()
+    pools = [rng.sample(pool, len(pool)) for pool in (SETTINGS, LIGHTS, CLOTHES, CAMERAS)]
+    return ["\n".join((f"  Setting: {s[i % len(s)]}.", f"  Light: {l[i % len(l)]}.", f"  Clothes: {c[i % len(c)]}.",
+                       f"  Camera: {k[i % len(k)]}."))
+            for i, (s, l, c, k) in ((i, pools) for i in range(count))]
+
+
+def brief(wishes: str, roles: list[str] | None = None, look: str | None = None) -> str:
     lines = [f"- Image {n} is {role}. Do not copy that person's face, hair, clothes or room." for n, role in enumerate(roles or [], 2)]
-    text = RULES.replace("{references}", "\n".join(lines) + "\n" if lines else "")
+    text = RULES.replace("{references}", "\n".join(lines) + "\n" if lines else "").replace("{look}", look or looks(1)[0])
     if wishes:
         text += "\n\nThe author's wishes for this photo (follow them unless they ask to change the face):\n" + wishes
     return text + f'\n\nUse the built-in image generation tool and make exactly one image. Save it in the current working directory as "{NAME}" and reply only with the saved path.'
@@ -170,12 +218,12 @@ def target(cid: str, avatar_name: str) -> Path:
     return path
 
 
-def one(cid: str, wishes: str, work: Path) -> Path:
+def one(cid: str, wishes: str, work: Path, look: str | None = None) -> Path:
     avatar = _avatar(cid)
     if not avatar:
         raise store.StudioError("У каналу немає аватара HeyGen", 404)
     images, roles = refs(cid, work)
-    prompt = brief(wishes, roles)
+    prompt = brief(wishes, roles, look)
     (work / "prompt.txt").write_text(prompt, encoding="utf-8")
     try:
         result = draw(prompt, images, work)
@@ -207,13 +255,13 @@ def one(cid: str, wishes: str, work: Path) -> Path:
 def run(channels: list[str], wishes: str, data: dict) -> None:
     root = job_path().parent
     try:
-        for cid in channels:
+        for cid, look in zip(channels, looks(len(channels))):
             data["current"] = cid
             store.atomic_json(job_path(), data)
             work = root / f"work-{uuid.uuid4().hex[:8]}"
             work.mkdir(parents=True)
             try:
-                path = one(cid, wishes, work)
+                path = one(cid, wishes, work, look)
                 data["done"].append({"channel_id": cid, "name": unicodedata.normalize("NFC", path.name)})
                 shutil.rmtree(work, ignore_errors=True)
             except Exception as error:
