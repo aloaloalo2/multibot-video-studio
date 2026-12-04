@@ -47,6 +47,7 @@ Change everything else a little, so the photo is clearly a different shot of the
 {references}- This shot's own setting, light, clothes and camera (follow them, they are picked so that the channels' avatars do not
   look alike):
 {look}
+- Never a black T-shirt and never all-black clothes: wear exactly the clothes named above, a believable fit and fabric.
 - Avoid the stock "YouTuber in a dark room" look: no dark room with shelves of books, candles, warm table lamps and a
   black gaming chair, unless the setting above asks for it. The background stays softly out of focus.
 
@@ -148,10 +149,13 @@ LIGHTS = (
     "a large soft key light from one side and a gentle fill, natural and clean",
     "morning light, fresh and slightly cool",
 )
-CLOTHES = (
-    "a light grey crew-neck sweater", "a navy denim shirt", "an olive green overshirt over a white T-shirt",
-    "a beige knit sweater", "a dark green hoodie", "a burgundy henley", "a blue chambray shirt",
+CLOTHES = (   # T-shirts, shirts and more, never a black T-shirt (user, 4 December 2026)
+    "a heather grey T-shirt", "a white T-shirt", "a sand-coloured T-shirt", "a faded navy T-shirt",
+    "a muted olive T-shirt", "a dusty blue T-shirt", "a light grey crew-neck sweater", "a navy denim shirt",
+    "an olive green overshirt over a white T-shirt", "a beige knit sweater", "a burgundy henley", "a blue chambray shirt",
     "a white T-shirt under an open flannel shirt", "a camel quarter-zip pullover", "a mustard crew-neck sweatshirt",
+    "a light blue oxford shirt with the top button open", "a dark green polo shirt", "a cream linen shirt",
+    "a grey zip hoodie over a white T-shirt", "a rust-coloured cardigan over a light T-shirt",
 )
 CAMERAS = (
     "the body turned to the left of the frame, the head tilted a little to the right",

@@ -80,6 +80,8 @@ class AvatarUniqueTest(unittest.TestCase):
         prompt = avatar_unique.brief("", [], made[0])
         self.assertIn(made[0], prompt)
         self.assertIn("Avoid the stock", prompt)
+        self.assertIn("Never a black T-shirt", prompt)
+        self.assertFalse([c for c in avatar_unique.CLOTHES if "black" in c])
         self.assertNotIn("{look}", prompt)
 
     def test_refuses_bad_requests(self):
