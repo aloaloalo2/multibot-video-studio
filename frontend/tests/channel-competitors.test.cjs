@@ -19,15 +19,20 @@ test('canonical IDs and malformed addresses have a compact safe fallback',()=>{
     assert.equal(context.competitorAddress({url:source}).label,'YouTube');
   }
 });
-test('the main page has a YouTube button that opens the shared competitors with the cursor in the link field',()=>{
+// The round YouTube button at the foot of the sidebar was removed on 2 December 2026 (2d81fd8); the shared competitors
+// open from the round button of the «Тренди» page (trending-videos.js .trend-competitors).
+test('the trends page has a competitors button that opens the shared competitors with the cursor in the link field',()=>{
   const html=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
-  assert.match(html,/<div class="sidebar-bottom">.*<button id="competitors-open" class="outline sidebar-round" type="button"/s);
-  let click=null;const opened=[];
-  const page=vm.createContext({URL,document:{getElementById:id=>id==='competitors-open'?{addEventListener:(type,run)=>{if(type==='click')click=run;}}:null}});
+  assert.doesNotMatch(html,/id="competitors-open"/);
+  const trending=fs.readFileSync(path.join(__dirname,'../trending-videos.js'),'utf8');
+  assert.match(trending,/<button type="button" class="[^"]*\btrend-competitors\b[^"]*" title="Конкуренти"/);
+  assert.match(trending,/root\.querySelector\('\.trend-competitors'\)[\s\S]{0,120}onclick=\(\)=>openCompetitorsWindow\(\)/);
+  const opened=[];
+  const page=vm.createContext({URL,document:{getElementById:()=>null}});
   vm.runInContext(fs.readFileSync(path.join(__dirname,'../channel-competitors.js'),'utf8'),page);
   const body={querySelector:()=>'list'};
   page.modal=title=>opened.push(title);page.$=()=>body;
   page.bindChannelCompetitors=(channel,panel,endpoint,focus)=>opened.push([channel,panel,endpoint,focus]);
-  click();
+  page.openCompetitorsWindow();
   assert.deepEqual(opened,['Конкуренти',[null,'list','/api/competitors',true]]);
 });

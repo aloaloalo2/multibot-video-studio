@@ -1,13 +1,14 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const source=fs.readFileSync(require('node:path').join(__dirname,'../app.js'),'utf8');
 function fixture(){
- const badge={setAttribute(key,value){this[key]=value;}},count={},storage={};
- // the channel button holds the spinner slot and, since 5b2da23, a count of its working episodes beside it
- const button={dataset:{channelId:'one'},querySelector:selector=>selector==='.channel-busy'?badge:selector==='.channel-count'?count:null};
- const context={state:{view:'editor',channel:null},channelActivity:new Set(),channelExporting:new Set(),channelPublishing:new Set(),channelProjectCounts:{},channelWork:{},document:{querySelectorAll:()=>[button]},StudioUI:{icon:name=>`<svg>${name}</svg>`},localStorage:{getItem:()=>null,setItem:(key,value)=>storage[key]=value}};
+ const badge={setAttribute(key,value){this[key]=value;}},count={},runway={},storage={};
+ // the channel button holds the spinner slot and, since 5b2da23, a count of its working episodes beside it;
+ // since 3 December 2026 also the «👌 N днів» runway of scheduled videos (channelRunway)
+ const button={dataset:{channelId:'one'},querySelector:selector=>selector==='.channel-busy'?badge:selector==='.channel-count'?count:selector==='.channel-runway'?runway:null};
+ const context={state:{view:'editor',channel:null},channelActivity:new Set(),channelExporting:new Set(),channelPublishing:new Set(),channelProjectCounts:{},channelWork:{},channelRunway:{},document:{querySelectorAll:()=>[button]},StudioUI:{icon:name=>`<svg>${name}</svg>`},localStorage:{getItem:()=>null,setItem:(key,value)=>storage[key]=value}};
  vm.createContext(context);
  vm.runInContext(source.slice(source.indexOf('const channelNoticeStorage='),source.indexOf('let channelActivityPending=')),context);
- return {context,badge,count,storage,run:code=>vm.runInContext(code,context)};
+ return {context,badge,count,runway,storage,run:code=>vm.runInContext(code,context)};
 }
 test('spinner becomes a check or stop in the same slot and explicit click acknowledges it',()=>{
  const f=fixture();f.run("channelNoticeData.one={id:'1',status:'done'};renderChannelNotices()");

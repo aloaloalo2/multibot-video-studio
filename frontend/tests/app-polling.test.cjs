@@ -12,7 +12,7 @@ test('a hidden tab asks for the export progress at most every 5 s, a visible one
   vm.runInContext(line,context);
   context.scheduleJobPoll();context.scheduleJobPoll(0);
   document.hidden=true;context.scheduleJobPoll();context.scheduleJobPoll(15000);context.scheduleJobPoll(0);
-  assert.deepEqual(delays,[1500,0,5000,15000,0]);
+  assert.deepEqual(delays,[700,0,5000,15000,0]);  // visible: 700 ms since the streaming export (2 December 2026)
 });
 
 test('the open episode reads nothing while hidden and asks for the logo every third tick',()=>{

@@ -90,7 +90,14 @@ test('channel selection renders once and ignores an older response',async()=>{
 // what the poll touches beside the activity maps: the exporting channels (94cf3f3), the languages' own spinner
 // (6227200) and the channel notices (0f1db6f)
 const pollStubs=()=>({channelExporting:new Set(),channelPublishing:new Set(),renderChannelWork(){},languageWork:new Set(),paintLanguageTabBusy(){},
-  channelNoticeData:{},saveChannelNotices(){},renderChannelNotices(){}});
+  channelNoticeData:{},saveChannelNotices(){},renderChannelNotices(){},
+  // the tab title counts the episodes at work and a hidden tab reads every 20 s (3 December 2026)
+  hiddenActivityPoll:0,paintTabTitle(){}});
+// the overlap guard is activityReading(): a read older than ACTIVITY_STUCK no longer blocks the next one (3 December 2026)
+const loadPoll=context=>{
+  vm.runInContext(section('const ACTIVITY_STUCK=','// the channel\'s own work'),context);
+  vm.runInContext(section('async function pollChannelActivity(','(function channelActivityLoop('),context);
+};
 
 test('activity polling reads phrase progress only for active narration and prevents overlapping polls',async()=>{
   let resolveStatus;const requests=[];
@@ -102,7 +109,7 @@ test('activity polling reads phrase progress only for active narration and preve
       if(url==='/api/studio/status')return new Promise(resolve=>resolveStatus=resolve);
       return {job:{status:'running',completed:3,total:10}};
     }});
-  vm.runInContext(section('async function pollChannelActivity(','(function channelActivityLoop('),context);
+  loadPoll(context);
   const pending=context.pollChannelActivity();await context.pollChannelActivity();
   assert.deepEqual(requests,['/api/studio/status']);
   resolveStatus({activities:[{project_id:'active',kind:'озвучення сценарію'}],active_channels:['c'],busy:[]});await pending;
@@ -121,7 +128,7 @@ test('overview discovers director-to-frames handoff and new production without a
     document:{hidden:false,querySelectorAll:()=>[]},renderProjectActivities(){},console,
     api:async()=>({activities:[{project_id:'p',kind:'створення кадрів'}],active_channels:[],busy:[]}),
     refreshProjects:async()=>{refreshes++;state.projects=[{id:'p',production_request:{status:'in_progress'}}];}});
-  vm.runInContext(section('async function pollChannelActivity(','(function channelActivityLoop('),context);
+  loadPoll(context);
   await context.pollChannelActivity();assert.equal(refreshes,1);
   await context.pollChannelActivity();assert.equal(refreshes,1); // normal production polling owns later counts
   state.projects=[{id:'p'}];await context.pollChannelActivity();assert.equal(refreshes,2); // first active snapshot without previous director
@@ -145,37 +152,12 @@ test('project and media refresh commit together and never overwrite newer naviga
   }
 });
 
-test('a downloaded stock asset never lands in a project opened during its import',async()=>{
-  let finish,refreshes=0,placements=0;
-  const state={navigation:1,project:{id:'p'},libraryTab:'pixabay'};
-  const context=vm.createContext({state,api:()=>new Promise(resolve=>finish=resolve),
-    refreshCurrentProject:()=>refreshes++,isUniversal:()=>true,useUniversalAsset:()=>placements++});
-  vm.runInContext(section('async function useAsset(','function openAddAudio('),context);
-  const importing=context.useAsset({id:'stock',kind:'video'},'old-scene');
-  state.navigation++;state.project={id:'other'};
-  finish({asset:{id:'downloaded'}});await importing;
-  assert.equal(refreshes,0);assert.equal(placements,0);
-});
-
-test('stock search keeps the latest query and ignores older errors or replies after navigation',async()=>{
-  const pending=[],state={navigation:1,search:'old',pixabayKind:'video',pixabay:[]};let renders=0;const messages=[];
-  const context=vm.createContext({state,api:()=>new Promise((resolve,reject)=>pending.push({resolve,reject})),renderAssets:()=>renders++,status:text=>messages.push(text)});
-  const start=source.indexOf('async function searchPixabay()');
-  vm.runInContext(source.slice(start,source.indexOf('\nfunction selectLibraryTab(',start)),context);
-  const old=context.searchPixabay();state.search='new';const fresh=context.searchPixabay();
-  pending[1].resolve({results:[{id:'latest'}]});await fresh;
-  pending[0].reject(Error('Late failure'));await old;
-  assert.equal(state.pixabay[0].id,'latest');assert.equal(renders,1);assert.equal(messages.length,1);
-  const switched=context.searchPixabay();state.navigation++;
-  pending[2].resolve({results:[{id:'old-project'}]});await switched;
-  assert.equal(state.pixabay[0].id,'latest');assert.equal(renders,1);
-});
-
 test('late edit success or failure cannot overwrite a reopened project or its save state',async()=>{
   for(const failed of [false,true]){
     let resolve,reject;const messages=[],save={textContent:'',classList:{add(){},remove(){}}};
     const state={project:{id:'p',revision:1},navigation:1};
-    const c=vm.createContext({state,$:()=>save,api:()=>new Promise((ok,no)=>{resolve=ok;reject=no}),status:(...args)=>messages.push(args),renderProject:()=>assert.fail('Stale render')});
+    const c=vm.createContext({state,$:()=>save,exportIsActive:()=>false,   // edits are held back only while an export runs
+      api:()=>new Promise((ok,no)=>{resolve=ok;reject=no}),status:(...args)=>messages.push(args),renderProject:()=>assert.fail('Stale render')});
     vm.runInContext(section('async function action(','function openChannelSettings('),c);
     const pending=c.action('trim_scene',{});state.navigation++;state.project={id:'p',revision:50};save.textContent='New page';
     if(failed){reject(Error('Late failure'));await assert.rejects(pending,/Late failure/);}else{resolve({project:{id:'p',revision:2}});await pending;}

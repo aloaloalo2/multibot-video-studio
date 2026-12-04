@@ -17,13 +17,16 @@ function setup(fail=false){
   modal:(title,body,actions)=>{calls.push('modal');submit=actions.at(-1).run;},
   closeModal:()=>calls.push('close'),showProjectList:()=>calls.push('overview'),pollJob:()=>calls.push('poll'),
   status:()=>calls.push('error'),document:{querySelector:()=>null,querySelectorAll:()=>[]},
+  setTimeout:()=>0,   // openExport binds the ± hour buttons of the long YouTube copy on the next tick (3 December 2026)
+
   $:id=>id==='modal-actions'?{querySelector:()=>button}:render});
   vm.runInContext(fn,context);
   return {calls,state,button,open:()=>vm.runInContext('openExport()',context),submit:()=>submit()};
 }
 test('queued export closes confirmation and returns to the channel overview without opening progress',async()=>{
   const h=setup();await h.open();await h.submit();
-  assert.deepEqual(h.calls,['modal','close','overview']);assert.equal(h.state.job.id,'j');
+  // since cf4b4c8 the accepted job is still tracked from the overview (export lock, badges); no progress dialog opens
+  assert.deepEqual(h.calls,['modal','close','overview','poll']);assert.equal(h.state.job.id,'j');
 });
 test('export submission failure keeps confirmation available for retry',async()=>{
   const h=setup(true);await h.open();await h.submit();

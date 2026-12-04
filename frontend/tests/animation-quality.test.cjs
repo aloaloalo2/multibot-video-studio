@@ -15,15 +15,17 @@ test('ordinary captions have zero percentage padding and remain centred inside n
 });
 
 for(const modern of [true,false])test(`scene drawing state cannot leak through cuts or a failed scene (${modern?'reset':'fallback'})`,()=>{
-  const g={clipActive:false,shadowBlur:0,stack:[],setTransform(){},fillRect(){},save(){this.stack.push(1)},restore(){this.stack.pop()}};
+  const g={clipActive:false,shadowBlur:0,stack:[],setTransform(){},fillRect(){},translate(){},scale(){},save(){this.stack.push(1)},restore(){this.stack.pop()}};
   const reset=()=>{g.clipActive=false;g.shadowBlur=0;g.stack=[]};
   if(modern)g.reset=reset;
   const buf={height:1080,getContext:()=>g};Object.defineProperty(buf,'width',{get:()=>1920,set:reset});
   let seen;
-  const ctx=vm.createContext({E:{PX:1,W:1920,H:1080,shots:[]},clamp:n=>Math.max(0,Math.min(1,n)),errors:[],console:{log(){}},FONTS:{ui:'Arial'},text(){},
+  const ctx=vm.createContext({E:{PX:1,W:1920,H:1080,shots:[]},clamp:n=>Math.max(0,Math.min(1,n)),ease:{inOut:n=>n},errors:[],console:{log(){}},FONTS:{ui:'Arial'},text(){},
     getShot:id=>({kind:'2d',draw(){if(id==='broken'){g.clipActive=true;g.shadowBlur=80;g.save();throw Error('scene bug')}
       seen={clip:g.clipActive,shadow:g.shadowBlur,stack:g.stack.length};}})});
-  vm.runInContext(player.slice(player.indexOf(player.includes('function drawShotAt(')?'function drawShotAt(':'function drawShot('),player.indexOf('// motion blur: shot')),ctx);
+  // drawShotAt wraps 2D scenes in the studio's camera push (studioPush/withPush), so the slice starts there.
+  const from=['const OWN_CAMERA','function drawShotAt(','function drawShot('].find(m=>player.includes(m));
+  vm.runInContext(player.slice(player.indexOf(from),player.indexOf('// motion blur: shot')),ctx);
   ctx.drawShot(buf,{id:'broken',start:0,end:5},4.9);
   ctx.drawShot(buf,{id:'next',start:5,end:10},0);
   assert.deepEqual(seen,{clip:false,shadow:0,stack:1});

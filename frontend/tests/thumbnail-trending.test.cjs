@@ -7,7 +7,9 @@ const source=fs.readFileSync(path.join(__dirname,'..','thumbnail.js'),'utf8');
 // styleStrip draws the channel's own thumbnails beside «Адаптувати під мій стиль» (4a80fab)
 const strip=source.slice(source.indexOf('function styleStrip('),source.indexOf('\n',source.indexOf('function styleStrip(')));
 const open=strip+'\n'+source.slice(source.indexOf('function thumbnailWriterOptions('),source.indexOf('function showThumbnailState('));
-const generation="const thumbnailCreatePending=new Set();if(typeof thumbnailRuns==='undefined')globalThis.thumbnailRuns=new Map();if(typeof thumbnailBusy==='undefined')globalThis.thumbnailBusy=id=>thumbnailRuns.get(id)?.status==='running';if(typeof showThumbnailState==='undefined')globalThis.showThumbnailState=()=>{};\n"+source.slice(source.indexOf('async function generateThumbnail('),source.indexOf('// While a thumbnail is made'));
+const generation="const thumbnailCreatePending=new Set();if(typeof thumbnailRuns==='undefined')globalThis.thumbnailRuns=new Map();if(typeof thumbnailBusy==='undefined')globalThis.thumbnailBusy=id=>thumbnailRuns.get(id)?.status==='running';if(typeof showThumbnailState==='undefined')globalThis.showThumbnailState=()=>{};"+
+  // a started cover also refreshes the stream workspace's cover when one is open (document.querySelector('.stream-workspace'))
+  "if(typeof document==='undefined')globalThis.document={querySelector:()=>null};\n"+source.slice(source.indexOf('async function generateThumbnail('),source.indexOf('// While a thumbnail is made'));
 
 test('one create action uses the remembered writer while preserving each project wishes',async()=>{
   let actions,heading,html,choice;const calls=[],preferences=new Map([['videokey-ui:thumbnail-writer:c','deepseek']]);
