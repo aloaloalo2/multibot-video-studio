@@ -19,10 +19,10 @@ class FakeHandler:
 class RoutesTest(unittest.TestCase):
     def test_a_moved_route_answers_and_an_unknown_one_falls_through(self):
         handler = FakeHandler()
-        self.assertTrue(routes.dispatch("GET", handler, "/api/title-translation", {}))
+        self.assertIsNot(routes.dispatch("GET", handler, "/api/title-translation", {}), routes.NOT_FOUND)
         self.assertEqual(handler.answers[0][0], 200)
-        self.assertFalse(routes.dispatch("GET", handler, "/api/no-such-route", {}))
-        self.assertFalse(routes.dispatch("GET", handler, "/api/title-translation/x", {}))   # matched whole only
+        self.assertIs(routes.dispatch("GET", handler, "/api/no-such-route", {}), routes.NOT_FOUND)
+        self.assertIs(routes.dispatch("GET", handler, "/api/title-translation/x", {}), routes.NOT_FOUND)   # matched whole only
 
     def test_no_two_routes_share_a_pattern(self):
         for method, table in routes.ROUTES.items():

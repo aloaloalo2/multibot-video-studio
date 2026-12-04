@@ -87,6 +87,7 @@ import project_reads
 import api_library  # noqa: F401  (each api_* module registers its routes)
 import api_languages  # noqa: F401
 import api_project_info  # noqa: F401
+import api_project_edits  # noqa: F401
 from timeline_manifest import build as timeline_manifest, valid_local_source
 import thumbnails
 import updater
@@ -2296,8 +2297,9 @@ class Handler(BaseHTTPRequestHandler):
         return self.json_response({"asset": asset}, 201)
 
     def route_get(self, path, query):
-        if routes.dispatch('GET', self, path, query):
-            return None
+        answer = routes.dispatch('GET', self, path, query)
+        if answer is not routes.NOT_FOUND:
+            return answer
         if path == "/api/channels" or path.startswith("/api/channels/"):
             return channel_api.get(self, path, query, ensure_idle=channel_transfer_idle)
         if path == '/api/space':
@@ -2524,76 +2526,9 @@ class Handler(BaseHTTPRequestHandler):
         return self.serve_static(path, (query.get("v") or [None])[0])
 
     def route_mutation(self, method, path, body):
-        if routes.dispatch(method, self, path, body):
-            return None
-        # prop sheets through OpenRouter for an episode while Codex's limit is out (backend/openrouter_images.py)
-        provider = re.fullmatch(r'/api/projects/([0-9a-f]{24})/image-provider(/draw)?', path)
-        if provider and method == 'POST':
-            import openrouter_images
-            if provider.group(2):
-                return self.json_response(openrouter_images.draw(provider.group(1), body.get('prompt'), body.get('aspect_ratio') or '3:2', body.get('quality') or 'medium'))
-            return self.json_response(openrouter_images.set_provider(provider.group(1), body.get('provider'), body.get('model'), body.get('all') is True))
-        if path == '/api/title-translation' and method == 'POST':
-            return self.json_response(title_translation.translate(body))
-        if path == "/api/trending-videos/use" and method == "POST":
-            return self.json_response(trending_videos.use_idea(body), 202)
-        if path == "/api/trending-videos/dismiss" and method == "POST":
-            return self.json_response(trending_videos.dismiss(body))
-        if path == "/api/trending-videos/refresh" and method == "POST":
-            return self.json_response(trending_videos.refresh())
-        if path == "/api/trending-videos/popular/refresh" and method == "POST":
-            return self.json_response(trending_popular.refresh())
-        stream = re.fullmatch(r"/api/projects/([0-9a-f]{24})/stream-workspace", path)
-        if stream and method == "PATCH":
-            return self.json_response(stream_workspace.save(stream.group(1), body))
-        draft = re.fullmatch(r'/api/projects/([0-9a-f]{24})/script-draft(/restore)?', path)
-        if draft and method == ('POST' if draft.group(2) else 'PATCH'):
-            return self.json_response(script_drafts.restore(draft.group(1), body) if draft.group(2) else script_drafts.save(draft.group(1), body))
-        # the channel's signature closing, written once by the frame agent of its first film that ends on the host and kept
-        # for the channel's next films (user, 26 November 2026: «щоб в канала була своя особливість… не як шаблон»)
-        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/closing-signature", path)
-        if match and method == "POST":   # an empty text only reads it
-            cid = store.load_project(match.group(1))["channel_id"]
-            current = str(store.read_channel_settings(store.get_channel_folder(cid), {}).get("closing_signature") or "")
-            if (body or {}).get("text") and not current:
-                text = " ".join(str((body or {}).get("text") or "").split())[:600]
-                if len(text) < 20:
-                    raise store.StudioError("Опишіть фірмову кінцівку каналу одним-двома реченнями", 400)
-                store.update_channel_settings(cid, {"closing_signature": text})
-                current = text
-            return self.json_response({"signature": current})
-        # the music or SFX row's volume set on a film, kept as the channel's default for its next films (26 November 2026)
-        match = re.fullmatch(r"/api/channels/([0-9a-f]{16})/sound-level", path)
-        if match and method == "POST":
-            family, volume = (body or {}).get("family"), (body or {}).get("volume")
-            if family not in ("music", "sfx") or isinstance(volume, bool) or not isinstance(volume, (int, float)):
-                raise store.StudioError("Невірна гучність", 400)
-            channel = store.update_channel_settings(match.group(1), {"sound": {"levels": {family: float(volume)}}})
-            return self.json_response({"levels": ((channel.get("settings") or {}).get("sound") or {}).get("levels", {})})
-        # a stream from the author's own idea: the episode with its chosen music and thumbnail (backend/stream_episode.py)
-        match = re.fullmatch(r"/api/channels/([0-9a-f]{16})/stream-episode", path)
-        if match and method == "POST":
-            import stream_episode
-            return self.json_response(stream_episode.create(match.group(1), body or {}), 201)
-        # «Власна ідея» of a new episode: five DeepSeek titles for the author's idea (22 November 2026)
-        match = re.fullmatch(r"/api/channels/([0-9a-f]{16})/idea-titles", path)
-        if match and method == "POST":
-            import episode_ideas
-            try:
-                return self.json_response(episode_ideas.idea_titles(match.group(1), (body or {}).get("idea"), (body or {}).get("exclude") if isinstance((body or {}).get("exclude"), list) else None,
-                                                                    (body or {}).get("music") if isinstance((body or {}).get("music"), list) else None,
-                                                                    (body or {}).get("no_music") is True))
-            except (ValueError, RuntimeError) as error:
-                raise store.StudioError(str(error), 400 if isinstance(error, ValueError) else 502) from None
-        shared = re.fullmatch(r"/api/competitors(?:/(UC[A-Za-z0-9_-]{22}))?", path)
-        if shared:
-            import channel_competitors
-            identity = shared.group(1)
-            if method == "POST" and not identity:
-                return self.json_response(channel_competitors.public_shared(channel_competitors.add_shared((body or {}).get("url"))["competitors"]))
-            if method == "DELETE" and identity:
-                return self.json_response(channel_competitors.public_shared(channel_competitors.remove_shared(identity)["competitors"]))
-            raise store.StudioError("Невідомий запит", 404)
+        answer = routes.dispatch(method, self, path, body)
+        if answer is not routes.NOT_FOUND:
+            return answer
         if path == "/api/channels" or path.startswith("/api/channels/"):
             return channel_api.mutate(self, method, path, body, ensure_idle=channel_transfer_idle, choose_folder=choose_local_folder)
         if path == '/api/space' and method == 'POST':
@@ -2683,13 +2618,6 @@ class Handler(BaseHTTPRequestHandler):
             if body.get("timings") or body.get("narration"):
                 director.retime_soon(project["id"])   # an animated direction made on the script follows the voice
             return self.json_response(result)
-        if method == "POST" and path == "/api/service-keys/copy":
-            return self.json_response({"key": credentials.copy_provider_key(body.get("provider_id"))})
-        if method == "POST" and path == "/api/service-keys":
-            return self.json_response({"provider": credentials.save_provider(body.get("provider_id"), body.get("name"), body.get("key"))})
-        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/agent/settings", path)
-        if match and method == "POST":
-            return self.json_response({"settings": agent_storage.set_settings(match.group(1), body.get("reasoning_effort"))})
         match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/agent/start", path)
         if match and method == "POST":
             callbacks = {"search": search_pixabay, "import": from_pixabay, "export_active": active_export}
@@ -2700,99 +2628,10 @@ class Handler(BaseHTTPRequestHandler):
         match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/stream-media", path)
         if match and method == "POST":
             return self.json_response({'job': stream_media.start(match.group(1), body.get('operation'), body.get('asset_id'), body.get('overlap'), active_export, timeline_clip_id=body.get('timeline_clip_id'), layer_id=body.get('layer_id'))}, 202)
-        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/stream-ambience", path)
-        if match and method == "POST":
-            import stream_ambience
-            return self.json_response(stream_ambience.generate(match.group(1), str(body.get('kind') or ''), str(body.get('layer_id') or '')))
-        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/stream-media-control", path)
-        if match and method == "POST":
-            return self.json_response({'job': stream_media.control(match.group(1), body.get('action'))})
-        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/agent/cancel", path)
-        if match and method == "POST":
-            return self.json_response({"job": agent_runtime.cancel(match.group(1))}, 202)
-        if method == "POST" and path in {"/api/claude-login/start", "/api/claude-login/code", "/api/claude-login/cancel"}:
-            import claude_login
-            action = path.rsplit("/", 1)[1]
-            if action == "start":
-                return self.json_response(claude_login.start())
-            if action == "code":
-                return self.json_response(claude_login.submit_code(body.get("code")))
-            return self.json_response(claude_login.cancel())
-        if method == "POST" and path == "/api/extension/update":
-            import extension
-            return self.json_response(extension.update())
         if method == "PATCH" and path == "/api/settings":
             return self.json_response({"settings": update_studio_settings(body.get("settings", {}))})
         if method == 'POST' and path == '/api/settings/youtube-root/pick':
             return self.json_response({'path': str(choose_local_folder('Оберіть папку YouTube з каналами'))})
-        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/thumbnail", path)
-        if match and method == "POST":
-            return self.json_response({"job": thumbnail_gen.start(match.group(1), body.get("title"), body.get("script"), body.get("wishes"), body.get("writer") or "claude", body.get("base") or None, use_hero=body.get("use_hero"), reference_id=body.get("reference_id"), channel_wishes=body.get("channel_wishes") is True, drawer=body.get("drawer") or "openrouter")}, 202)
-        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/languages/cancel", path)
-        if match and method == "POST":
-            return self.json_response(languages.cancel(match.group(1), body.get("slot") or None))
-        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/languages/defaults/apply", path)
-        if match and method == "POST":
-            return self.json_response(languages.language_defaults.apply_existing(match.group(1)))
-        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/languages/defaults", path)
-        if match and method == "POST":
-            return self.json_response(languages.language_defaults.save(match.group(1),body.get('code')))
-        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/languages/provider", path)
-        if match and method == "POST":
-            return self.json_response(languages.set_provider(match.group(1), str(body.get("provider") or ""), body.get("engine") or None, body.get("style") or None, body.get("code") or None, body.get("voice_id")))
-        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/languages/thumbnail-options", path)
-        if match and method == "POST":
-            return self.json_response(languages.save_thumbnail_options(match.group(1),body.get('add_flag')))
-        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/languages/([a-z]{2})/thumbnail/recover",path)
-        if match and method=='POST':
-            return self.json_response(languages.recover_thumbnail(*match.groups()))
-        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/languages/([a-z]{2})/translation-model", path)
-        if match and method == "POST":
-            return self.json_response(languages.set_translation_model(*match.groups(), body.get("model")))
-        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/languages/([a-z]{2})(?:/(text|remove|translate|sample|voice|thumbnail|save-audio|refit|own-voice/remove))?", path)
-        if match and method == "POST":
-            pid, code, action = match.groups()
-            if not action:
-                return self.json_response(languages.add(pid, code))
-            if action == "remove":
-                return self.json_response(languages.remove(pid, code))
-            if action == "own-voice/remove":
-                return self.json_response(languages.remove_own_voice(pid, code))
-            if action == "text":
-                return self.json_response(languages.save_text(pid, code, body.get("text"), body.get("title")))
-            job = languages.start(pid, action, code, body.get("provider"), body.get("wishes"), body.get("sentences"),body.get('add_flag'),body.get('preserve_text',False),cache_only=body.get('cache_only',False),use_hero=body.get('use_hero'),base=body.get('base'),expected_provider=body.get('expected_provider'))
-            episode_pause.started_by_hand(pid, "languages", kind=action, code=code)   # no more «paused» on the card
-            return self.json_response({"job": job}, 202)
-        if re.fullmatch(r"/api/projects/[0-9a-f]{24}/title-translation", path) and method == "POST":
-            import title_idea
-            return self.json_response(title_idea.translate(body.get("text")))
-        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/title-idea", path)
-        if match and method == "POST":
-            import title_idea
-            return self.json_response(title_idea.rewrite(match.group(1), body.get("idea")))
-        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/thumbnail/logo", path)
-        if match and method == "POST":
-            import thumbnail_logo
-            return self.json_response(thumbnail_logo.place(match.group(1), str(body.get("base") or ""), body.get("x"), body.get("y"), body.get("width"), body.get("image")))
-        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/thumbnail/edit", path)
-        if match and method == "POST":
-            import thumbnail_logo
-            return self.json_response(thumbnail_logo.edit(match.group(1), str(body.get("base") or ""), body.get("adjust"), body.get("layers") or []))
-        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/thumbnail/adjust", path)
-        if match and method == "POST":
-            import thumbnail_logo
-            return self.json_response(thumbnail_logo.adjust(match.group(1), str(body.get("base") or ""), body.get("contrast", 0), body.get("brightness", 0), body.get("sharpness", 0)))
-        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/thumbnail/choose", path)
-        if match and method == "POST":
-            return self.json_response(thumbnail_gen.choose(match.group(1), str(body.get("name") or "")))
-        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/production-fix", path)
-        if match and method == "POST":
-            return self.json_response({"project": production.fix(match.group(1), body.get("notes"),frame_numbers=body.get('frame_numbers'))})
-        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/production-edits(?:/([0-9a-f]{16})/cancel)?", path)
-        if match and method=='POST':
-            import production_edits
-            return self.json_response(production_edits.cancel(match.group(1),match.group(2)) if match.group(2) else
-                production_edits.enqueue(match.group(1),body.get('notes'),body.get('frame_numbers'),body.get('client_id')),202)
         match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/stream-publish(?:/(pause))?", path)
         if match and method == "POST":
             pid = match.group(1)

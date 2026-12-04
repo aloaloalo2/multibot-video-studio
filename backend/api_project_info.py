@@ -44,35 +44,35 @@ def _first(query, key, default=None):
 @routes.get(r"/api/health")
 @routes.get(r"/health")
 def health(h, m, query):
-    h.json_response(HEALTH)
+    return h.json_response(HEALTH)
 
 
 @routes.get(r"/api/extension")
 def extension_state(h, m, query):
     import extension
-    h.json_response(extension.state())
+    return h.json_response(extension.state())
 
 
 @routes.get(r"/api/claude-login")
 def claude_login(h, m, query):
     # Claude Code's sign-in on this Mac, for the settings' «Claude Code» section (backend/claude_login.py)
     import claude_login as login
-    h.json_response(login.view())
+    return h.json_response(login.view())
 
 
 @routes.get(r"/api/settings")
 def settings(h, m, query):
-    h.json_response({"settings": store.global_settings()})
+    return h.json_response({"settings": store.global_settings()})
 
 
 @routes.get(r"/api/video-origins")
 def video_origins(h, m, query):
-    h.json_response(store.read_json(store.DATA_ROOT / "video-origins.json", {}) or {})
+    return h.json_response(store.read_json(store.DATA_ROOT / "video-origins.json", {}) or {})
 
 
 @routes.get(r"/api/service-keys")
 def service_keys(h, m, query):
-    h.json_response({"providers": credentials.providers()})
+    return h.json_response({"providers": credentials.providers()})
 
 
 @routes.get(r"/api/style-cards/([0-9a-f]{20})/([a-z0-9_-]+-0\.jpg)")
@@ -81,14 +81,14 @@ def style_card(h, m, query):
         path = style_lab.card_file(*m.groups())
     except style_lab.StyleLabError as error:
         raise store.StudioError(str(error), 404) from None
-    h.serve_media(path, cache=True)
+    return h.serve_media(path, cache=True)
 
 
 # the four thumbnails «Адаптувати під мій стиль» copies, shown small beside the box
 @routes.get(r"/api/channels/([0-9a-f]{16})/style-thumbnails")
 def style_thumbnails(h, m, query):
     store.get_channel_folder(m.group(1))
-    h.json_response({"thumbnails": [f"/api/projects/{pid}/cover" for pid in thumbnail_gen.style_sources(m.group(1))]})
+    return h.json_response({"thumbnails": [f"/api/projects/{pid}/cover" for pid in thumbnail_gen.style_sources(m.group(1))]})
 
 
 # --- the script and the narration ------------------------------------------------------------------------------
@@ -97,18 +97,18 @@ def style_thumbnails(h, m, query):
 def image_provider(h, m, query):
     import openrouter_images
     pid = m.group(1)
-    h.json_response({**openrouter_images.setting(pid), "spent": openrouter_images.spent(pid)})
+    return h.json_response({**openrouter_images.setting(pid), "spent": openrouter_images.spent(pid)})
 
 
 @routes.get(PID + r"/script-editing(?:/(status|[0-9a-f]{32}))?")
 def editing(h, m, query):
-    h.json_response(script_editing.availability(m.group(1)) if m.group(2) == "status" else script_editing.view(*m.groups()))
+    return h.json_response(script_editing.availability(m.group(1)) if m.group(2) == "status" else script_editing.view(*m.groups()))
 
 
 @routes.get(PID + r"/script-draft(?:/(history|baseline|stale|[0-9a-f]{32}))?")
 def draft(h, m, query):
     pid, kind = m.groups()
-    h.json_response(script_drafts.current(pid) if kind is None else script_drafts.history(pid) if kind == "history"
+    return h.json_response(script_drafts.current(pid) if kind is None else script_drafts.history(pid) if kind == "history"
                     else script_drafts.version(pid, kind))
 
 
@@ -120,35 +120,35 @@ def episode_draft(h, m, query):
     stopped = (episode_pause.paused(pid) or {}).get("stopped") or {}
     if "writing" in stopped and data.get("status") not in {"queued", "running", "cancelling"}:
         data["writing_paused"] = episode_pause.WRITING.get(stopped["writing"].get("stage"), "Сценарій на паузі")
-    h.json_response(data)
+    return h.json_response(data)
 
 
 @routes.get(PID + r"/performance")
 def performance(h, m, query):
-    h.json_response(job_timing.overview(m.group(1)))
+    return h.json_response(job_timing.overview(m.group(1)))
 
 
 @routes.get(PID + r"/narration/original")
 def narration_original(h, m, query):
     speed = _first(query, "speed")
     pid = m.group(1)
-    h.serve_media(project_narration.tempo_preview(pid, speed) if speed is not None else project_narration.original_audio(pid))
+    return h.serve_media(project_narration.tempo_preview(pid, speed) if speed is not None else project_narration.original_audio(pid))
 
 
 @routes.get(PID + r"/narration/revision")
 def narration_revision_view(h, m, query):
-    h.json_response(narration_revision.snapshot(m.group(1)))
+    return h.json_response(narration_revision.snapshot(m.group(1)))
 
 
 @routes.get(PID + r"/narration")
 def narration(h, m, query):
     listed(m.group(1))
-    h.json_response(project_narration.snapshot(m.group(1)))
+    return h.json_response(project_narration.snapshot(m.group(1)))
 
 
 @routes.get(PID + r"/number-fixes")
 def number_fixes(h, m, query):
-    h.json_response(store.number_fixes(m.group(1)))
+    return h.json_response(store.number_fixes(m.group(1)))
 
 
 # --- the director and the frame agent ----------------------------------------------------------------------------
@@ -156,7 +156,7 @@ def number_fixes(h, m, query):
 @routes.get(PID + r"/production-edits")
 def production_edits(h, m, query):
     import production_edits as edits
-    h.json_response(edits.overview(m.group(1)))
+    return h.json_response(edits.overview(m.group(1)))
 
 
 @routes.get(PID + r"/work")
@@ -167,36 +167,36 @@ def work(h, m, query):
     data = production_context.build(project, request)
     if _first(query, "format", "") == "text":
         return h.text_response(production_context.text(data))
-    h.json_response(data)
+    return h.json_response(data)
 
 
 @routes.get(PID + r"/activity/(director|production)")
 def activity(h, m, query):
     listed(m.group(1))
-    h.json_response({"activity": store.read_json(director.activity_path(*m.groups()), [])})
+    return h.json_response({"activity": store.read_json(director.activity_path(*m.groups()), [])})
 
 
 @routes.get(PID + r"/director")
 def director_state(h, m, query):
     listed(m.group(1))
-    h.json_response({"director": director.state(m.group(1))})
+    return h.json_response({"director": director.state(m.group(1))})
 
 
 @routes.get(PID + r"/director-sentences")
 def director_sentences(h, m, query):
-    h.json_response(director_plan.sentences(m.group(1)))
+    return h.json_response(director_plan.sentences(m.group(1)))
 
 
 @routes.get(PID + r"/frames-drawn")
 def frames_drawn(h, m, query):
     project = store.load_project(m.group(1))
-    h.json_response({"drawn": frame_progress.drawn(m.group(1), project),
+    return h.json_response({"drawn": frame_progress.drawn(m.group(1), project),
                      "made": store.made_frames(project, store.load_project_plan(project["id"]))})
 
 
 @routes.get(PID + r"/razgon-link")
 def razgon_link(h, m, query):
-    h.json_response(store.razgon_link(store.load_project(m.group(1))) or {})
+    return h.json_response(store.razgon_link(store.load_project(m.group(1))) or {})
 
 
 # --- what the project cost and holds ------------------------------------------------------------------------------
@@ -209,7 +209,7 @@ def costs(h, m, query):
     balance = store.read_json(store.DATA_ROOT / "eleven-credit-usd.json", {}) or {}
     data = project_costs.summary(pid, credit_rate=balance.get("credit_usd_rate"))
     data["elevenlabs_basis"] = (balance.get("credit_usd_basis") or "Орієнтовна вартість кредитів")   # no tax since 28 November 2026
-    h.json_response(data)
+    return h.json_response(data)
 
 
 @routes.get(PID + r"/spend")
@@ -220,12 +220,12 @@ def spend(h, m, query):
         shown = data["reports"][:int(_first(query, "limit", "0") or 0) or None]
         body = "\n\n".join(spend_report.text(r) for r in shown) or "Звітів про витрати ще немає"
         return h.text_response(body + f"\n\nУсього за випуск: ${data['total_usd']} у {len(data['reports'])} запусках")
-    h.json_response(data)
+    return h.json_response(data)
 
 
 @routes.get(PID + r"/disk")
 def disk(h, m, query):
-    h.json_response({"bytes": store.project_bytes(m.group(1))})
+    return h.json_response({"bytes": store.project_bytes(m.group(1))})
 
 
 @routes.get(PID + r"/cover")
@@ -236,7 +236,7 @@ def cover(h, m, query):
         found = None
     if not found:
         raise store.StudioError("Обкладинки ще немає", 404)
-    h.serve_media(found, cache=True)
+    return h.serve_media(found, cache=True)
 
 
 @routes.get(PID + r"/assets/([0-9a-f]{20})/thumbnail")
@@ -247,7 +247,7 @@ def asset_thumbnail(h, m, query):
         path = thumbnails.get(asset["path"], asset["kind"], store.project_dir(project["id"]) / "thumbnails")
     except (ValueError, OSError, subprocess.TimeoutExpired):
         raise store.StudioError("Прев’ю недоступне", 404) from None
-    h.serve_media(path, cache=True)
+    return h.serve_media(path, cache=True)
 
 
 @routes.get(PID + r"/assets/([0-9a-f]{20})/file")
@@ -265,4 +265,4 @@ def asset_file(h, m, query):
     if query.get("download"):
         stem = re.sub(r'[\\/:*?"<>|]+', " ", str(project.get("name") or "Озвучка")).strip() or "Озвучка"
         download = f"Озвучка - {stem}{file.suffix}"
-    h.serve_media(file, download=download)
+    return h.serve_media(file, download=download)

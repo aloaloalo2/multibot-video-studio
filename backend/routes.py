@@ -30,14 +30,25 @@ def post(pattern: str):
     return route("POST", pattern)
 
 
-def dispatch(method: str, handler, path: str, data) -> bool:
-    """Run the first route of ``method`` that matches ``path``; False when none does."""
+def patch(pattern: str):
+    return route("PATCH", pattern)
+
+
+def delete(pattern: str):
+    return route("DELETE", pattern)
+
+
+NOT_FOUND = object()
+
+
+def dispatch(method: str, handler, path: str, data):
+    """Run the first route of ``method`` that matches ``path`` and give back what it returned (the handler's answer
+    helpers return None, test doubles return the data); ``NOT_FOUND`` when no route matches."""
     for compiled, fn in ROUTES.get(method, ()):
         match = compiled.fullmatch(path)
         if match:
-            fn(handler, match, data)
-            return True
-    return False
+            return fn(handler, match, data)
+    return NOT_FOUND
 
 
 def send_bytes(handler, raw: bytes, kind: str, cache: str) -> None:
