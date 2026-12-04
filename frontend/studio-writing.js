@@ -84,7 +84,7 @@ function avatarUniqueJobText(job,avatars){
 }
 async function openAvatarUnique(){
   avatarUniqueBusy=false;
-  modal('Унікалізація аватарів',`<div class="avatar-unique" id="avatar-unique"><div class="avatar-unique-grid" id="avatar-unique-grid"><p class="avatar-unique-empty">Завантажую аватари…</p></div><label class="avatar-unique-wishes"><span>Побажання до всіх</span><textarea id="avatar-unique-wishes" rows="3" maxlength="1500" placeholder="Наприклад: темний светр, тепле світло лампи збоку"></textarea></label><div class="avatar-unique-made" id="avatar-unique-made"></div></div>`,
+  modal('Унікалізація аватарів',`<div class="avatar-unique" id="avatar-unique"><div class="avatar-unique-head"><span>Аватари</span><button type="button" class="avatar-unique-all" id="avatar-unique-all" hidden>Виділити всі</button></div><div class="avatar-unique-grid" id="avatar-unique-grid"><p class="avatar-unique-empty">Завантажую аватари…</p></div><label class="avatar-unique-wishes"><span>Побажання до всіх</span><textarea id="avatar-unique-wishes" rows="3" maxlength="1500" placeholder="Наприклад: темний светр, тепле світло лампи збоку"></textarea></label><div class="avatar-unique-made" id="avatar-unique-made"></div></div>`,
     [{label:'Унікалізувати',primary:true,icon:'magic',enabled:()=>!avatarUniqueBusy&&!!document.querySelector('#avatar-unique-grid input:checked'),run:async()=>{
       const channels=[...document.querySelectorAll('#avatar-unique-grid input:checked')].map(input=>input.value);
       const data=await api('/api/avatar-unique','POST',{channels,wishes:$('avatar-unique-wishes').value});
@@ -105,17 +105,22 @@ async function openAvatarUnique(){
   }catch(error){if(state.modalGeneration===generation)$('avatar-unique-grid').innerHTML=`<p class="avatar-unique-empty">${esc(error.message)}</p>`;}
 }
 let avatarUniqueData={avatars:[]},avatarUniqueBusy=false;
-function avatarUniqueSync(){const button=document.querySelector('#modal-actions .primary');if(button&&!button.getAttribute('aria-busy'))button.disabled=avatarUniqueBusy||!document.querySelector('#avatar-unique-grid input:checked');}
+function avatarUniqueSync(){
+  const boxes=[...document.querySelectorAll('#avatar-unique-grid input')],all=$('avatar-unique-all');
+  if(all){all.hidden=!boxes.length;all.textContent=boxes.length&&boxes.every(box=>box.checked)?'Зняти виділення':'Виділити всі';}const button=document.querySelector('#modal-actions .primary');if(button&&!button.getAttribute('aria-busy'))button.disabled=avatarUniqueBusy||!document.querySelector('#avatar-unique-grid input:checked');}
 function renderAvatarUniqueGrid(avatars){
   const grid=$('avatar-unique-grid');if(!grid)return;
   if(!avatars.length){grid.innerHTML='<p class="avatar-unique-empty">У каналів немає аватарів HeyGen.</p>';return;}
   grid.innerHTML=avatars.map(a=>`<label class="avatar-unique-card"><input type="checkbox" value="${esc(a.channel_id)}"><span class="avatar-unique-photo"><img src="${esc(a.photo_url)}" alt="" loading="lazy"><span class="avatar-unique-check" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span></span><span class="avatar-unique-name">${esc(a.channel_name)}</span><small>${a.made.length?`Готово: ${a.made.length}`:''}</small></label>`).join('');
   grid.querySelectorAll('input').forEach(input=>input.addEventListener('change',avatarUniqueSync));
+  const all=$('avatar-unique-all');
+  if(all)all.onclick=()=>{const boxes=[...grid.querySelectorAll('input')],on=!boxes.every(box=>box.checked);boxes.forEach(box=>{box.checked=on;});avatarUniqueSync();};
   renderAvatarUniqueMade(avatars);avatarUniqueSync();
 }
 function renderAvatarUniqueMade(avatars){
   const box=$('avatar-unique-made');if(!box)return;
   const items=avatars.flatMap(a=>a.made.map(m=>({...m,channel:a.channel_name}))).sort((x,y)=>y.name.localeCompare(x.name)).slice(0,24);
+  const key=items.map(m=>m.url).join('|');if(box.dataset.key===key)return;box.dataset.key=key;   // polling must not reload the pictures
   box.innerHTML=items.length?`<h3>Бібліотека аватарів</h3><div class="avatar-unique-gallery">${items.map(m=>`<a href="${esc(m.url)}" target="_blank" rel="noopener" title="${esc(m.channel)} · ${esc(m.name)}"><img src="${esc(m.url)}" alt="" loading="lazy"><span>${esc(m.channel)}</span></a>`).join('')}</div>`:'';
 }
 function renderAvatarUniqueJob(job){
