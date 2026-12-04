@@ -68,7 +68,7 @@ async function saveStudioRunway(){
 // in a new tilted pose, the pictures land in «<канал>/Аватар» with the date and show below. Nothing goes to HeyGen.
 const avatarIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c1.2-3.8 4.2-5.6 7.5-5.6s6.3 1.8 7.5 5.6"/><path d="m18.5 3 .6 1.6 1.6.6-1.6.6-.6 1.6-.6-1.6-1.6-.6 1.6-.6z"/></svg>';
 function studioAvatarUniqueMarkup(){
-  return `<section class="settings-section studio-runway studio-avatar-unique" id="studio-avatar-unique"><div class="studio-runway-row"><span class="studio-runway-icon">${avatarIcon}</span><span class="studio-runway-text"><strong>Унікалізація аватарів</strong><small>Codex перемальовує аватари каналів: те саме обличчя, новий ракурс, поза, одяг і фон.</small></span><button type="button" class="secondary" id="studio-avatar-unique-open">Унікалізувати</button></div></section>`;
+  return `<section class="settings-section studio-runway studio-avatar-unique" id="studio-avatar-unique"><div class="studio-runway-row"><span class="studio-runway-icon">${avatarIcon}</span><span class="studio-runway-text"><strong>Унікалізація аватарів</strong><small>Те саме обличчя, новий ракурс, одяг і фон.</small></span><button type="button" class="secondary" id="studio-avatar-unique-open">Унікалізувати</button></div></section>`;
 }
 function bindStudioAvatarUnique(){
   const button=$('studio-avatar-unique-open');if(!button)return;
@@ -77,14 +77,14 @@ function bindStudioAvatarUnique(){
 function avatarUniqueJobText(job,avatars){
   const name=cid=>avatars.find(a=>a.channel_id===cid)?.channel_name||cid;
   if(!job||!job.status)return '';
-  if(job.status==='running'){const total=(job.channels||[]).length,done=(job.done||[]).length+(job.errors||[]).length;return `Codex малює ${job.current?name(job.current):''} · ${done} з ${total}`;}
+  if(job.status==='running'){const total=(job.channels||[]).length,done=(job.done||[]).length+(job.errors||[]).length;return `Малюю ${job.current?name(job.current):''} · ${done} з ${total}`;}
   const errors=(job.errors||[]).map(e=>`${name(e.channel_id)}: ${e.error}`);
   if(job.status==='done')return `Готово: ${(job.done||[]).length}${errors.length?`. Не вийшло: ${errors.join('; ')}`:''}`;
   return job.error||errors.join('; ')||'Не вдалося.';
 }
 async function openAvatarUnique(){
   avatarUniqueBusy=false;
-  modal('Унікалізація аватарів',`<div class="avatar-unique" id="avatar-unique"><p class="avatar-unique-note">Обличчя лишається тим самим. Змінюються ракурс і поза (завжди з легким нахилом, погляд у камеру), одяг і фон. Фото зберігаються в папці каналу «Аватар», у HeyGen нічого не завантажується.</p><div class="avatar-unique-grid" id="avatar-unique-grid"><p class="avatar-unique-empty">Завантажую аватари…</p></div><label class="avatar-unique-wishes"><span>Побажання до всіх</span><textarea id="avatar-unique-wishes" rows="3" maxlength="1500" placeholder="Наприклад: темний светр, тепле світло лампи збоку"></textarea></label><p class="avatar-unique-state" id="avatar-unique-state" role="status" aria-live="polite"></p><div class="avatar-unique-made" id="avatar-unique-made"></div></div>`,
+  modal('Унікалізація аватарів',`<div class="avatar-unique" id="avatar-unique"><div class="avatar-unique-grid" id="avatar-unique-grid"><p class="avatar-unique-empty">Завантажую аватари…</p></div><label class="avatar-unique-wishes"><span>Побажання до всіх</span><textarea id="avatar-unique-wishes" rows="3" maxlength="1500" placeholder="Наприклад: темний светр, тепле світло лампи збоку"></textarea></label><div class="avatar-unique-made" id="avatar-unique-made"></div></div>`,
     [{label:'Унікалізувати',primary:true,icon:'magic',enabled:()=>!avatarUniqueBusy&&!!document.querySelector('#avatar-unique-grid input:checked'),run:async()=>{
       const channels=[...document.querySelectorAll('#avatar-unique-grid input:checked')].map(input=>input.value);
       const data=await api('/api/avatar-unique','POST',{channels,wishes:$('avatar-unique-wishes').value});
@@ -95,6 +95,8 @@ async function openAvatarUnique(){
   back.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>';
   back.onclick=()=>openStudioSettings();
   $('modal-title').before(back);
+  const line=document.createElement('p');line.className='avatar-unique-state';line.id='avatar-unique-state';line.setAttribute('role','status');line.setAttribute('aria-live','polite');
+  $('modal-actions').prepend(line);
   const generation=state.modalGeneration;
   try{
     const data=await api('/api/avatar-unique');if(state.modalGeneration!==generation)return;
@@ -107,7 +109,7 @@ function avatarUniqueSync(){const button=document.querySelector('#modal-actions 
 function renderAvatarUniqueGrid(avatars){
   const grid=$('avatar-unique-grid');if(!grid)return;
   if(!avatars.length){grid.innerHTML='<p class="avatar-unique-empty">У каналів немає аватарів HeyGen.</p>';return;}
-  grid.innerHTML=avatars.map(a=>`<label class="avatar-unique-card"><input type="checkbox" value="${esc(a.channel_id)}"><span class="avatar-unique-photo"><img src="${esc(a.photo_url)}" alt="" loading="lazy"><span class="avatar-unique-check" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span></span><span class="avatar-unique-name">${esc(a.channel_name)}</span><small>${a.made.length?`Унікалізовано: ${a.made.length}`:'Ще не унікалізовано'}</small></label>`).join('');
+  grid.innerHTML=avatars.map(a=>`<label class="avatar-unique-card"><input type="checkbox" value="${esc(a.channel_id)}"><span class="avatar-unique-photo"><img src="${esc(a.photo_url)}" alt="" loading="lazy"><span class="avatar-unique-check" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span></span><span class="avatar-unique-name">${esc(a.channel_name)}</span><small>${a.made.length?`Готово: ${a.made.length}`:''}</small></label>`).join('');
   grid.querySelectorAll('input').forEach(input=>input.addEventListener('change',avatarUniqueSync));
   renderAvatarUniqueMade(avatars);avatarUniqueSync();
 }
@@ -129,7 +131,7 @@ async function pollAvatarUnique(generation){
       avatarUniqueData=data;avatarUniqueBusy=data.job?.status==='running';
       renderAvatarUniqueJob(data.job);
       const counts=document.querySelectorAll('#avatar-unique-grid .avatar-unique-card small');
-      data.avatars.forEach((a,i)=>{if(counts[i])counts[i].textContent=a.made.length?`Унікалізовано: ${a.made.length}`:'Ще не унікалізовано';});
+      data.avatars.forEach((a,i)=>{if(counts[i])counts[i].textContent=a.made.length?`Готово: ${a.made.length}`:'';});
       renderAvatarUniqueMade(data.avatars);
       if(!avatarUniqueBusy)return;
     }catch{}
