@@ -83,7 +83,10 @@ import agent_view
 import channel_activity
 import montage_ops
 import routes
-import api_library  # noqa: F401  (registers its routes)
+import project_reads
+import api_library  # noqa: F401  (each api_* module registers its routes)
+import api_languages  # noqa: F401
+import api_project_info  # noqa: F401
 from timeline_manifest import build as timeline_manifest, valid_local_source
 import thumbnails
 import updater
@@ -1206,18 +1209,7 @@ def cleanup_blocked(pid):
     return space.busy(pid)
 
 
-def listed(pid: str) -> dict:
-    """A project's own fields as saved, read once per version of its file (store.listed_project): for a status that
-    needs only a field or two. Read only; raises as store.load_project does for a missing or deleted project."""
-    try:
-        data = store.listed_project(store.project_path(pid))
-    except FileNotFoundError:
-        data = None
-    if not isinstance(data, dict):
-        raise store.StudioError("Пошкоджено файл проєкту", 500)
-    if data.get("deleted_at"):
-        raise store.StudioError("Проєкт видалено зі списку", 404)
-    return data
+listed = project_reads.listed   # moved to project_reads (4 December 2026); app.listed stays for callers
 
 
 def project_jobs(pid: str) -> dict:
@@ -2306,74 +2298,14 @@ class Handler(BaseHTTPRequestHandler):
     def route_get(self, path, query):
         if routes.dispatch('GET', self, path, query):
             return None
-        provider = re.fullmatch(r'/api/projects/([0-9a-f]{24})/image-provider', path)
-        if provider:
-            import openrouter_images
-            return self.json_response({**openrouter_images.setting(provider.group(1)), 'spent': openrouter_images.spent(provider.group(1))})
-        editing = re.fullmatch(r'/api/projects/([0-9a-f]{24})/script-editing(?:/(status|[0-9a-f]{32}))?', path)
-        if editing:
-            return self.json_response(script_editing.availability(editing.group(1)) if editing.group(2)=='status' else script_editing.view(*editing.groups()))
-
-        draft = re.fullmatch(r'/api/projects/([0-9a-f]{24})/script-draft(?:/(history|baseline|stale|[0-9a-f]{32}))?', path)
-        if draft:
-            pid, kind = draft.groups()
-            return self.json_response(script_drafts.current(pid) if kind is None else script_drafts.history(pid) if kind == 'history' else script_drafts.version(pid, kind))
-        performance = re.fullmatch(r'/api/projects/([0-9a-f]{24})/performance', path)
-        if performance:
-            return self.json_response(job_timing.overview(performance.group(1)))
-        # the four thumbnails «Адаптувати під мій стиль» copies, shown small beside the box
-        match = re.fullmatch(r"/api/channels/([0-9a-f]{16})/style-thumbnails", path)
-        if match:
-            store.get_channel_folder(match.group(1))
-            return self.json_response({"thumbnails": [f"/api/projects/{pid}/cover" for pid in thumbnail_gen.style_sources(match.group(1))]})
         if path == "/api/channels" or path.startswith("/api/channels/"):
             return channel_api.get(self, path, query, ensure_idle=channel_transfer_idle)
-        dry_narration = re.fullmatch(r'/api/projects/([0-9a-f]{24})/narration/original', path)
-        if dry_narration:
-            speed = (query.get('speed') or [None])[0]
-            return self.serve_media(project_narration.tempo_preview(dry_narration.group(1), speed) if speed is not None else project_narration.original_audio(dry_narration.group(1)))
         if path == '/api/space':
             return self.json_response(space.all_usage(cleanup_blocked))
-        revision=re.fullmatch(r'/api/projects/([0-9a-f]{24})/narration/revision',path)
-        if revision:
-            return self.json_response(narration_revision.snapshot(revision.group(1)))
-        narration = re.fullmatch(r'/api/projects/([0-9a-f]{24})/narration', path)
-        if narration:
-            listed(narration.group(1))
-            return self.json_response(project_narration.snapshot(narration.group(1)))
-        edit_match=re.fullmatch(r'/api/projects/([0-9a-f]{24})/production-edits',path)
-        if edit_match:
-            import production_edits
-            return self.json_response(production_edits.overview(edit_match.group(1)))
         if path == '/api/update':
             return self.json_response({**UPDATE_MANAGER.public_state(), 'boot': UPDATE_BOOT, 'restarting': UPDATE_RESTARTING, 'queued': UPDATE_QUEUED})
         if path == '/api/studio/restart':
             return self.json_response(local_restart_status())
-        if path in {"/api/health", "/health"}:
-            return self.json_response({"service": "multibot-video-studio", "status": "ok", "api_version": 2, "project_schema": 2, "layer_mode": "item", "plan_workflow": "audio_required", "manual_project_openings": True, "topic_premise_novelty": True, "trending_videos": True, "trending_use_idea": True, "export_queue": True, "create_video": True})
-        draft_match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/episode-draft", path)
-        if draft_match:
-            import episode_ideas
-            draft = episode_ideas.public(episode_ideas.read_project(draft_match.group(1)))
-            stopped = (episode_pause.paused(draft_match.group(1)) or {}).get("stopped") or {}
-            if "writing" in stopped and draft.get("status") not in {"queued", "running", "cancelling"}:
-                draft["writing_paused"] = episode_pause.WRITING.get(stopped["writing"].get("stage"), "Сценарій на паузі")
-            return self.json_response(draft)
-        if path == "/api/extension":
-            import extension
-            return self.json_response(extension.state())
-        if path == "/api/claude-login":
-            # Claude Code's sign-in on this Mac, for the settings' «Claude Code» section (backend/claude_login.py)
-            import claude_login
-            return self.json_response(claude_login.view())
-        if path == "/api/settings":
-            return self.json_response({"settings": store.global_settings()})
-        if path == "/api/video-origins":
-            return self.json_response(store.read_json(store.DATA_ROOT / 'video-origins.json', {}) or {})
-        if path == "/api/service-keys":
-            return self.json_response({"providers": credentials.providers()})
-        if path == '/api/elevenlabs/balance':
-            return self.json_response(languages.eleven_api.balance(refresh=(query.get('refresh') or [''])[0]=='1'))
         if path == "/api/projects":
             completion_notices.index_exports(JOBS_ROOT)
             projects = store.list_projects((query.get("channel") or [None])[0])
@@ -2568,140 +2500,9 @@ class Handler(BaseHTTPRequestHandler):
         match = re.fullmatch(r'/api/projects/([0-9a-f]{24})/thumbnail-reference/([0-9a-f]{64}\.jpg)', path)
         if match:
             return self.serve_media(thumbnail_compare.source(*match.groups()), cache=True)
-        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/languages", path)
-        if match:
-            return self.json_response(languages.overview(match.group(1), compact=True))
-        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/languages/voices", path)
-        if match:
-            return self.json_response(languages.voice_options(match.group(1)))
-        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/languages/([a-z]{2})/cost", path)
-        if match:
-            return self.json_response(languages.cost_breakdown(*match.groups()))
-        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/languages/([a-z]{2})/alignment", path)
-        if match:
-            return self.json_response(languages.alignment_timeline(*match.groups()))
-        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/languages/original", path)
-        if match:
-            return self.serve_media(languages.original_file(match.group(1)))
-        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/languages/original/thumbnail", path)
-        if match:
-            cover = languages.cover(store.load_project(match.group(1)))
-            if not cover:
-                raise store.StudioError("Прев'ю ще немає", 404)
-            return self.serve_thumbnail(cover, download=(query.get("download") or [None])[0])
-        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/languages/([a-z]{2})/waveform", path)
-        if match:
-            pid, code = match.groups()
-            voice=(languages.load_state(pid).get('languages',{}).get(code) or {}).get('voice') or {}
-            if not languages.voice_matches_text(pid,code,voice):
-                raise store.StudioError('Текст змінено. Спершу оновіть озвучку.',409)
-            return self.cached_json_file(*waveforms.peaks_file(languages.file_path(pid, code, 'voice'), store.project_dir(pid) / 'waveforms'))
-        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/languages/([a-z]{2})/file/(sample-[a-z0-9_.\-]+|voice|thumbnail|own)", path)
-        if match:
-            if match.group(3)=='voice':
-                pid,code=match.groups()[:2]
-                voice=(languages.load_state(pid).get('languages',{}).get(code) or {}).get('voice') or {}
-                if not languages.voice_matches_text(pid,code,voice):
-                    raise store.StudioError('Текст змінено. Попередню озвучку збережено в кеші; спершу оновіть її.',409)
-            if match.group(3) == 'voice' and query.get('download'):
-                for report in (languages.translation_check(*match.groups()[:2]), languages.voice_language_check(*match.groups()[:2])):
-                    if report['state'] != 'ok':
-                        raise store.StudioError(languages.language_quality.message(report), 409)
-            serve = self.serve_thumbnail if match.group(3) == 'thumbnail' else self.serve_media
-            return serve(languages.file_path(*match.groups()), download=(query.get("download") or [None])[0])
-        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/languages/([a-z]{2})/thumbnails/(v[1-9][0-9]*\.png)",path)
-        if match:
-            return self.serve_thumbnail(languages.language_thumbnails.version_file(*match.groups()),download=(query.get('download') or [None])[0],cache=True)
-        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/work", path)
-        if match:
-            project = store.load_project(match.group(1))
-            plan = store.load_project_plan(project["id"]) or {}
-            request = project.get("production_request") or {"id": "view", "frames": len(plan.get("frames", []))}
-            data = production_context.build(project, request)
-            if (query.get("format") or [""])[0] == "text":
-                return self.text_response(production_context.text(data))
-            return self.json_response(data)
-        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/costs", path)
-        if match:
-            pid = match.group(1)
-            listed(pid)
-            # Card hover is entirely local; balance refresh retains the conversion basis separately.
-            balance = store.read_json(store.DATA_ROOT/'eleven-credit-usd.json', {}) or {}
-            data = project_costs.summary(pid, credit_rate=balance.get('credit_usd_rate'))
-            data['elevenlabs_basis'] = (balance.get('credit_usd_basis') or 'Орієнтовна вартість кредитів')   # no tax added since 28 November 2026
-            return self.json_response(data)
-        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/spend", path)
-        if match:
-            # where the director's and frame agent's runs spent the Claude limits (backend/spend_report.py)
-            data = spend_report.reports(match.group(1))
-            if (query.get("format") or [""])[0] == "text":
-                shown = data["reports"][:int((query.get("limit") or ["0"])[0] or 0) or None]
-                body = "\n\n".join(spend_report.text(r) for r in shown) or "Звітів про витрати ще немає"
-                return self.text_response(body + f"\n\nУсього за випуск: ${data['total_usd']} у {len(data['reports'])} запусках")
-            return self.json_response(data)
-        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/activity/(director|production)", path)
-        if match:
-            listed(match.group(1))
-            return self.json_response({"activity": store.read_json(director.activity_path(*match.groups()), [])})
-        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/director", path)
-        if match:
-            listed(match.group(1))
-            return self.json_response({"director": director.state(match.group(1))})
-        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/number-fixes", path)
-        if match:
-            return self.json_response(store.number_fixes(match.group(1)))
-        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/director-sentences", path)
-        if match:
-            return self.json_response(director_plan.sentences(match.group(1)))
-        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/frames-drawn", path)
-        if match:
-            project = store.load_project(match.group(1))
-            return self.json_response({"drawn": frame_progress.drawn(match.group(1), project),
-                                       "made": store.made_frames(project, store.load_project_plan(project["id"]))})
         match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/space", path)
         if match:
             return self.json_response({**space.usage(match.group(1)), "exporting": bool(active_export(match.group(1)))})
-        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/disk", path)
-        if match:
-            return self.json_response({"bytes": store.project_bytes(match.group(1))})
-        match = re.fullmatch(r"/api/style-cards/([0-9a-f]{20})/([a-z0-9_-]+-0\.jpg)", path)
-        if match:
-            try:
-                return self.serve_media(style_lab.card_file(*match.groups()), cache=True)
-            except style_lab.StyleLabError as error:
-                raise store.StudioError(str(error), 404) from None
-        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/cover", path)
-        if match:
-            try:
-                cover = covers.get(store.load_project(match.group(1)))
-            except (OSError, ValueError, subprocess.TimeoutExpired):
-                cover = None
-            if not cover:
-                raise store.StudioError("Обкладинки ще немає", 404)
-            return self.serve_media(cover, cache=True)
-        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/assets/([0-9a-f]{20})/thumbnail", path)
-        if match:
-            import media_delivery
-            project,asset=media_delivery.resolve(*match.groups())
-            try:path=thumbnails.get(asset['path'],asset['kind'],store.project_dir(project['id'])/'thumbnails')
-            except (ValueError,OSError,subprocess.TimeoutExpired):raise store.StudioError('Прев’ю недоступне',404)
-            return self.serve_media(path,cache=True)
-        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/assets/([0-9a-f]{20})/file", path)
-        if match:
-            import media_delivery
-            project, asset = media_delivery.resolve(*match.groups())
-            if query.get('loop_preview') == ['1'] and asset['kind'] == 'video':
-                return self.serve_media(media_delivery.loop_preview(project, asset))
-            # the voice plays its copy at the standard level once it is made (audio_level.leveled)
-            token = str((query.get("lv") or [""])[0])
-            file = (audio_level.token_file(Path(asset["path"]), token) if token
-                    else audio_level.voice_file(project, match.group(2), Path(asset["path"])))
-            # ?download=1 saves it under the episode's name (user, 21 November 2026: «озвучка… хочу її скачати»)
-            download = None
-            if query.get("download"):
-                stem = re.sub(r'[\\/:*?"<>|]+', " ", str(project.get("name") or "Озвучка")).strip() or "Озвучка"
-                download = f"Озвучка - {stem}{file.suffix}"
-            return self.serve_media(file, download=download)
         match = re.fullmatch(r"/api/jobs/([0-9a-f]{24})", path)
         if match:
             return self.json_response({"job": load_job(match.group(1))})
@@ -2714,9 +2515,6 @@ class Handler(BaseHTTPRequestHandler):
         match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/create-video", path)
         if match:
             return self.json_response(analysis_jobs.creation_status(store.load_project(match.group(1)), load_job))
-        match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/razgon-link", path)
-        if match:
-            return self.json_response(store.razgon_link(store.load_project(match.group(1))) or {})
         if path.startswith("/api/"):
             raise store.StudioError("Сторінку не знайдено", 404)
         if path in ("/trending", "/trending/"):

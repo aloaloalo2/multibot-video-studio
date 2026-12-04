@@ -114,3 +114,17 @@ def uninstall() -> None:
         store.load_project = _ORIGINAL
         _ORIGINAL = None
     forget()
+
+
+def listed(pid: str) -> dict:
+    """A project's own fields as saved, read once per version of its file (store.listed_project): for a status that
+    needs only a field or two. Read only; raises as store.load_project does for a missing or deleted project."""
+    try:
+        data = store.listed_project(store.project_path(pid))
+    except FileNotFoundError:
+        data = None
+    if not isinstance(data, dict):
+        raise store.StudioError("Пошкоджено файл проєкту", 500)
+    if data.get("deleted_at"):
+        raise store.StudioError("Проєкт видалено зі списку", 404)
+    return data
