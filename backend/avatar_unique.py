@@ -44,12 +44,11 @@ Change everything else a little, so the photo is clearly a different shot of the
   looking straight into the lens, calm and attentive, like a host talking to the viewer from a home studio.
 - The framing is close, like a host sitting near the camera: head and shoulders, the face large in the frame, a
   microphone on an arm in the near foreground.
-{references}- This shot's own setting, light, clothes and camera (follow them, they are picked so that the channels' avatars do not
+{references}- This shot's own room changes, light, clothes and camera (follow them, they are picked so that the channels' avatars do not
   look alike):
 {look}
 - Never a black T-shirt and never all-black clothes: wear exactly the clothes named above, a believable fit and fabric.
-- Avoid the stock "YouTuber in a dark room" look: no dark room with shelves of books, candles, warm table lamps and a
-  black gaming chair, unless the setting above asks for it. The background stays softly out of focus.
+- The background stays softly out of focus.
 
 The result is a real photograph, not a render or an illustration: natural skin texture with pores and small
 imperfections, real hair, believable soft light from one side, natural shadows, slight depth of field, the look of a
@@ -130,17 +129,15 @@ def file(cid: str, name: str | None) -> Path:
 
 # Each avatar of a run gets its own setting, light, clothes and camera (user, 4 December 2026: «дуже шаблонно»: six
 # hosts came out in the same dark room with shelves and a warm lamp, all in black, posed alike)
-SETTINGS = (
-    "a bright living room in the daytime, a big window behind to one side, light walls and a plant",
-    "a modern kitchen with a light worktop, daylight from a window",
-    "a home office with a light wall, a whiteboard or a map on it",
-    "a clean garage workshop with tools on a pegboard, cool daylight from the open door",
-    "a glassed balcony or winter garden with green plants and soft daylight",
-    "a small recording room with acoustic panels in a muted colour (sage green, terracotta or slate blue)",
-    "an attic room with a sloped wooden ceiling and a skylight",
-    "a loft with a brick wall and large industrial windows",
-    "a minimal study with a plain painted wall in a calm colour and one framed picture",
-    "a reading corner in a library with daylight, the shelves far behind and blurred",
+# the room stays the avatar's own, only a little rearranged (user, 4 December 2026: «ми завжди в одній тій самій кімнаті…
+# міняємо трошки положення цього всього»)
+ROOM = (
+    "the camera stands a little to the side, so another part of the same room shows behind the person",
+    "the objects on the shelves and the desk are moved around, a plant or a lamp stands on the other side",
+    "a picture on the wall is moved, one or two small objects that fit the room are added",
+    "the chair and the desk are turned a little, the window or the door now shows at another place in the frame",
+    "the same room seen from a lower angle, the furniture behind arranged a little differently",
+    "a few things in the room are swapped for similar ones of the same style, the layout shifted a little",
 )
 LIGHTS = (
     "soft overcast daylight from a window at the side",
@@ -171,8 +168,8 @@ def looks(count: int, rng=None) -> list[str]:
     """Different settings, lights, clothes and cameras for the avatars of one run, none repeated while the lists last."""
     import random
     rng = rng or random.Random()
-    pools = [rng.sample(pool, len(pool)) for pool in (SETTINGS, LIGHTS, CLOTHES, CAMERAS)]
-    return ["\n".join((f"  Setting: {s[i % len(s)]}.", f"  Light: {l[i % len(l)]}.", f"  Clothes: {c[i % len(c)]}.",
+    pools = [rng.sample(pool, len(pool)) for pool in (ROOM, LIGHTS, CLOTHES, CAMERAS)]
+    return ["\n".join((f"  Room: the same room as in the first image (its walls, furniture and style), only rearranged a little: {s[i % len(s)]}.", f"  Light: {l[i % len(l)]}.", f"  Clothes: {c[i % len(c)]}.",
                        f"  Camera: {k[i % len(k)]}."))
             for i, (s, l, c, k) in ((i, pools) for i in range(count))]
 

@@ -73,13 +73,13 @@ class AvatarUniqueTest(unittest.TestCase):
         self.assertEqual(listing["avatars"][0]["made"][0]["name"], files[0].name)
         self.assertEqual(avatar_unique.file(CID, files[0].name), files[0])
 
-    def test_each_avatar_of_a_run_gets_its_own_setting(self):
+    def test_each_avatar_of_a_run_gets_its_own_room_changes(self):
         made = avatar_unique.looks(6)
         settings = [line.split("\n")[0] for line in made]
         self.assertEqual(len(set(settings)), 6)
         prompt = avatar_unique.brief("", [], made[0])
         self.assertIn(made[0], prompt)
-        self.assertIn("Avoid the stock", prompt)
+        self.assertIn("the same room as in the first image", prompt)
         self.assertIn("Never a black T-shirt", prompt)
         self.assertFalse([c for c in avatar_unique.CLOTHES if "black" in c])
         self.assertNotIn("{look}", prompt)
