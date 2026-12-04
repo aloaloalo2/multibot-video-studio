@@ -234,12 +234,28 @@ def owned(state: dict) -> bool:
     return 'claude' in command.lower()
 
 
+def youtube_version(project: dict) -> bool:
+    """A 24/7 stream goes to YouTube only when it has a YouTube export: an export for Stream Studio alone is not a video
+    for YouTube (user, 4 December 2026: «відкрилась… публікація… на Ютуб. Хоча для Ютуба версії тут немає… Це баг»)."""
+    try:
+        settings = store.read_channel_settings(store.get_channel_folder(project.get("channel_id")), {}) or {}
+    except (store.StudioError, OSError):
+        return True
+    if not settings.get("stream_24_7"):
+        return True
+    import export_queue
+    import stream_publish
+    return "youtube" in stream_publish.outputs(export_queue.recent_exports(project["id"], 400, project.get("episode_path")))
+
+
 def enqueue(pid: str) -> dict:
     """«Опублікувати» on the card: the episode waits for the publishing session, which listens with
     `tools/youtube_publish.py wait` (user, 19 November 2026: «просто відправити в Клод, щоб він опублікував»)."""
     project = store.load_project(pid)
     if (store.read_json(path(pid), {}) or {}).get('at'):
         raise store.StudioError('Цей випуск уже опубліковано', 409)
+    if not youtube_version(project):
+        raise store.StudioError('У трансляції немає версії для YouTube: її експорт зроблено лише для Stream Studio', 409)
     try:
         import stream_episode
         stream_episode.ensure_metadata(pid)

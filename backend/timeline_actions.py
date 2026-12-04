@@ -55,6 +55,24 @@ def apply_universal_action(project: dict, action: str, payload: dict) -> bool:
         if 'enabled' in payload:
             for key in limits:layer[key+'_enabled']=payload['enabled']
         return True
+    if action=='set_layer_tone':
+        # «Корекція» of a layer, the thumbnail's five sliders (user, 4 December 2026: «таку саму на таймлайн… ідентично»):
+        # brightness, shadows, highlights and contrast −100..100, sharpness 0..100; it takes the place of the older
+        # contrast, brightness and sharpness of the layer (engine/visual_effects.tone_filters)
+        layer=store.layer_by_id(project,str(payload.get('layer_id')))
+        if not any(c.get('kind') in {'video','image'} for c in layer['clips']): raise StudioError('На доріжці немає відео чи зображення')
+        if 'enabled' in payload and not isinstance(payload['enabled'],bool): raise StudioError('Невірний стан корекції')
+        if 'tone' in payload:
+            tone=payload['tone']
+            if not isinstance(tone,dict) or set(tone)-{'brightness','shadows','highlights','contrast','saturation','sharpness'}: raise StudioError('Невірні значення корекції')
+            current=dict(layer.get('tone') or {})
+            for key,value in tone.items():
+                low=0 if key=='sharpness' else -100
+                current[key]=round(store.finite_float(value,low,100,'Корекція має бути від −100 до 100'))
+            layer['tone']={k:v for k,v in current.items() if v}
+        if 'enabled' in payload:layer['tone_enabled']=payload['enabled']
+        for key in ('contrast','brightness','sharpness'):layer.pop(key+'_enabled',None)
+        return True
     if action=='set_layer_sharpness':   # with the contrast and brightness of a layer (user, 3 December 2026)
         layer=store.layer_by_id(project,str(payload.get('layer_id')))
         if not any(c.get('kind') in {'video','image'} for c in layer['clips']): raise StudioError('На доріжці немає відео чи зображення')

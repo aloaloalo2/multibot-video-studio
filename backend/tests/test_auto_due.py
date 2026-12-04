@@ -34,6 +34,22 @@ class AutoDueTest(unittest.TestCase):
         self.assertIsNone(auto_pipeline.due(self.project(finished=50.0), {}, 0, {'auto_export': 100.0, 'auto_publish': None}))
         self.assertIsNone(auto_pipeline.due(self.project(), {}, 0, {'auto_export': None, 'auto_publish': None}))
 
+    def test_a_stream_exported_for_stream_studio_alone_is_never_published_on_youtube(self):
+        # 4 December 2026: the fireplace stream went into the YouTube queue with only its Stream Studio export
+        import export_queue
+        import stream_publish
+        since = {'auto_export': None, 'auto_publish': 100.0}
+        with patch.object(store, 'get_channel_folder', return_value=self.root), \
+             patch.object(store, 'read_channel_settings', return_value={'stream_24_7': True}), \
+             patch.object(export_queue, 'recent_exports', return_value=[]):
+            with patch.object(stream_publish, 'outputs', return_value={'stream': '/s.mp4'}):
+                self.assertIsNone(auto_pipeline.due(self.project(), {}, 300.0, since))
+                with self.assertRaises(store.StudioError):
+                    with patch.object(store, 'load_project', return_value={'id': 'p', 'channel_id': 'c'}):
+                        published.enqueue('p')
+            with patch.object(stream_publish, 'outputs', return_value={'stream': '/s.mp4', 'youtube': '/y.mp4'}):
+                self.assertEqual(auto_pipeline.due(self.project(), {}, 300.0, since), 'publish')
+
     def test_kick_wakes_the_loop(self):
         auto_pipeline.WAKE.clear()
         auto_pipeline.kick()

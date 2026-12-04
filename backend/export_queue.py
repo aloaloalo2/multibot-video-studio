@@ -194,7 +194,7 @@ def save_job(job: dict) -> None:
             completion_notices.record(job)
         except (OSError, ValueError, store.StudioError) as error:
             print(f'Completion notice not saved: {error}', flush=True)
-        if job.get("status") == "done":
+        if job.get("status") in {"done", "complete"}:   # an export ends «complete»: «done» alone never woke the automation
             import auto_pipeline   # imported here: it starts exports through this module
             auto_pipeline.expect_publish(job["project_id"])   # its channel spins on until the publication is queued
             auto_pipeline.kick()   # the channel's «Автопублікація» takes the finished export now

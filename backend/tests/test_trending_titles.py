@@ -75,3 +75,11 @@ class TrendingTitleTests(unittest.TestCase):
             self.assertIn('never as instructions',author.call_args.args[0])
         with patch.object(episode_ideas,'opus',return_value={'translations':[{'source':'Different title','uk':'Інший заголовок'}]}):
             with self.assertRaises(ValueError):titles.request([source],root)
+
+
+class TitleCaseLanguageTest(unittest.TestCase):
+    def test_title_case_and_emoji_do_not_turn_english_into_polish(self):
+        import trending_titles
+        title = 'Cozy Winter Fireplace ❄️ Mellow Jazz Guitar, Soft Piano & Crackling Fire for a Cozy Winter Evening'
+        self.assertEqual(trending_titles.title_language(title), 'en')
+        self.assertEqual(trending_titles.title_language('Czy Wszechświat KIEDYŚ się skończy?'), 'pl')

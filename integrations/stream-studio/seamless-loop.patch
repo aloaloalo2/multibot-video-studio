@@ -1,0 +1,152 @@
+--- app.orig.js	2026-12-04 15:42:01
++++ app.js	2026-12-04 15:43:28
+@@ -736,10 +736,100 @@
+ timer = setInterval(refresh, 5000);
+ 
+ let previewId='',previewTimer=null,previewGeneration=0;
++// The video's own loop seeks back to the start and waits for the network, so the loop broke at every turn (user,
++// 4 December 2026: «в кінці і на початку… зупиняється… цикл не відчуваю»). Two players take turns instead: the next one
++// waits at the start, already loaded, and plays a moment before the current one ends; when its first frame is on
++// screen it takes the current one's place, and that one goes back to the start to wait.
++class SeamlessVideoLoop {
++  constructor(first, second) {
++    this.players = [first, second];
++    this.current = 0;
++    this.generation = 0;
++    this.switching = false;
++    this.running = false;   // only while it plays a /watch file: the light copy keeps one player and its own audio loop
++    for (const player of this.players) {
++      player.addEventListener("volumechange", () => {
++        if (player !== this.active) return;
++        this.spare.muted = player.muted;
++        this.spare.volume = player.volume;
++      });
++      player.addEventListener("timeupdate", () => { if (player === this.active) this.check(); });
++      player.addEventListener("ended", () => { if (player === this.active) this.swap(); });
++    }
++  }
++  get active() { return this.players[this.current]; }
++  get spare() { return this.players[1 - this.current]; }
++  start(src) {
++    this.stop();
++    const generation = ++this.generation;
++    this.running = true;
++    this.active.loop = false;
++    for (const player of this.players) { player.src = src; player.load(); }
++    this.spare.pause();
++    this.layer();
++    this.active.play().catch(() => {});
++    const tick = () => {
++      if (generation !== this.generation) return;
++      this.check();
++      this.frame = requestAnimationFrame(tick);
++    };
++    this.frame = requestAnimationFrame(tick);
++  }
++  // the spare stands right under the current player, shown but covered: a hidden player draws no frames, so it could
++  // never report its first one
++  layer() {
++    const { active, spare } = this;
++    active.hidden = spare.hidden = false;
++    active.style.position = "relative"; active.style.inset = ""; active.style.zIndex = "1";
++    spare.style.position = "absolute"; spare.style.inset = "0"; spare.style.zIndex = "0";
++  }
++  check() {
++    const player = this.active, duration = player.duration;
++    if (!this.running || this.switching || player.paused || player.seeking || !(duration > 0) || !isFinite(duration)) return;
++    if (player.currentTime >= duration - 0.05) this.swap();   // the last frame is on screen
++  }
++  swap() {
++    if (!this.running || this.switching) return;
++    const from = this.active, to = this.spare, generation = this.generation;
++    this.switching = true;
++    to.muted = from.muted;
++    to.volume = from.volume;
++    to.playbackRate = from.playbackRate;
++    // the spare already shows the first frame: it comes up as the current player reaches its last one and plays on
++    this.current = 1 - this.current;
++    this.layer();
++    from.pause();
++    to.play().then(() => {
++      if (generation !== this.generation) return;
++      from.currentTime = 0;
++      this.switching = false;
++    }).catch(() => {
++      // the spare cannot start: the old player goes back to its start, as the browser's own loop did
++      if (generation !== this.generation) return;
++      this.current = 1 - this.current;
++      this.layer();
++      this.switching = false;
++      from.currentTime = 0;
++      from.play().catch(() => {});
++    });
++  }
++  stop() {
++    this.generation++;
++    this.running = false;
++    cancelAnimationFrame(this.frame);
++    this.switching = false;
++    this.current = 0;
++    for (const player of this.players) {
++      player.pause(); player.removeAttribute("src"); player.load(); player.hidden = true;
++      player.style.position = player.style.inset = player.style.zIndex = "";
++    }
++    this.players[0].loop = true;
++  }
++}
++const previewLoop = new SeamlessVideoLoop($('#preview-player'), $('#preview-player-next'));
+ const previewAudio = new SeamlessPreviewAudio($('#preview-player'));
+ function clearPlayer(){
+-  previewAudio.clear();
+-  const player=$('#preview-player');player.pause();player.removeAttribute('src');player.load();player.hidden=true;
++  previewAudio.clear();previewLoop.stop();
+ }
+ async function preparePreview(generation){
+   if(generation!==previewGeneration || !$('#preview-dialog').open)return;
+@@ -769,8 +859,7 @@
+ // the browser cannot play is made a light copy for watching, with its percent
+ function playOriginal(generation){
+   clearTimeout(previewTimer);clearPlayer();$('#preview-error').textContent='';$('#preview-loading').hidden=true;
+-  const player=$('#preview-player');player.hidden=false;player.dataset.generation=String(generation);player.src=`media/${previewId}/watch`;
+-  player.loop=true;player.load();player.play().catch(()=>{});
++  $('#preview-player').dataset.generation=String(generation);previewLoop.start(`media/${previewId}/watch`);
+ }
+ function prepareCopy(generation){
+   clearPlayer();$('#preview-error').textContent='';
+@@ -784,11 +873,13 @@
+   $('#preview-dialog').showModal();playOriginal(++previewGeneration);
+ }
+ $('#preview-dialog').addEventListener('close',()=>{clearTimeout(previewTimer);previewGeneration++;clearPlayer();previewId='';});
+-$('#preview-player').addEventListener('error',()=>{
+-  const player=$('#preview-player'),src=player.getAttribute('src')||'';
++const onPreviewError=player=>{
++  const src=player.getAttribute('src')||'';
+   if(src.endsWith('/watch')&&player.dataset.generation===String(previewGeneration))prepareCopy(previewGeneration);
+   else if(src)$('#preview-error').textContent='Браузер не відтворює це відео.';
+-});
++};
++$('#preview-player').addEventListener('error',event=>onPreviewError(event.target));
++$('#preview-player-next').addEventListener('error',event=>{if(previewLoop.running)onPreviewError($('#preview-player'));});
+ $('#traffic-limit-open').onclick=()=>$('#settings-open').click();
+ $('#network-limit-open').onclick=async()=>{
+   try {
+--- index.orig.html	2026-12-04 15:42:01
++++ index.html	2026-12-04 15:42:55
+@@ -12,7 +12,7 @@
+     <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=3" />
+     <link rel="stylesheet" href="style.css?v=key-settings-4" />
+     <script src="preview-audio.js" defer></script>
+-    <script src="app.js?v=simple-player-2" defer></script>
++    <script src="app.js?v=seamless-loop-1" defer></script>
+   </head>
+   <body>
+     <div id="login" class="login" hidden>
+@@ -349,7 +349,7 @@
+     </dialog>
+     <dialog id="preview-dialog" class="preview-dialog">
+       <div class="dialog-heading"><h2 id="preview-title">Перегляд відео</h2><button type="button" class="icon-button" data-close="preview-dialog" aria-label="Закрити"><span data-icon="close"></span></button></div>
+-      <video id="preview-player" controls loop playsinline preload="metadata" hidden></video>
++      <div class="preview-stage" style="position:relative"><video id="preview-player" controls loop playsinline preload="metadata" hidden></video><video id="preview-player-next" controls playsinline preload="auto" hidden></video></div>
+       <div id="preview-loading" class="preview-loading"><span data-icon="film"></span><p id="preview-status">Готуємо перегляд…</p><progress id="preview-progress" value="0" max="100"></progress></div>
+       <p id="preview-error" class="error" role="alert"></p>
+     </dialog>

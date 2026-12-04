@@ -98,6 +98,7 @@ function bindThumbnailLogo(section,project,data,saved){
   (frame.thumbEdits||(frame.thumbEdits=new Set())).add({
     layer:()=>layer&&place?{x:place.x,y:place.y,width:place.width,...(logo.data?{image:logo.data}:{})}:null,
     done:()=>{keepWidth();close();},
+    discard:()=>close(),
   });
   const open=()=>{
     if(!logo||!item?.name||!picture())return;

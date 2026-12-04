@@ -13,3 +13,15 @@ test('stream workspace shows its thumbnail and opens the gallery',async()=>{
 test('stream workspace without a thumbnail offers creation',async()=>{
   const h=await build({preview:false});assert.equal(h.cover.children[0].textContent,'Створити прев’ю');h.cover.children[0].onclick();assert.deepEqual(h.called,['p']);
 });
+test('a video dropped on a stream with its music layer alone gets a layer of its own',async()=>{
+  // user, 4 December 2026: «закидаю відео і не закидається» — the stream had only «Музика», and the button did nothing
+  const tracks=[{id:'music-1',name:'Музика',clips:[]}],calls=[];
+  const ctx=vm.createContext({state:{project:{id:'p'}},layers:()=>tracks,status:()=>{},
+    uploadLocalMedia:async()=>({id:'a1',kind:'video',duration:12.5,name:'Loop.mp4'}),
+    action:async(type,payload)=>{calls.push([type,payload]);if(type==='add_layer')tracks.unshift({id:'video-1',name:payload.name,clips:[]});}});
+  vm.runInContext(source,ctx);
+  await ctx.addStreamVideo({name:'Loop.mp4'},'p',null);
+  assert.deepEqual(calls.map(c=>c[0]),['add_layer','add_clip']);
+  assert.equal(calls[0][1].to_index,0);
+  assert.equal(calls[1][1].layer_id,'video-1');assert.equal(calls[1][1].duration,12.5);
+});

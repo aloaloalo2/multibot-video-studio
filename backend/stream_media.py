@@ -87,7 +87,10 @@ LIVE_BITRATE = 23_600_000
 
 
 def live_rate_options(rate):
-    return ['-b:v', str(rate), '-minrate', str(rate), '-maxrate', str(rate), '-bufsize', str(rate * 2)]
+    # the buffer holds one second, not two: with two the keyframes of a short loop pushed a 4K export to 28.5 Mbit/s, past
+    # the 28 Mbit/s Stream Studio takes as it is, and the server encoded the whole video again (user, 4 December 2026:
+    # «чому це відео оптимізація? то ж це експорт був з відео кей»); with one it came out at 25.0
+    return ['-b:v', str(rate), '-minrate', str(rate), '-maxrate', str(rate), '-bufsize', str(rate)]
 
 
 LIVE_X265 = 'strict-cbr=1:hrd=1:vbv-init=1'

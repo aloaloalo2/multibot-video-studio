@@ -65,6 +65,8 @@ def build(project: dict, *, visual_only=False, include_transitions=True, code_st
                 rendered_clips[-1]['layer_brightness'] = float(layer.get('brightness_amount',1))
             if layer.get('sharpness_enabled') and kind in {'video','image'} and float(layer.get('sharpness_amount',0)) > 0:
                 rendered_clips[-1]['layer_sharpness'] = float(layer.get('sharpness_amount',0))
+            if layer.get('tone_enabled') and kind in {'video','image'} and any((layer.get('tone') or {}).values()):
+                rendered_clips[-1]['layer_tone'] = dict(layer['tone'])
             if clip.get("content_type") == "code":
                 # motion design written as code: the same runtime as the preview renders it to a video with alpha
                 import motion_code

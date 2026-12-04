@@ -127,7 +127,7 @@ def thumbnail_edit(h, m, body):
 def thumbnail_adjust(h, m, body):
     import thumbnail_logo as logo
     return h.json_response(logo.adjust(m.group(1), str(body.get("base") or ""), body.get("contrast", 0), body.get("brightness", 0),
-                                body.get("sharpness", 0)))
+                                body.get("sharpness", 0), body.get("shadows", 0), body.get("highlights", 0), body.get("saturation", 0)))
 
 
 @routes.post(PID + r"/thumbnail/choose")

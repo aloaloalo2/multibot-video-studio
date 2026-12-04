@@ -1,0 +1,158 @@
+--- static/app.js
++++ static/app.js
+@@ -337,9 +337,6 @@
+       v.status,
+     ),
+     [label, cls] = statuses[v.status] || [v.status, "neutral"];
+-  const saving = v.optimized_size
+-    ? Math.round((1 - v.optimized_size / v.size) * 100)
+-    : 0;
+   let actions = "";
+   if (ready)
+     actions = `<button class="button start" data-action="new-stream" data-id="${v.id}">${icon("radio")}Створити ефір</button><a class="icon-button" href="media/${v.id}/download" title="Завантажити оптимізоване відео" aria-label="Завантажити оптимізоване відео">${icon("download")}</a>`;
+@@ -362,13 +359,11 @@
+     </div>
+     <div class="video-body">
+       <h3 class="video-name" title="${esc(v.name)}">${esc(v.name)}</h3>
+-      <div class="video-meta">${m.width ? `<span>${m.width} × ${m.height}</span><span>·</span><span>${m.fps.toFixed(2).replace(/\.00$/, "")} fps</span><span>·</span><span>${esc(ready ? "H.265" : m.video_codec?.toUpperCase())}</span>` : "<span>Чекаємо на повний файл</span>"}</div>
+-      <div class="video-stats"><span>${ready ? `${bytes(v.optimized_size)} <span class="muted">із ${bytes(v.size)}</span>` : bytes(v.size)}</span><span class="saving">${ready ? (saving > 0 ? `−${saving}%` : "Перевірено") : ""}</span></div>
+-      ${active ? `<div class="video-stage">${esc(v.stage)} ${["optimizing", "verifying"].includes(v.status) ? Math.round(v.progress) + "%" : ""}</div><progress max="100" value="${v.progress}"></progress>` : ""}
+-      ${v.status === "uploading" ? `<div class="video-stage">Отримано ${bytes(v.received)}. Для перерваного завантаження видали чернетку та обери файл знову.</div>` : ""}
++      <div class="video-meta">${m.width ? `<span>${m.width} × ${m.height}</span><span>·</span><span>${m.fps.toFixed(2).replace(/\.00$/, "")} fps</span><span>·</span><span>${bytes(ready ? v.optimized_size : v.size)}</span>` : "<span>Чекаємо на повний файл</span>"}</div>
++      ${active ? `<div class="video-stage">${esc(v.stage)} ${v.status === "cancelling" ? "" : Math.round(v.progress || 0) + "%"}</div><progress max="100" value="${v.progress}"></progress>` : ""}
++      ${v.status === "uploading" ? `<div class="video-stage">Завантаження ${v.size ? Math.floor((100 * (v.received || 0)) / v.size) : 0}%</div><progress max="100" value="${v.size ? (100 * (v.received || 0)) / v.size : 0}"></progress>` : ""}
+       ${v.error ? `<p class="video-error">${esc(v.error)}</p>` : ""}
+       <div class="video-actions">${actions}${canDelete ? `<button class="icon-button" data-action="delete-media" data-id="${v.id}" title="Видалити відео" aria-label="Видалити відео">${icon("trash")}</button>` : ""}</div>
+-      ${ready ? `<p class="video-stage" title="Оцінка для однієї безперервної трансляції. Службовий трафік додається окремо.">${(o.bitrate / 1e6).toFixed(2)} Мбіт/с · ≈ ${bytes((o.bitrate / 8) * 86400, true)}/добу<br>≈ ${bytes((o.bitrate / 8) * 86400 * 30, true)}/місяць (30 днів)</p>` : ""}
+     </div>
+   </article>`;
+ }
+@@ -556,8 +551,6 @@
+       const percent = Math.round((offset / file.size) * 100);
+       $("#upload-progress").value = percent;
+       $("#upload-percent").textContent = percent + "%";
+-      $("#upload-status").textContent =
+-        `${bytes(offset)} із ${bytes(file.size)}`;
+     }
+     await api(`media/${start.id}/complete`, { method: "POST" });
+     $("#upload-dialog").close();
+@@ -760,10 +753,10 @@
+       player.loop=true;player.load();player.play().catch(()=>{});
+     } else if(result.status==='error') {
+       $('#preview-loading').hidden=true;
+-      $('#preview-error').textContent=result.error||'Не вдалося підготувати сумісний перегляд. Спробуй вихідну роздільність.';
++      $('#preview-error').textContent=result.error||'Не вдалося підготувати перегляд.';
+     } else {
+       $('#preview-progress').value=result.progress||0;
+-      $('#preview-status').textContent=result.status==='queued'?'Перегляд у черзі. Дочекайся завершення поточної обробки.':`Готуємо сумісний перегляд… ${Math.round(result.progress||0)}%`;
++      $('#preview-status').textContent=result.status==='queued'?'Перегляд у черзі… 0%':`Готуємо перегляд… ${Math.round(result.progress||0)}%`;
+       previewTimer=setTimeout(()=>preparePreview(generation),2000);
+     }
+   } catch(error){
+@@ -772,30 +765,29 @@
+     $('#preview-loading').hidden=true;
+   }
+ }
+-function selectPreviewQuality(){
+-  clearTimeout(previewTimer);const generation=++previewGeneration;clearPlayer();
+-  $('#preview-error').textContent='';
+-  if($('#preview-quality').value==='original') {
+-    $('#preview-loading').hidden=true;
+-    const player=$('#preview-player');player.hidden=false;player.src=`media/${previewId}/watch`;
+-    player.loop=true;player.load();player.play().catch(()=>{});
+-  } else {
+-    $('#preview-loading').hidden=false;
+-    $('#preview-progress').value=0;
+-    $('#preview-status').textContent='Готуємо сумісний перегляд…';
+-    preparePreview(generation);
+-  }
++// one Play: the video itself at its own resolution, at once (user, 4 December 2026: «просто play і все»); only a file
++// the browser cannot play is made a light copy for watching, with its percent
++function playOriginal(generation){
++  clearTimeout(previewTimer);clearPlayer();$('#preview-error').textContent='';$('#preview-loading').hidden=true;
++  const player=$('#preview-player');player.hidden=false;player.dataset.generation=String(generation);player.src=`media/${previewId}/watch`;
++  player.loop=true;player.load();player.play().catch(()=>{});
+ }
++function prepareCopy(generation){
++  clearPlayer();$('#preview-error').textContent='';
++  $('#preview-loading').hidden=false;$('#preview-progress').value=0;$('#preview-status').textContent='Готуємо перегляд… 0%';
++  preparePreview(generation);
++}
+ function openPreview(id){
+   previewAudio.unlock();
+-  previewId=id;$('#preview-quality').value='compatible';
++  previewId=id;
+   $('#preview-title').textContent=data.media.find(v=>v.id===id)?.name||'Перегляд відео';
+-  $('#preview-dialog').showModal();selectPreviewQuality();
++  $('#preview-dialog').showModal();playOriginal(++previewGeneration);
+ }
+ $('#preview-dialog').addEventListener('close',()=>{clearTimeout(previewTimer);previewGeneration++;clearPlayer();previewId='';});
+-$('#preview-quality').addEventListener('change',selectPreviewQuality);
+ $('#preview-player').addEventListener('error',()=>{
+-  if($('#preview-player').getAttribute('src'))$('#preview-error').textContent='Браузер не відтворює цей формат. Обери сумісний перегляд 720p.';
++  const player=$('#preview-player'),src=player.getAttribute('src')||'';
++  if(src.endsWith('/watch')&&player.dataset.generation===String(previewGeneration))prepareCopy(previewGeneration);
++  else if(src)$('#preview-error').textContent='Браузер не відтворює це відео.';
+ });
+ $('#traffic-limit-open').onclick=()=>$('#settings-open').click();
+ $('#network-limit-open').onclick=async()=>{
+--- static/index.html
++++ static/index.html
+@@ -12,7 +12,7 @@
+     <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=3" />
+     <link rel="stylesheet" href="style.css?v=key-settings-4" />
+     <script src="preview-audio.js" defer></script>
+-    <script src="app.js?v=single-optimize-1" defer></script>
++    <script src="app.js?v=simple-player-2" defer></script>
+   </head>
+   <body>
+     <div id="login" class="login" hidden>
+@@ -228,27 +228,6 @@
+ 
+         <section id="library-page" data-page="library" hidden>
+           <div id="library-grid" class="video-grid"></div>
+-          <details class="help">
+-            <summary>Як працює оптимізація?</summary>
+-            <p>
+-              H.265, AAC, ключові кадри кожні 2 секунди. «Збалансований»
+-              зберігає більше деталей, «Компактний» сильніше стискає. Бітрейт
+-              залежить від складності картинки, для 4K обмежений до 24 Мбіт/с
+-              разом зі звуком. Абсолютний мінімум без втрати якості недосяжний.
+-            </p>
+-            <p>
+-              Кодеки, тривалість, роздільність і весь файл перевіряються перед
+-              допуском до ефіру. Якщо файл уже підходить, підготовка
+-              відбувається без повторного стиснення. HDR зараз не підтримується.
+-              YouTube рекомендує CBR; цей профіль використовує обмежений VBR для
+-              економії розміру. Перед постійним ефіром перевір стан потоку в
+-              YouTube Studio.
+-            </p>
+-            <p>
+-              Оптимізація 4K на одному ядрі може тривати довго. Працює одна
+-              задача з низьким пріоритетом.
+-            </p>
+-          </details>
+         </section>
+ 
+         <section id="streams-page" data-page="streams" hidden>
+@@ -294,9 +273,6 @@
+             ><b id="upload-percent">0%</b>
+           </div>
+           <progress id="upload-progress" max="100" value="0"></progress>
+-          <p class="small muted">
+-            Під час завантаження залиш цю сторінку відкритою.
+-          </p>
+         </div>
+         <p id="upload-error" class="error" role="alert"></p>
+         <button type="submit" id="upload-submit" class="button primary wide">
+@@ -374,9 +350,7 @@
+     <dialog id="preview-dialog" class="preview-dialog">
+       <div class="dialog-heading"><h2 id="preview-title">Перегляд відео</h2><button type="button" class="icon-button" data-close="preview-dialog" aria-label="Закрити"><span data-icon="close"></span></button></div>
+       <video id="preview-player" controls loop playsinline preload="metadata" hidden></video>
+-      <div id="preview-loading" class="preview-loading"><span data-icon="film"></span><p id="preview-status">Готуємо сумісний перегляд…</p><progress id="preview-progress" value="0" max="100"></progress></div>
+-      <div class="preview-controls"><label class="preview-quality-label">Якість<select id="preview-quality"><option value="compatible">Сумісний перегляд · до 720p</option><option value="original">Вихідна роздільність</option></select></label></div>
+-      <p class="small muted">Повторення стосується перегляду. Передача на YouTube завжди зациклена й використовує оптимізований файл у вихідній роздільності. Увімкнення перегляду не запускає ефір.</p>
++      <div id="preview-loading" class="preview-loading"><span data-icon="film"></span><p id="preview-status">Готуємо перегляд…</p><progress id="preview-progress" value="0" max="100"></progress></div>
+       <p id="preview-error" class="error" role="alert"></p>
+     </dialog>
+     <div id="toast" class="toast" role="status" hidden></div>

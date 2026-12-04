@@ -4,7 +4,10 @@ function isUniversal(){return Number(state.project?.schema_version)>=2;}
 function layers(){return isUniversal()?(state.project.tracks || []).filter(track=>track.type==='universal'):[];}
 // The timeline reads like any editor: the higher a row, the higher its layer in the picture, and the sound rows, which
 // sit in no layer of the picture, go under all of them (user, 30 October 2026).
-function soundOnlyLayer(layer){return ((layer.clips || []).length>0&&layer.clips.every(clip=>clip.kind==='audio'))||((layer.clips||[]).length===0&&layer.name==='Музика'&&typeof streamWorkspaceMode==='function'&&streamWorkspaceMode());}
+// a stream's picture layer: not its music, not a sound track («Звуки», «Звуки 2») and no sound on it (user, 4 December
+// 2026: an empty new sound track took the video's «＋ Додати відео» over its own label)
+function streamPictureLayer(item){return item.name!=='Музика'&&!/^Звук/.test(item.name||'')&&!(item.clips||[]).some(clip=>clip.kind==='audio');}
+function soundOnlyLayer(layer){return ((layer.clips || []).length>0&&layer.clips.every(clip=>clip.kind==='audio'))||((layer.clips||[]).length===0&&(layer.name==='Музика'||/^Звук/.test(layer.name||''))&&typeof streamWorkspaceMode==='function'&&streamWorkspaceMode());}
 function timelineRowOrder(list){const top=[...list].reverse();return [...top.filter(layer=>!soundOnlyLayer(layer)),...top.filter(soundOnlyLayer)];}
 function universalClips(){return layers().flatMap(layer=>layer.clips || []);}
 function universalSelection(){for(const layer of layers()){const clip=(layer.clips || []).find(item=>item.id===state.selected);if(clip)return {clip,layer};}return null;}
@@ -87,6 +90,29 @@ function layerTime(event,lane){const rect=lane.getBoundingClientRect();return ti
 
 function selectUniversalClip(id,seek=false){const chosen=universalClips().find(clip=>clip.id===id);if(!chosen)return;state.selectedTransition=null;state.selectedStack=null;state.selected=id;state.activeLayer=layers().find(layer=>(layer.clips || []).some(clip=>clip.id===id))?.id || state.activeLayer;state.replaceMode=false;if(seek)state.playhead=seconds(chosen.start);renderTimeline();renderInspector();renderPreview();status(`Вибрано кліп «${clipLabel(chosen)}».`);}
 
+// a layer's «Корекція» as the export draws it (engine/visual_effects.tone_filters, user 4 December 2026: «таку саму на
+// таймлайн… ідентично»): the tone curve as a table, contrast on the lightness alone, and an unsharp mask (the picture plus
+// three times, at 100, its difference from a blur of one pixel of the frame, scaled to the size the frame is shown at)
+function layerToneCurve(tone){
+  const gain=2**((tone.brightness||0)/50),sh=(tone.shadows||0)/100,hi=(tone.highlights||0)/100,clamp=v=>Math.min(1,Math.max(0,v));
+  return Array.from({length:256},(_,i)=>{let y=Math.min(1,i/255*gain);y=clamp(y+sh*1.6*y*(1-y)**2);return Math.floor(255*clamp(y+hi*1.6*y*y*(1-y))+.5)/255;});
+}
+function layerToneFilter(tone,scale){
+  const b=Number(tone.brightness)||0,sh=Number(tone.shadows)||0,hi=Number(tone.highlights)||0,c=Number(tone.contrast)||0,sat=Number(tone.saturation)||0,sharp=Number(tone.sharpness)||0;
+  const id='stream-layer-tone-'+[b,sh,hi,c,sat,sharp,Math.round(scale*1000)].join('_').replace(/-/g,'m');
+  if(!document.getElementById(id)){
+    const ns='http://www.w3.org/2000/svg';let svg=document.getElementById('stream-contrast-defs');
+    if(!svg){svg=document.createElementNS(ns,'svg');svg.id='stream-contrast-defs';svg.setAttribute('width','0');svg.setAttribute('height','0');svg.style.position='absolute';document.body.append(svg);}
+    const filter=document.createElementNS(ns,'filter');filter.id=id;filter.setAttribute('color-interpolation-filters','sRGB');filter.setAttribute('x','0');filter.setAttribute('y','0');filter.setAttribute('width','1');filter.setAttribute('height','1');
+    let parts='';
+    if(b||sh||hi){const table=layerToneCurve(tone).map(v=>v.toFixed(5)).join(' ');parts+=`<feComponentTransfer><feFuncR type="table" tableValues="${table}"/><feFuncG type="table" tableValues="${table}"/><feFuncB type="table" tableValues="${table}"/></feComponentTransfer>`;}
+    if(c){const k=c/100,w=[.299,.587,.114],rows=[];for(let i=0;i<3;i++)rows.push(...w.map((weight,j)=>(i===j?1:0)+k*weight),0,-.5*k);rows.push(0,0,0,1,0);parts+=`<feColorMatrix type="matrix" values="${rows.map(v=>v.toFixed(5)).join(' ')}"/>`;}
+    if(sat){const f=1+sat/100,w=[.299,.587,.114],rows=[];for(let i=0;i<3;i++)rows.push(...w.map((weight,j)=>(1-f)*weight+(i===j?f:0)),0,0);rows.push(0,0,0,1,0);parts+=`<feColorMatrix type="matrix" values="${rows.map(v=>v.toFixed(5)).join(' ')}"/>`;}
+    if(sharp>0){const a=3*sharp/100;parts+=`<feComponentTransfer result="toned"/><feGaussianBlur in="toned" stdDeviation="${Math.max(.01,scale).toFixed(4)}" edgeMode="duplicate" result="blur"/><feComposite in="toned" in2="blur" operator="arithmetic" k1="0" k2="${(1+a).toFixed(4)}" k3="${(-a).toFixed(4)}" k4="0"/>`;}
+    filter.innerHTML=parts||'<feComponentTransfer/>';svg.append(filter);
+  }
+  return `url(#${id})`;
+}
 function layerContrastFilter(amount){
   const value=Math.max(.5,Math.min(2,Number(amount)||1)),id='stream-layer-contrast-'+Math.round(value*100);
   if(!document.getElementById(id)){
@@ -116,24 +142,32 @@ function addStreamLayerMenu(heading,layer){
   const button=document.createElement('button');button.type='button';button.className='stack-menu-button';button.textContent='⋮';button.setAttribute('aria-label','Дії доріжки '+layer.name);
   button.onclick=event=>{event.stopPropagation();closeStackMenu();const menu=document.createElement('div');menu.className='stack-context-menu';menu.setAttribute('role','menu');
     if((layer.clips||[]).some(clip=>clip.kind==='video'||clip.kind==='image')){
-      // «Корекція»: one switch that opens contrast, brightness and sharpness right in the menu (user, 3 December 2026:
-      // «щоб це переключатель був, різкість туди додав… і так само там настроїти»)
-      const on=!!(layer.contrast_enabled||layer.brightness_enabled||layer.sharpness_enabled);
+      // «Корекція»: one switch that opens the thumbnail's five sliders right in the menu (user, 3 December 2026: «щоб це
+      // переключатель був»; 4 December 2026: «яскраві тіні, світло, контраст, різкість… таку саму на таймлайн»)
+      const older=!layer.tone&&(layer.contrast_enabled||layer.brightness_enabled||layer.sharpness_enabled);   // a layer set before: its values carried over
+      const tone={...(layer.tone||(older?{brightness:Math.round(50*Math.log2(Number(layer.brightness_amount ?? 1))),contrast:Math.round((Number(layer.contrast_amount ?? 1)-1)*100),sharpness:Math.round(Number(layer.sharpness_amount ?? 0)*100)}:{}))};
+      const on=!!(layer.tone_enabled||older);
       const row=document.createElement('button');row.type='button';row.className='stream-correction-toggle';row.setAttribute('role','menuitemcheckbox');row.setAttribute('aria-checked',String(on));
       row.innerHTML='<span>Корекція</span><i aria-hidden="true"></i>';menu.append(row);
       const controls=document.createElement('div');controls.className='stream-correction-controls';controls.hidden=!on;menu.append(controls);
-      const sliders=[['contrast','Контраст',50,200,layer.contrast_amount ?? 1],['brightness','Яскравість',50,150,layer.brightness_amount ?? 1],['sharpness','Різкість',0,100,layer.sharpness_amount ?? 0]].map(([key,label,min,max,amount])=>{
-        const line=document.createElement('label');line.className='stream-correction-row';
-        line.innerHTML=`<span>${label}</span><input type="range" min="${min}" max="${max}" step="1" value="${Math.round(Number(amount)*100)}" aria-label="${label}"><output>${Math.round(Number(amount)*100)}%</output>`;
+      const save=enabled=>action('set_layer_tone',{layer_id:layer.id,enabled,tone:{brightness:0,shadows:0,highlights:0,contrast:0,saturation:0,sharpness:0,...tone}},enabled?'Корекцію змінено.':'Корекцію вимкнено.');
+      const local=()=>{const current=layers().find(item=>item.id===layer.id);if(current){current.tone={...tone};current.tone_enabled=true;for(const key of ['contrast','brightness','sharpness'])delete current[key+'_enabled'];renderPreview();}};
+      for(const [key,label,min] of [['brightness','Яскравість',-100],['shadows','Тіні',-100],['highlights','Світло',-100],['contrast','Контраст',-100],['saturation','Насиченість',-100],['sharpness','Різкість',0]]){
+        const line=document.createElement('label');line.className='stream-correction-row';const value=Math.round(Number(tone[key])||0);
+        const shown=v=>(v>0?'+':'')+v;
+        line.innerHTML=`<span>${label}</span><input type="range" min="${min}" max="100" step="1" value="${value}" aria-label="${label}" title="Подвійний клік повертає 0"><output>${shown(value)}</output>`;
         controls.append(line);const range=line.querySelector('input'),out=line.querySelector('output');
-        const amountOf=()=>Number(range.value)/100;
-        range.oninput=()=>{out.textContent=range.value+'%';const current=layers().find(item=>item.id===layer.id);if(current){current[key+'_amount']=amountOf();current[key+'_enabled']=true;renderPreview();}};
-        range.onchange=async()=>{try{await action('set_layer_correction',{layer_id:layer.id,enabled:true,[key]:amountOf()},'Корекцію змінено.');}catch(error){status(error.message,true);}};
-        range.ondblclick=()=>{range.value=key==='sharpness'?'0':'100';range.oninput();range.onchange();};   // back to the picture as it is
-        return [key,amountOf];
-      });
-      row.onclick=async()=>{const enabled=row.getAttribute('aria-checked')!=='true';row.setAttribute('aria-checked',String(enabled));controls.hidden=!enabled;
-        try{await action('set_layer_correction',{layer_id:layer.id,enabled,...Object.fromEntries(sliders.map(([key,get])=>[key,get()]))},enabled?'Корекцію увімкнено.':'Корекцію вимкнено.');}
+        range.oninput=()=>{tone[key]=Number(range.value);out.textContent=shown(tone[key]);if(typeof rememberTone==='function')rememberTone(tone);local();};
+        range.onchange=async()=>{try{await save(true);}catch(error){status(error.message,true);}};
+        range.ondblclick=()=>{range.value='0';range.oninput();range.onchange();};   // back to the picture as it is
+      }
+      // five sliders make the menu tall: opened, it moves up to stay inside the window
+      const fit=()=>requestAnimationFrame(()=>{if(menu.isConnected)menu.style.top=Math.max(8,Math.min(parseFloat(menu.style.top)||0,innerHeight-menu.offsetHeight-8))+'px';});
+      row.onclick=async()=>{const enabled=row.getAttribute('aria-checked')!=='true';row.setAttribute('aria-checked',String(enabled));controls.hidden=!enabled;fit();
+        // a layer switched on with nothing set yet takes the sliders set last (thumbnail-menu.js rememberedTone)
+        if(enabled&&!Object.values(tone).some(Boolean)&&typeof rememberedTone==='function'){Object.assign(tone,rememberedTone());
+          controls.querySelectorAll('input').forEach((range,index)=>{const key=['brightness','shadows','highlights','contrast','saturation','sharpness'][index];range.value=String(tone[key]);range.nextElementSibling.textContent=(tone[key]>0?'+':'')+tone[key];});local();}
+        try{await save(enabled);}
         catch(error){row.setAttribute('aria-checked',String(!enabled));controls.hidden=enabled;status(error.message,true);}};
     }
     for(const [label,run] of [['Перейменувати',()=>renameUniversalLayer(layer)],['Прибрати доріжку',()=>removeUniversalLayer(layer)]]){const item=document.createElement('button');item.type='button';item.textContent=label;item.setAttribute('role','menuitem');item.disabled=label==='Прибрати доріжку'&&layers().length===1;item.onclick=()=>{closeStackMenu();run();};menu.append(item);}
@@ -257,7 +291,7 @@ function renderUniversalTimeline(){
     heading.append(name);addLayerEyeControl(heading,layer);addLayerSoundControl(heading,layer);if(typeof addLayerDubControl==='function')addLayerDubControl(heading,layer);
     if(stream){row.classList.add('stream-layer-row');heading.classList.add('stream-layer-heading');name.classList.add('stack-title');addStreamLayerMenu(heading,layer);}else heading.append(controls);
     const lane=document.createElement('div');lane.className='track-lane universal-lane';lane.style.width=width+'px';lane.dataset.layerId=layer.id;
-    if(typeof streamWorkspaceMode==='function'&&streamWorkspaceMode()&&index===layers().findIndex(item=>item.name!=='Музика')&&!(layer.clips||[]).length&&!state.expandedGroup){
+    if(typeof streamWorkspaceMode==='function'&&streamWorkspaceMode()&&index===layers().findIndex(streamPictureLayer)&&!(layer.clips||[]).length&&!state.expandedGroup){
       name.remove();controls.remove();const add=document.createElement('button');add.type='button';add.className='stream-layer-add';add.textContent='＋ Додати відео';
       const file=document.createElement('input');file.type='file';file.accept='video/*';file.hidden=true;
       const pid=state.project.id,layerId=layer.id;
@@ -270,16 +304,16 @@ function renderUniversalTimeline(){
       heading.prepend(add,file);
     }
     if(stream&&/^Звук/.test(layer.name)&&!(layer.clips||[]).length&&!state.expandedGroup){
-      name.remove();const add=document.createElement('button');add.type='button';add.className='stream-layer-add';add.textContent='＋ Додати звук';
+      name.remove();const add=document.createElement('button');add.type='button';add.className='stream-layer-add';add.textContent='＋ Звукова доріжка';
       const file=document.createElement('input');file.type='file';file.accept='audio/*,.mp3,.wav,.m4a,.flac';file.hidden=true;const pid=state.project.id,layerId=layer.id;
       add.onclick=event=>{event.stopPropagation();openStreamSoundMenu(add,pid,layerId,()=>file.click());};
       file.onchange=async()=>{const chosen=file.files?.[0];file.value='';if(!chosen||state.project?.id!==pid)return;add.disabled=true;try{const asset=await uploadLocalMedia(chosen);await placeStreamMusic(asset,pid,layerId,asset?.name||chosen.name);}catch(error){status(error.message,true);}finally{add.disabled=false;}};
       heading.prepend(add,file);
     }
     if(stream&&layer.name==='Музика'&&!(layer.clips||[]).length&&!state.expandedGroup){
-      name.remove();const add=document.createElement('button');add.type='button';add.className='stream-layer-add';add.textContent='＋ Додати музику';
+      name.remove();const add=document.createElement('button');add.type='button';add.className='stream-layer-add';add.textContent='＋ Звукова доріжка';
       const file=document.createElement('input');file.type='file';file.accept='audio/*,.mp3,.wav,.m4a';file.hidden=true;const pid=state.project.id,layerId=layer.id;
-      add.onclick=event=>{event.stopPropagation();if(typeof openStreamMusicPicker==='function')openStreamMusicPicker(add,pid,layerId,()=>file.click());else file.click();};   // the studio's music library first (frontend/stream-music.js)
+      add.onclick=event=>{event.stopPropagation();openStreamSoundMenu(add,pid,layerId,()=>file.click());};   // the same menu as a new sound track: generated sounds, the music library, a file (user, 4 December 2026)
       file.onchange=async()=>{const chosen=file.files?.[0];file.value='';if(!chosen||state.project?.id!==pid)return;add.disabled=true;try{const asset=await uploadLocalMedia(chosen);await placeStreamMusic(asset,pid,layerId,asset?.name||chosen.name);}catch(error){status(error.message,true);}finally{add.disabled=false;}};
       heading.prepend(add,file);
     }
@@ -322,6 +356,22 @@ function renderUniversalTimeline(){
     lane.addEventListener('dragleave',event=>{if(!lane.contains(event.relatedTarget))lane.classList.remove('drop-lane');});
     lane.addEventListener('drop',event=>dropOnUniversalLane(event,lane));
     row.append(heading,lane);tracks.append(row);
+  }
+  // a stream with its music alone still offers its video row: «＋ Додати відео» makes the layer when the video comes
+  // (user, 4 December 2026: «хай додає коли ролик додаю»)
+  if(typeof streamWorkspaceMode==='function'&&streamWorkspaceMode()&&!state.expandedGroup&&!layers().some(streamPictureLayer)){
+    const row=document.createElement('div');row.className='track-row universal-row stream-layer-row';
+    const heading=document.createElement('div');heading.className='layer-heading stream-layer-heading';
+    const add=document.createElement('button');add.type='button';add.className='stream-layer-add';add.textContent='＋ Додати відео';
+    const file=document.createElement('input');file.type='file';file.accept='video/*';file.hidden=true;const pid=state.project.id;
+    const take=chosen=>{if(!chosen||state.project?.id!==pid||add.disabled)return;add.disabled=true;
+      addStreamVideo(chosen,pid,null).catch(error=>status(error.message,true)).finally(()=>{add.disabled=false;});};
+    add.addEventListener('click',event=>{event.stopPropagation();file.click();});
+    file.addEventListener('change',()=>{const chosen=file.files?.[0];file.value='';take(chosen);});
+    if(typeof streamVideoDropTarget==='function'){streamVideoDropTarget(add,take);}
+    const lane=document.createElement('div');lane.className='track-lane universal-lane';lane.style.width=width+'px';
+    if(typeof streamVideoDropTarget==='function')streamVideoDropTarget(lane,take);
+    heading.append(add,file);row.append(heading,lane);tracks.prepend(row);
   }
   for(const entry of soundRows.sort((a,b)=>(a.soundFamily==='sfx')-(b.soundFamily==='sfx')))tracks.append(soundLane(entry));
 }
@@ -601,8 +651,8 @@ function renderUniversalPreview(){
     const baseX=Number(clip.x ?? .5),baseY=Number(clip.y ?? .5),moving=(clip.keyframes||[]).length>0||values.x!==baseX||values.y!==baseY;
     // what does not move with time is written when the clip, the frame's size or the picture's own size changed, not on every
     // screen refresh (each write is a style recalculation of the node)
-    const contrastLayer=layers().find(layer=>(layer.clips||[]).some(item=>item.id===clip.id)),contrast=contrastLayer?.contrast_enabled?Number(contrastLayer.contrast_amount ?? 1.15):1,brightness=contrastLayer?.brightness_enabled?Number(contrastLayer.brightness_amount ?? 1):1,sharpness=contrastLayer?.sharpness_enabled?Number(contrastLayer.sharpness_amount ?? 0):0;
-    const text=wrapper._text,image=wrapper._image,look=frameWidth+'|'+(image?image.naturalWidth+'x'+image.complete:'')+'|'+contrast+'|'+brightness+'|'+sharpness;
+    const contrastLayer=layers().find(layer=>(layer.clips||[]).some(item=>item.id===clip.id)),tone=contrastLayer?.tone_enabled&&Object.values(contrastLayer.tone||{}).some(Boolean)?contrastLayer.tone:null,contrast=contrastLayer?.contrast_enabled?Number(contrastLayer.contrast_amount ?? 1.15):1,brightness=contrastLayer?.brightness_enabled?Number(contrastLayer.brightness_amount ?? 1):1,sharpness=contrastLayer?.sharpness_enabled?Number(contrastLayer.sharpness_amount ?? 0):0;
+    const text=wrapper._text,image=wrapper._image,look=frameWidth+'|'+(image?image.naturalWidth+'x'+image.complete:'')+'|'+contrast+'|'+brightness+'|'+sharpness+'|'+JSON.stringify(tone);
     if(wrapper._styledClip!==clip||wrapper._styledLook!==look){
       wrapper._styledClip=clip;wrapper._styledLook=look;
       wrapper.style.left=(baseX*100)+'%';wrapper.style.top=(baseY*100)+'%';
@@ -616,6 +666,7 @@ function renderUniversalPreview(){
       if(contrast!==1){const media=wrapper.querySelector('img,video,canvas');if(media)media.style.filter=(media.style.filter==='none'?'':media.style.filter+' ')+layerContrastFilter(contrast);}
       if(brightness!==1){const media=wrapper.querySelector('img,video,canvas');if(media)media.style.filter=(!media.style.filter||media.style.filter==='none'?'':media.style.filter+' ')+`brightness(${brightness})`;}
       if(sharpness>0){const media=wrapper.querySelector('img,video,canvas');if(media)media.style.filter=(!media.style.filter||media.style.filter==='none'?'':media.style.filter+' ')+layerSharpnessFilter(sharpness);}
+      if(tone){const media=wrapper.querySelector('img,video,canvas');if(media)media.style.filter=(!media.style.filter||media.style.filter==='none'?'':media.style.filter+' ')+layerToneFilter(tone,frameWidth/Number(state.project.width||1920));}
     }
     // a moving text is one layer the compositor scales: drawn anew at every scale, its glyphs snapped to whole pixels and
     // the text shook (user, 2 December 2026, Karl frame 3: «текст… дрожить… округляються ці пікселі»)
@@ -751,6 +802,9 @@ function openStreamRowMenu(anchor){
   const sounds=layers().filter(item=>/^Звук/.test(item.name)).length,pictures=layers().filter(item=>!(item.clips||[]).some(c=>c.kind==='audio')&&item.name!=='Музика'&&!/^Звук/.test(item.name)).length;
   for(const [label,name,note] of [['🔊 Звукова доріжка',sounds?`Звуки ${sounds+1}`:'Звуки','Звукову доріжку додано: виберіть звук у ній.'],['🎞 Відеодоріжка',`Шар ${pictures+1}`,'Відеодоріжку додано.']]){
     const item=document.createElement('button');item.type='button';item.setAttribute('role','menuitem');item.textContent=label;
-    item.onclick=()=>{closeStackMenu();action('add_layer',{name},note).catch(()=>{});};menu.append(item);}
+    // a sound track goes to the bottom of the timeline, under every picture (user, 4 December 2026: «додається зверху,
+    // хоча має знизу»); a video track goes on top as before
+    const sound=/^Звук/.test(name);
+    item.onclick=()=>{closeStackMenu();action('add_layer',sound?{name,to_index:0}:{name},note).catch(()=>{});};menu.append(item);}
   document.body.append(menu);const rect=anchor.getBoundingClientRect();menu.style.left=Math.min(window.innerWidth-menu.offsetWidth-8,rect.left)+'px';menu.style.top=Math.min(window.innerHeight-menu.offsetHeight-8,rect.bottom+4)+'px';
 }

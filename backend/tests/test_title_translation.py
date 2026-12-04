@@ -42,6 +42,26 @@ class TitleTranslationTest(unittest.TestCase):
         with patch.object(store,'list_channels',return_value=[]):
             self.assertEqual(translation.options()['languages'],[])
 
+    def test_a_translation_over_100_characters_is_asked_once_to_be_shorter(self):
+        long='Уютный зимний камин ❄️ Мягкая джазовая гитара, нежное пианино и треск огня для уютного зимнего вечера'
+        short='Уютный зимний камин ❄️ Мягкий джаз на гитаре, нежное пианино и треск огня зимним вечером'
+        answers=[{'title':long},{'title':short}]
+        prompts=[]
+        def generate(prompt,root,identity,**kwargs):
+            prompts.append(prompt);return answers[len(prompts)-1]
+        body={**self.body,'title':'Cozy Winter Fireplace ❄️ Mellow Jazz Guitar, Soft Piano & Crackling Fire for a Cozy Winter Evening','language':'ru'}
+        with patch.object(episode_ideas,'deepseek',side_effect=generate):
+            result=translation.translate(body)
+        self.assertEqual(result['title'],short)
+        self.assertEqual(len(prompts),2)
+        self.assertIn(f'has {len(long)} characters',prompts[1])
+
+    def test_a_second_too_long_answer_is_refused_without_a_third_request(self):
+        with patch.object(episode_ideas,'deepseek',return_value={'title':'x'*120}) as author:
+            with self.assertRaises(store.StudioError):
+                translation.translate(self.body)
+        self.assertEqual(author.call_count,2)
+
     def test_one_short_request_preserves_digit_policy_and_reuses_success_across_channels(self):
         def generate(prompt,root,identity,**kwargs):
             self.assertTrue(translation.busy())

@@ -50,7 +50,8 @@ def expect_publish(pid: str) -> None:
         settings = store.read_channel_settings(store.get_channel_folder(cid), {}) or {}
     except (OSError, ValueError, KeyError, TypeError, store.StudioError):
         return
-    if cid and settings.get("auto_publish") is True:
+    import published
+    if cid and settings.get("auto_publish") is True and published.youtube_version(item):
         PUBLISH_PENDING[pid] = (cid, time.time())
 
 
@@ -80,7 +81,8 @@ def due(project: dict, settings: dict, exported: float, since: dict) -> str | No
     mark = store.read_json(published.path(pid), {}) or {}
     if (publish_since is not None and exported > publish_since and not mark.get("at")
             and published.publishing({"id": pid, "published": mark}) is None
-            and float((store.read_json(folder / "auto-publish.json", {}) or {}).get("export_at") or 0) < exported):
+            and float((store.read_json(folder / "auto-publish.json", {}) or {}).get("export_at") or 0) < exported
+            and published.youtube_version(project)):   # a stream exported for Stream Studio alone has no YouTube video
         return "publish"
     return None
 
@@ -96,6 +98,19 @@ def listed(item: dict, project: dict, settings: dict) -> str | None:
     if since["auto_export"] is None and since["auto_publish"] is None:
         return None
     return due(project, settings, float(item.get("last_export_at") or 0), since)
+
+
+def stream_due(pid: str, cid: str, settings: dict, source, upload: dict | None) -> bool:
+    """«Автозавантаження у відеотеку» is about to send this stream export: the card shows the upload coming, never the
+    button meanwhile (user, 4 December 2026: «кнопка появилась опублікувати… одразу воно має… запускатися»)."""
+    import os
+    if settings.get("auto_stream_upload") is not True or not source or (upload or {}).get("status"):
+        return False
+    since = ((store.read_json(store.DATA_ROOT / STATE, {}) or {}).get(cid) or {}).get("auto_stream_upload")
+    try:
+        return since is not None and os.path.getmtime(source) >= since
+    except OSError:
+        return False
 
 
 def _since(cid: str, flag: str, on: bool) -> float | None:

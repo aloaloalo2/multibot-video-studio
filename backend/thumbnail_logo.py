@@ -208,28 +208,47 @@ def place(pid: str, base: str, x, y, width, image: str | None = None) -> dict:
     return new_version(pid, base, lay, note)
 
 
-ADJUST = (-50, 50)   # contrast and brightness, percent either way
+ADJUST = (-100, 100)   # contrast, brightness, shadows and highlights, percent either way
 SHARPEN = (0, 100)   # sharpness, percent up
+SHARP_RADIUS = 2   # the unsharp mask's blur, pixels of the picture
+SHARP_GAIN = 3   # 100 on the slider adds the detail three times over
+TONE_KEYS = ("contrast", "brightness", "shadows", "highlights", "saturation", "sharpness")
 
 
-def corrector(contrast=0, brightness=0, sharpness=0):
-    """«Корекція» of one thumbnail version (user, 3 December 2026: «контраст, яскравість і різкість… в одну кнопку»):
-    brightness from −50 to +50 percent as CSS brightness() (a factor of 1 + percent/100), contrast from −50 to
-    +50 percent on the lightness only, and sharpness from 0 to 100 percent, Pillow's Sharpness at the same factor, which the page draws
-    with the same 3×3 kernel in an SVG filter."""
+def tone_curve(brightness=0, shadows=0, highlights=0):
+    """The tone curve of «Корекція», value 0..1 in, 0..1 out; frontend/thumbnail-menu.js draws the same with an SVG
+    feComponentTransfer table (user, 4 December 2026: «яркість… не можу… темніше прям… професійніше»). Brightness is
+    exposure in stops, ±2 at ±100 (a quarter of the light to four times), so the picture goes properly dark; shadows and
+    highlights lift or press only the dark or the light part, leaving black, white and the other end in place."""
+    gain = 2 ** (brightness / 50)
+    s, h = shadows / 100, highlights / 100
+
+    def curve(x):
+        y = min(1.0, x * gain)
+        y = min(1.0, max(0.0, y + s * 1.6 * y * (1 - y) ** 2))
+        return min(1.0, max(0.0, y + h * 1.6 * y * y * (1 - y)))
+    return curve
+
+
+def corrector(contrast=0, brightness=0, sharpness=0, shadows=0, highlights=0, saturation=0):
+    """«Корекція» of one thumbnail version (user, 3 December 2026: «контраст, яскравість і різкість… в одну кнопку»;
+    4 December 2026: «професійніше»): a tone curve (brightness as exposure, shadows, highlights, `tone_curve`), then
+    contrast on the lightness only, then an unsharp mask; the page draws all three with the same SVG filters."""
     import store
-    from PIL import ImageEnhance
-    checks = ((contrast, ADJUST), (brightness, ADJUST), (sharpness, SHARPEN))
+    from PIL import ImageFilter
+    checks = ((contrast, ADJUST), (brightness, ADJUST), (shadows, ADJUST), (highlights, ADJUST), (saturation, ADJUST), (sharpness, SHARPEN))
     if any(type(v) not in (int, float) or not math.isfinite(v) or not low <= v <= high for v, (low, high) in checks):
         raise store.StudioError("Невірні значення корекції", 400)
-    if not contrast and not brightness and not sharpness:
-        raise store.StudioError("Змініть контраст, яскравість чи різкість", 400)
+    if not any((contrast, brightness, sharpness, shadows, highlights, saturation)):
+        raise store.StudioError("Змініть яскравість, тіні, світло, контраст, насиченість чи різкість", 400)
 
     def change(picture: Image.Image) -> Image.Image:
         alpha = picture.getchannel("A")
         rgb = picture.convert("RGB")
-        if brightness:
-            rgb = ImageEnhance.Brightness(rgb).enhance(1 + brightness / 100)
+        if brightness or shadows or highlights:
+            curve = tone_curve(brightness, shadows, highlights)
+            lut = [round(255 * curve(i / 255)) for i in range(256)]
+            rgb = rgb.point(lut * 3)
         if contrast:
             # on the lightness alone, colours keep their saturation (user, 3 December 2026: «контраст… насиченості
             # додає»): every channel moves by (factor − 1)·(Y − middle grey), Y = 0.299 R + 0.587 G + 0.114 B, the
@@ -238,17 +257,27 @@ def corrector(contrast=0, brightness=0, sharpness=0):
             rgb = rgb.convert("RGB", (1 + k * .299, k * .587, k * .114, -k * 127.5,
                                       k * .299, 1 + k * .587, k * .114, -k * 127.5,
                                       k * .299, k * .587, 1 + k * .114, -k * 127.5))
+        if saturation:
+            # colour moves away from or towards its own grey, Y = 0.299 R + 0.587 G + 0.114 B (user, 4 December 2026:
+            # «насыщенность»); the page draws the same feColorMatrix
+            f = 1 + saturation / 100
+            w = (.299, .587, .114)
+            rgb = rgb.convert("RGB", tuple(v for i in range(3) for v in ([(1 - f) * w[j] + (f if i == j else 0) for j in range(3)] + [0])))
         if sharpness:
-            rgb = ImageEnhance.Sharpness(rgb).enhance(1 + sharpness / 100)
+            # an unsharp mask, up to three times the detail at 100 (user, 4 December 2026: «резкость… слабло»: Pillow's
+            # Sharpness at 2× barely showed); the page draws the same with an SVG blur and an arithmetic composite
+            rgb = rgb.filter(ImageFilter.UnsharpMask(radius=SHARP_RADIUS, percent=round(sharpness * SHARP_GAIN), threshold=0))
         rgb.putalpha(alpha)
         return rgb
-    parts = [f"контраст {contrast:+g}%" if contrast else "", f"яскравість {brightness:+g}%" if brightness else "",
+    parts = [f"яскравість {brightness:+g}" if brightness else "", f"тіні {shadows:+g}" if shadows else "",
+             f"світло {highlights:+g}" if highlights else "", f"контраст {contrast:+g}%" if contrast else "",
+             f"насиченість {saturation:+g}" if saturation else "",
              f"різкість {sharpness:+g}%" if sharpness else ""]
     return change, "Корекція: " + ", ".join(p for p in parts if p)
 
 
-def adjust(pid: str, base: str, contrast=0, brightness=0, sharpness=0) -> dict:
-    change, note = corrector(contrast, brightness, sharpness)
+def adjust(pid: str, base: str, contrast=0, brightness=0, sharpness=0, shadows=0, highlights=0, saturation=0) -> dict:
+    change, note = corrector(contrast, brightness, sharpness, shadows, highlights, saturation)
     return new_version(pid, base, change, note)
 
 
@@ -261,7 +290,7 @@ def edit(pid: str, base: str, adjust=None, layers=()) -> dict:
     if adjust:
         if not isinstance(adjust, dict):
             raise store.StudioError("Невірні значення корекції", 400)
-        values = {k: adjust.get(k, 0) for k in ("contrast", "brightness", "sharpness")}
+        values = {k: adjust.get(k, 0) for k in TONE_KEYS}
         if any(values.values()):
             steps.append(corrector(**values))
     if not isinstance(layers, list) or len(layers) > 8:

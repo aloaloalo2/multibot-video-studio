@@ -27,7 +27,7 @@ function openTrendingVideos({updateUrl=true}={}){
   state.channel=null;state.project=null;state.projects=[];state.assets=[];state.selected=null;state.selectedTransition=null;state.selectedTrack=null;state.view='trending';
   closeModal();renderChannels();renderProject();status('');if(updateUrl)syncRoute();
   const root=$('trending-page');
-  root.innerHTML='<div class="overview-top trend-top"><div class="overview-heading trend-heading"><h1 id="trending-title">Тренди</h1><button type="button" class="history-button outline channel-settings-button trend-refresh" title="Оновити" aria-label="Оновити"><svg class="project-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 4v6h6M4 9a8 8 0 1 1-1 7"/></svg></button><button type="button" class="history-button outline channel-settings-button trend-competitors" title="Конкуренти" aria-label="Конкуренти"><svg class="project-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M2 21v-2a6 6 0 0 1 12 0v2m2-7a5 5 0 0 1 6 5v2"/></svg></button></div><div class="overview-actions"><div class="trend-sort" role="group" aria-label="Сортування"><button type="button" data-trend-sort="x" title="Найвищий X: перегляди на день відносно звичайних відео цього каналу">X</button><button type="button" data-trend-sort="hourly" title="Найбільше переглядів за годину: перегляди поділені на години від публікації">За годину</button><button type="button" data-trend-sort="popular" title="Найпопулярніші відео кожного конкурента за всю історію: по 10 з кожного каналу">Популярні</button></div></div></div><section class="trending-view"><p class="trend-feedback" role="status">Завантажуємо…</p><div class="overview-projects trend-grid"></div></section>';
+  root.innerHTML='<div class="overview-top trend-top"><div class="overview-heading trend-heading"><h1 id="trending-title">Тренди</h1><button type="button" class="history-button outline channel-settings-button trend-refresh" title="Оновити" aria-label="Оновити"><svg class="project-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 4v6h6M4 9a8 8 0 1 1-1 7"/></svg></button><button type="button" class="history-button outline channel-settings-button trend-competitors" title="Конкуренти" aria-label="Конкуренти"><svg class="project-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M2 21v-2a6 6 0 0 1 12 0v2m2-7a5 5 0 0 1 6 5v2"/></svg></button></div><div class="overview-actions"><div class="trend-sort" role="group" aria-label="Сортування"><button type="button" data-trend-sort="x" title="Свіжі тренди: відео, сильні і відносно свого каналу (X), і за переглядами на годину">Тренди за 15 днів</button><button type="button" data-trend-sort="popular" title="Найпопулярніші відео кожного конкурента за всю історію: по 10 з кожного каналу">Популярні</button></div></div></div><section class="trending-view"><p class="trend-feedback" role="status">Завантажуємо…</p><div class="overview-projects trend-grid"></div></section>';
   const navigation=state.navigation;
   const live=()=>root.isConnected&&state.navigation===navigation&&state.view==='trending'&&!root.hidden;
   const button=root.querySelector('.trend-refresh'),feedback=root.querySelector('.trend-feedback'),grid=root.querySelector('.trend-grid');
@@ -38,12 +38,18 @@ function openTrendingVideos({updateUrl=true}={}){
   // «Популярні» has its own list and its own ↻ (user, 3 December 2026: «в кожного канала… топ-10… за всю історію»)
   let trends=null,popular=null,data=null,timer=null,readVersion=0,readFailures=0,refreshing=false,cardMarkup='';const used=new Set();
   // the sort the author picked last stays for the next visit (user, 16 November 2026: «перемикач… по іксу… за годину»)
-  let sort='x';try{const saved=localStorage.getItem('trend-sort');if(['hourly','popular'].includes(saved))sort=saved;}catch{}
+  let sort='x';try{const saved=localStorage.getItem('trend-sort');if(saved==='popular')sort=saved;}catch{}
   const useList=()=>{data=sort==='popular'?popular:trends;};
   const paintSort=()=>sortBox?.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.trendSort===sort)));
   if(sortBox)sortBox.onclick=event=>{const pick=event.target.closest('[data-trend-sort]');if(!pick||pick.dataset.trendSort===sort)return;const wasPopular=sort==='popular';sort=pick.dataset.trendSort;try{localStorage.setItem('trend-sort',sort);}catch{}paintSort();useList();readyAt=0;if(wasPopular!==(sort==='popular')){cardMarkup='';grid.innerHTML='';if(data)render();load();}else render();};
   paintSort();
-  const ordered=list=>sort==='popular'?list:sort==='hourly'?[...list].sort((a,b)=>(b.hourly??0)-(a.hourly??0)):list;   // the server sends the X order
+  // one feed for the trends (user, 4 December 2026: «обєднай тренд за 15 днів и за короткий час… общий фид»): each video's place
+  // by X (the server's order) and its place by views an hour are averaged, so a film strong on both comes first
+  const ordered=list=>{
+    if(sort==='popular')return list;
+    const byHour=new Map([...list].sort((a,b)=>(b.hourly??0)-(a.hourly??0)).map((video,i)=>[video,i]));
+    return list.map((video,i)=>[video,i+byHour.get(video)]).sort((a,b)=>a[1]-b[1]||(b[0].hourly??0)-(a[0].hourly??0)).map(row=>row[0]);
+  };
   const readAt=()=>{if(data?.retry_after>0)readyAt=Math.max(readyAt,Date.now()+data.retry_after*1000);};
   const schedule=(delay=2000)=>{clearTimeout(timer);if(live())timer=setTimeout(load,delay);};
   let readyAt=0,coolTimer=null;   // the button stays grey while a refresh runs, for the minute after one, and on the key's daily limit

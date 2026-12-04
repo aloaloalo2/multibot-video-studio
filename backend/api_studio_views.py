@@ -64,6 +64,8 @@ def project_list(h, m, query):
                 item['publication_targets'] = list(export_outputs)
                 item['stream_upload'] = stream_publish.status(item['id'], export_outputs.get('stream'))
             item['auto_due'] = auto_pipeline.listed(item, project, auto_settings[item.get('channel_id')])
+            if item.get('stream_project') and auto_pipeline.stream_due(item['id'], item.get('channel_id'), auto_settings[item.get('channel_id')], export_outputs.get('stream'), item.get('stream_upload')):
+                item['auto_due'] = item['auto_due'] or 'stream'
         except (store.StudioError, OSError, KeyError, ValueError):
             item['auto_due'] = None
         item['episode_paused'] = episode_pause.resumable(item['id'])

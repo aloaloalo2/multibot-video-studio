@@ -6,12 +6,18 @@ import hashlib
 import platform
 import subprocess
 import sys
+import threading
 from concurrent.futures import ThreadPoolExecutor
 import store
 
 
 DEFAULTS = [{"id": "openrouter", "name": "OpenRouter"}, {"id": "elevenlabs", "name": "ElevenLabs"}, {"id": "fishaudio", "name": "Fish Audio"}, {"id": "heygen", "name": "HeyGen"}, {"id": "youtube", "name": "YouTube Data API"}, {"id": "stream-studio", "name": "Stream Studio"}]
 _keychain = None
+SECURITY_TOOL = "/usr/bin/security"
+_CACHE = {}
+_READ_LOCK = threading.Lock()
+_UI_LOCK = threading.Lock()
+_ASK_LOCK = threading.Lock()
 
 
 class MacKeychain:
@@ -28,6 +34,8 @@ class MacKeychain:
         self.security.SecKeychainItemFreeContent.restype = ctypes.c_int32
         self.security.SecKeychainItemModifyAttributesAndData.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p]
         self.security.SecKeychainItemModifyAttributesAndData.restype = ctypes.c_int32
+        self.security.SecKeychainSetUserInteractionAllowed.argtypes = [ctypes.c_ubyte]
+        self.security.SecKeychainSetUserInteractionAllowed.restype = ctypes.c_int32
         self.foundation.CFRelease.argtypes = [ctypes.c_void_p]
         self.foundation.CFRelease.restype = None
 
@@ -44,20 +52,66 @@ class MacKeychain:
             self.foundation.CFRelease(item)
         return True if status == 0 else False if status == -25300 else None
 
-    def read(self, service):
+    def read(self, service, interactive=True):
+        # The user, 4 December 2026: forty Keychain prompts in a day. macOS trusts an item for the exact Python build
+        # that asked, and Homebrew's Python changes its path with every upgrade, while agents run other copies of
+        # Python. So the item is read silently first (no window if this Python is already trusted), and otherwise
+        # through Apple's own /usr/bin/security: its «Always Allow» is given once per key and never asked again.
+        with _READ_LOCK:
+            if service in _CACHE:
+                return _CACHE[service]
+        status, secret = self._read_quietly(service)
+        if status == -25300:
+            raise RuntimeError("Ключ сервісу не збережено у зв’язці ключів macOS.")
+        if status and interactive:
+            # one window at a time: threads asking for the same key wait for the first answer
+            with _ASK_LOCK:
+                with _READ_LOCK:
+                    if service in _CACHE:
+                        return _CACHE[service]
+                secret = self._read_with_security_tool(service)
+        elif status:
+            raise RuntimeError("Ключ сервісу недоступний без дозволу macOS.")
+        with _READ_LOCK:
+            _CACHE[service] = secret
+        return secret
+
+    def _read_quietly(self, service):
         service_bytes = service.encode("utf-8")
         account = getpass.getuser().encode("utf-8")
         length, data = ctypes.c_uint32(), ctypes.c_void_p()
-        status = self.security.SecKeychainFindGenericPassword(None, len(service_bytes), service_bytes, len(account), account, ctypes.byref(length), ctypes.byref(data), None)
+        with _UI_LOCK:
+            self.security.SecKeychainSetUserInteractionAllowed(False)
+            try:
+                status = self.security.SecKeychainFindGenericPassword(None, len(service_bytes), service_bytes, len(account), account, ctypes.byref(length), ctypes.byref(data), None)
+            finally:
+                self.security.SecKeychainSetUserInteractionAllowed(True)
         if status:
-            raise RuntimeError("Не вдалося отримати ключ OpenRouter зі зв’язки ключів macOS.")
+            return status, None
         try:
-            return ctypes.string_at(data, length.value).decode("utf-8")
+            return 0, ctypes.string_at(data, length.value).decode("utf-8")
         finally:
             if data:
                 self.security.SecKeychainItemFreeContent(None, data)
 
+    def _read_with_security_tool(self, service):
+        try:
+            result = subprocess.run([SECURITY_TOOL, "find-generic-password", "-s", service, "-a", getpass.getuser(), "-w"],
+                                    capture_output=True, text=True, timeout=600, check=False)
+        except (OSError, subprocess.TimeoutExpired):
+            raise RuntimeError("Не вдалося отримати ключ сервісу зі зв’язки ключів macOS.") from None
+        secret = result.stdout.rstrip("\n")
+        if result.returncode or not secret:
+            raise RuntimeError("Не вдалося отримати ключ сервісу зі зв’язки ключів macOS.")
+        return secret
+
     def save(self, service, secret):
+        with _READ_LOCK:
+            _CACHE.pop(service, None)
+        with _UI_LOCK:
+            self._save(service, secret)
+
+    def _save(self, service, secret):
         status, item = self.find(service)
         raw = secret.encode("utf-8")
         buffer = ctypes.create_string_buffer(raw)
@@ -93,14 +147,22 @@ def metadata_path():
     return store.DATA_ROOT / "service-providers.json"
 
 
+def mask(key):
+    return key[:4] + "••••••••" + key[-4:] if len(key) >= 8 else "••••••••"
+
+
 def masked_provider_key(provider_id):
+    with _READ_LOCK:
+        known = _CACHE.get(service_name(provider_id))
+    if known:
+        return mask(known)
     # A separate process prevents Keychain prompts from blocking the settings page.
     code = '''import ctypes, sys
 import credentials
 security = ctypes.CDLL("/System/Library/Frameworks/Security.framework/Security")
 security.SecKeychainSetUserInteractionAllowed(False)
 try:
-    key = credentials.vault().read(credentials.service_name(sys.argv[1]))
+    key = credentials.vault().read(credentials.service_name(sys.argv[1]), interactive=False)
     print(key[:4] + "••••••••" + key[-4:] if len(key) >= 8 else "••••••••")
 except RuntimeError:
     pass

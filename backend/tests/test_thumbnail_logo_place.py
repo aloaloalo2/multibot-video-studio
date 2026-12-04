@@ -64,12 +64,26 @@ class PlaceTest(unittest.TestCase):
         Image.new("RGB", (1280, 720), (100, 100, 100)).save(self.work / "Превью v2.png")
         thumbnail_logo.adjust("p", "Превью v2.png", 0, 30)
         with Image.open(self.work / "Превью v3.png") as made:
-            self.assertEqual(made.getpixel((5, 5))[:3], (130, 130, 130))
+            # brightness is exposure in stops: +30 is 2^0.6 of the light
+            self.assertEqual(made.getpixel((5, 5))[:3], (152, 152, 152))
         thumbnail_logo.adjust("p", "Превью v2.png", sharpness=60)
         self.assertTrue((self.work / "Превью v4.png").is_file())
-        for bad in ((0, 0), (80, 0), ("x", 0), (0, 0, -10), (0, 0, 150)):
+        # −100 takes the picture two stops down, to a quarter of its light (user, 4 December 2026: «темніше прям»)
+        thumbnail_logo.adjust("p", "Превью v2.png", 0, -100)
+        with Image.open(self.work / "Превью v5.png") as made:
+            self.assertEqual(made.getpixel((5, 5))[:3], (25, 25, 25))
+        for bad in ((0, 0), (150, 0), ("x", 0), (0, 0, -10), (0, 0, 150), (0, 0, 0, 120)):
             with self.assertRaises(store.StudioError):
                 thumbnail_logo.adjust("p", "Превью v2.png", *bad)
+
+    def test_shadows_and_highlights_move_only_their_own_end(self):
+        curve = thumbnail_logo.tone_curve(shadows=-100)
+        self.assertLess(curve(.25), .25 - .05)            # the dark part goes darker
+        self.assertAlmostEqual(curve(.95), .95, delta=.01)  # the light part stays
+        self.assertEqual((curve(0), curve(1)), (0, 1))
+        curve = thumbnail_logo.tone_curve(highlights=-100)
+        self.assertLess(curve(.75), .75 - .05)
+        self.assertAlmostEqual(curve(.05), .05, delta=.01)
 
     def test_one_save_keeps_the_correction_and_every_logo(self):
         Image.new("RGB", (1280, 720), (100, 100, 100)).save(self.work / "Превью v2.png")
@@ -77,7 +91,7 @@ class PlaceTest(unittest.TestCase):
         self.assertEqual(result["name"], "Превью v3.png")
         with Image.open(self.work / "Превью v3.png") as made:
             self.assertEqual(made.getpixel((10, 10))[:3], (255, 0, 0))       # the logo, not brightened
-            self.assertEqual(made.getpixel((1000, 600))[:3], (130, 130, 130))   # the picture, brightened
+            self.assertEqual(made.getpixel((1000, 600))[:3], (152, 152, 152))   # the picture, brightened
         with self.assertRaises(store.StudioError):
             thumbnail_logo.edit("p", "Превью v2.png", {"brightness": 0}, [])
 

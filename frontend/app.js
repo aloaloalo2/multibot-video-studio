@@ -809,8 +809,10 @@ function completionMark(project){
   const upload=project.stream_upload || {};
   const uploadBusy=['running','pausing'].includes(upload.status),uploadComplete=upload.status==='complete';
   const uploadLabel=uploadBusy?`Завантаження ${upload.progress || 0}%`:['failed','paused'].includes(upload.status)?`Продовжити ${upload.progress || 0}%`:'Опублікувати';
+  // «Автозавантаження у відеотеку» about to start: the upload shows as coming, not a button to press (4 December 2026)
+  const streamComing=project.auto_due==='stream'&&!upload.status;
   const streamPublish=project.publication_targets?.includes('stream')
-    ? uploadComplete
+    ? streamComing?`<span class="project-auto-next">${exportSpinner}<span>Завантаження у відеотеку</span></span>`:uploadComplete
       ? '<span class="project-publish project-stream-publish is-in-library"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m4 10 4 4 8-8"/></svg><span>У відеотеці</span></span>'
       : `<span class="project-publish project-stream-publish" role="button" tabindex="0" title="Завантажити у відеотеку Stream Studio">${uploadBusy?'<span class="project-stream-pause project-stream-pause-in" role="button" tabindex="0" title="Поставити завантаження на паузу" aria-label="Поставити завантаження на паузу"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 5v10M13 5v10"/></svg></span>':'<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" d="M8 8a6 6 0 0 0 0 8m8-8a6 6 0 0 1 0 8M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14"/><circle cx="12" cy="12" r="2" fill="currentColor"/></svg>'}<span>${uploadLabel}</span></span>`:'';
 

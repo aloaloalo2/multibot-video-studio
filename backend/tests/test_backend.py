@@ -1185,6 +1185,18 @@ class BackendTest(unittest.TestCase):
         project=store.apply_action(pid,'set_layer_correction',{'layer_id':layer['id'],'enabled':False})
         self.assertFalse(any(k in c for c in export_queue.normalize_for_engine(project)['timeline_layers'][0]['clips'] for k in ('layer_contrast','layer_brightness','layer_sharpness')))
         with self.assertRaises(store.StudioError):store.apply_action(pid,'set_layer_correction',{'layer_id':layer['id'],'sharpness':2})
+        # the thumbnail's five sliders on the layer (user, 4 December 2026): they take the older correction's place
+        project=store.apply_action(pid,'set_layer_correction',{'layer_id':layer['id'],'enabled':True,'contrast':1.1})
+        project=store.apply_action(pid,'set_layer_tone',{'layer_id':layer['id'],'enabled':True,'tone':{'brightness':-60,'shadows':20,'sharpness':40}})
+        clips=export_queue.normalize_for_engine(project)['timeline_layers'][0]['clips']
+        self.assertTrue(all(c['layer_tone']=={'brightness':-60,'shadows':20,'sharpness':40} for c in clips))
+        self.assertFalse(any('layer_contrast' in c for c in clips))
+        project=store.apply_action(pid,'set_layer_tone',{'layer_id':layer['id'],'tone':{'shadows':0}})
+        self.assertEqual(project['tracks'][0]['tone'],{'brightness':-60,'sharpness':40})
+        project=store.apply_action(pid,'set_layer_tone',{'layer_id':layer['id'],'enabled':False})
+        self.assertFalse(any('layer_tone' in c for c in export_queue.normalize_for_engine(project)['timeline_layers'][0]['clips']))
+        for bad in ({'brightness':150},{'sharpness':-5},{'hue':10}):
+            with self.assertRaises(store.StudioError):store.apply_action(pid,'set_layer_tone',{'layer_id':layer['id'],'tone':bad})
 
     def test_create_channel_from_studio(self):
         status, result = self.request("/api/channels/create", "POST", {"name": "New Studio Channel"})

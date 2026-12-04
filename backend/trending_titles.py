@@ -130,8 +130,13 @@ def title_language(title):
     if not isinstance(title,str) or sum(char.isalpha() for char in title)<3:return ''
     if re.search('[іїєґІЇЄҐ]',title):return 'uk'
     if re.search(r'[ыэё]|ь(?!о)|\b[а-я]+(?:ая|ые|ого|ться)\b',title.lower()):return 'ru'
+    # Title Case, CAPS and emoji mislead the classifier: «Cozy Winter Fireplace ❄️ Mellow Jazz Guitar…» read as Polish
+    # (4 December 2026); the same words in lower case are English at 0.99
+    words=re.sub(r"[^\w\s'’,.!?-]|_|\d",' ',title.lower())
+    words=re.sub(r'\s+',' ',words).strip()
+    if sum(char.isalpha() for char in words)<3:return ''
     try:
-        code,_=language_quality.identify(title[:1000])
+        code,_=language_quality.identify(words[:1000])
         return code if re.fullmatch(r'[a-z]{2,3}',code) else ''
     except (ImportError,ValueError):
         return ''

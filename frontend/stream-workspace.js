@@ -4,6 +4,14 @@ async function addStreamVideo(file,pid,layerId){
   // a video dragged from the project's media library is already uploaded; a file from Finder is uploaded first
   const asset=file.libraryAsset||await uploadLocalMedia(file);
   if(!asset||state.project?.id!==pid)return;
+  // a stream made with its music alone has no picture layer: the video gets its own under the music (user, 4 December
+  // 2026: «закидаю відео і не закидається»; the file was uploaded and the button stood still)
+  if(!layerId){
+    const before=new Set(layers().map(item=>item.id));
+    await action('add_layer',{name:'Відео',to_index:0},'Додаємо шар відео…');
+    if(state.project?.id!==pid)return;
+    layerId=layers().find(item=>!before.has(item.id))?.id;
+  }
   const layer=layers().find(item=>item.id===layerId);
   if(!layer)throw new Error('Шар більше недоступний.');
   if((layer.clips||[]).length)throw new Error('Шар уже містить матеріал. Відео збережено в медіатеці.');
@@ -100,10 +108,9 @@ function renderStreamWorkspace(panel){
       const picker=document.createElement('input');picker.type='file';picker.accept='video/*';picker.hidden=true;
       const add=async file=>{
         if(!file||button.disabled||!current())return;
-        const layer=layers().find(item=>item.name!=='Музика');
-        if(!layer)return;
+        const layer=layers().find(streamPictureLayer);
         button.disabled=true;button.textContent='Завантажуємо…';
-        try{await addStreamVideo(file,id,layer.id);}
+        try{await addStreamVideo(file,id,layer?.id||null);}
         catch(error){status(error.message,true);}
         finally{button.disabled=false;button.textContent='＋ Додати відео';}
       };
