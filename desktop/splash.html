@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>VideoKey Studio</title>
+<style>
+  html,body{margin:0;height:100%;background:#0b0b0d;color:#f4f5f7;font:14px -apple-system,BlinkMacSystemFont,"Inter",sans-serif;-webkit-user-select:none;user-select:none}
+  body{display:flex;align-items:center;justify-content:center}
+  main{display:flex;flex-direction:column;align-items:center;gap:18px;max-width:520px;text-align:center;padding:24px}
+  .brand{font-size:28px;font-weight:700;letter-spacing:-.6px}
+  .brand span{color:#6bf2ae}
+  .status{display:flex;align-items:center;gap:10px;color:#9a9ca3}
+  .spinner{width:14px;height:14px;border:2px solid #2a2b31;border-top-color:#6bf2ae;border-radius:50%;animation:spin .8s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .error{color:#ffb4a8;line-height:1.5;-webkit-user-select:text;user-select:text}
+  button{background:#f4f5f7;color:#15161a;border:0;border-radius:10px;padding:9px 18px;font:600 13px inherit;cursor:pointer}
+  button:hover{box-shadow:0 0 18px rgba(255,255,255,.25)}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <div class="brand">Video<span>Key</span> Studio</div>
+  <div class="status" id="status"><i class="spinner"></i><span id="text">Підключаємося до студії…</span></div>
+  <p class="error" id="error" hidden></p>
+  <button type="button" id="retry" hidden>Спробувати ще раз</button>
+</main>
+<script>
+  // main.js writes the steps here (setStatus, setError); «Спробувати ще раз» sets the title, and main.js starts over
+  function setStatus(text){document.getElementById('text').textContent=text;}
+  function setError(text){document.getElementById('status').hidden=true;const e=document.getElementById('error');e.textContent=text;e.hidden=false;document.getElementById('retry').hidden=false;}
+  document.getElementById('retry').onclick=()=>{document.title='retry';};
+</script>
+</body>
+</html>

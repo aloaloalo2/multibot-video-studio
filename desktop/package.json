@@ -1,0 +1,50 @@
+{
+  "name": "videokey-studio",
+  "productName": "VideoKey Studio",
+  "version": "1.0.0",
+  "description": "VideoKey Studio as a Mac app: its own window and Dock icon, the studio server started by itself",
+  "main": "bootstrap.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "icon": "python3 build/make_icon.py",
+    "dist": "node -e \"require('fs').writeFileSync('studio-root.json', JSON.stringify({root: require('path').resolve('..')}))\" && python3 build/make_icon.py && electron-builder --mac --arm64"
+  },
+  "devDependencies": {
+    "electron": "^45.6.1",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "com.videokey.studio",
+    "productName": "VideoKey Studio",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "bootstrap.js",
+      "main.js",
+      "launcher.js",
+      "splash.html",
+      "package.json",
+      "studio-root.json"
+    ],
+    "mac": {
+      "target": [
+        "dmg",
+        "dir"
+      ],
+      "category": "public.app-category.video",
+      "icon": "build/icon.icns",
+      "identity": null,
+      "darkModeSupport": true,
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "VideoKey Studio записує приклад голосу для озвучки.",
+        "NSCameraUsageDescription": "VideoKey Studio не використовує камеру без вашої дії."
+      }
+    },
+    "dmg": {
+      "title": "VideoKey Studio"
+    }
+  }
+}

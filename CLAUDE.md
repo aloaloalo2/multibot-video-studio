@@ -17,6 +17,10 @@ answer in Ukrainian. The detailed rules of every subsystem are in @AGENTS.md and
 - `frontend/` — plain JS and CSS served by the server. The server stamps every script and stylesheet in `index.html`
   with a hash of its content (`app.versioned_index`), so a changed file reaches the browser on the next reload.
 - `engine/` — the export renderer (`render.py`; `gpu_prepare.py` + `gpu_render.swift` on Apple Silicon).
+- `desktop/` — the Mac app (Electron, user 5 December 2026): its own window and Dock icon over the same pages, the server
+  started when it is off (`launcher.js`, the same start as «Запустить студию.command»). The installed app holds only
+  `bootstrap.js`; `main.js`, `launcher.js` and `splash.html` are read from the studio folder on every start, so the
+  studio's update from GitHub updates the app too. `npm run dist` builds `dist/mac-arm64` and a DMG; Windows comes later.
 - `tools/` — `studio.py` (the agent's entry point, below), `studio_restart.py`, `razgon_bridge.py` (Razgon 2D ↔ studio),
   `video_plan.py`, `episode.py`, `razgon_sync.py` (brings the Razgon working copy up to the kit at every
   start; a change to Razgon goes into the kit in `razgon-plugin/` to reach other Macs).
