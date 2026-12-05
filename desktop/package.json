@@ -18,7 +18,7 @@
     "appId": "com.videokey.studio",
     "productName": "VideoKey Studio",
     "directories": {
-      "output": "dist",
+      "output": "dist.noindex",
       "buildResources": "build"
     },
     "files": [

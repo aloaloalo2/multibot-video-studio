@@ -20,4 +20,5 @@ razgon-plugin/razgon-2d-studio-plugin/skills/make-2d-video/kit/library/channels/
 
 # the desktop app: its build output and the studio folder written at build time
 desktop/dist/
+desktop/dist.noindex/
 desktop/studio-root.json

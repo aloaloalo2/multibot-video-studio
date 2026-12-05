@@ -21,7 +21,7 @@
 
 ### Програма для Mac
 
-Студію можна відкривати як окрему програму «VideoKey Studio» з власним вікном та іконкою в Dock. Зібрати її на Mac з Apple Silicon можна командою `cd desktop && npm install && node node_modules/electron/install.js && npm run dist`. Готова програма лежить у `desktop/dist/mac-arm64`, а файл для встановлення має назву `desktop/dist/VideoKey Studio-1.0.0-arm64.dmg`. Програма сама запускає сервер студії, якщо той не працює, а після закриття вікна сервер працює далі, тож експорт і агенти не обриваються.
+Студію можна відкривати як окрему програму «VideoKey Studio» з власним вікном та іконкою в Dock. Зібрати її на Mac з Apple Silicon можна командою `cd desktop && npm install && node node_modules/electron/install.js && npm run dist`. Готова програма лежить у `desktop/dist.noindex/mac-arm64`, а файл для встановлення має назву `desktop/dist.noindex/VideoKey Studio-1.0.0-arm64.dmg` (Spotlight цю папку не показує, тож програма в пошуку одна). Програма сама запускає сервер студії, якщо той не працює, а після закриття вікна сервер працює далі, тож експорт і агенти не обриваються.
 
 Перевстановлювати програму після оновлень не потрібно. Встановлена програма містить лише маленький запускач, а решту коду (`desktop/main.js`, `desktop/launcher.js`, `desktop/splash.html`) щоразу бере з папки студії, яку оновлює автооновлення з GitHub. Нова збірка потрібна лише для нової версії самого Electron. Папку студії програма знаходить так: спершу файл `~/Library/Application Support/VideoKey Studio/desktop.json` з полем `root`, потім налаштування кнопки розширення Multi Bot, потім папку, де програму зібрали.
 
