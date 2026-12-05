@@ -96,7 +96,8 @@ def run(manifest, output, *, steps=(1, 74, 98)):
         raise ValueError('Loop is shorter than one frame')
     with tempfile.TemporaryDirectory(dir=output.parent) as directory:
         seamless = Path(directory) / 'seamless.mp4'
-        run_progress(loop_command(source, seamless, period, has_audio, SEAM_OVERLAP), period, start, encoded)
+        middle = round((start + encoded) / 2)
+        run_progress(loop_command(source, seamless, period, has_audio, SEAM_OVERLAP), period, start, middle)
         loop = Path(directory) / 'loop.mp4'
         fps = frames / loop_period
         gop = max(1, math.floor(fps * 2))
@@ -130,7 +131,7 @@ def run(manifest, output, *, steps=(1, 74, 98)):
         run_progress(base + ['-i',str(seamless),'-map','0:v:0','-an','-vf',','.join(filters),
                        '-frames:v',str(frames),'-c:v','libx265','-preset','fast','-bf','0',*rate_options,
                        '-pix_fmt','yuv420p','-tag:v','hvc1',
-                       '-x265-params',f'keyint={gop}:min-keyint={gop}:scenecut=0:open-gop=0:log-level=error{mode}',str(loop)], loop_period, start, encoded)
+                       '-x265-params',f'keyint={gop}:min-keyint={gop}:scenecut=0:open-gop=0:log-level=error{mode}',str(loop)], loop_period, middle, encoded)
         cmd = base + ['-stream_loop','-1','-i',str(loop)]
         sound = []
         if has_audio and clip.get('volume', 0):
