@@ -23,6 +23,7 @@ PROCESSES = {}
 CONDITION = threading.Condition(LOCK)
 VT_SOURCE = store.APP_ROOT / 'engine/vt_upscale.swift'
 VT_BINARY = store.DATA_ROOT / 'engines/vt_upscale'
+APPLE_SCALER_WORKS = False
 UPSCALE_SCALE = r'scale=w=min(3840\,2160*iw/ih):h=min(2160\,3840*ih/iw):force_divisible_by=2'
 
 
@@ -243,7 +244,8 @@ def vt_supported(video):
 
 
 def upscale_video(pid, job, source, video, duration, audio, work, log):
-    binary = vt_binary() if vt_supported(video) else None
+    # Apple's scaler returned all-black frames on macOS 27.2.1 (5 December 2026): the output buffers stay zero
+    binary = vt_binary() if APPLE_SCALER_WORKS and vt_supported(video) else None
     if binary is None or not vt_ready(binary):
         run_command([shutil.which('ffmpeg') or 'ffmpeg', '-hide_banner', '-loglevel', 'error', '-y', '-i', str(source),
                      '-vf', UPSCALE_SCALE + ',cas=strength=0.4', '-map', '0:v', *(['-map', '0:a?', '-c:a', 'aac', '-b:a', '192k'] if audio else ['-an']),
