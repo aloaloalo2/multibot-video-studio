@@ -47,10 +47,11 @@ def unpacked_id(folder: Path) -> str:
 
 
 def multibot_folders(given: list) -> list:
-    """Multi Bot's folders: the ones passed in (the studio passes the one it found), else ~/flow-bot and its subfolders."""
+    """Multi Bot's folders: the ones passed in (the studio passes the one it found), else ~/VideoKey Extension, ~/flow-bot and its subfolders."""
     found = [Path(item) for item in given if (Path(item) / "manifest.json").is_file()]
     if not found:
-        for manifest in [*(Path.home() / "flow-bot").glob("manifest.json"), *(Path.home() / "flow-bot").glob("*/manifest.json")]:
+        for manifest in [Path.home() / "VideoKey Extension" / "manifest.json", *(Path.home() / "flow-bot").glob("manifest.json"),
+                         *(Path.home() / "flow-bot").glob("*/manifest.json")]:
             try:
                 if json.loads(manifest.read_text(encoding="utf-8")).get("name") in ("VideoKey Extension", "Multi Bot"):
                     found.append(manifest.parent)

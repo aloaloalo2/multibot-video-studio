@@ -36,8 +36,9 @@ def find() -> Path | None:
                 path = Path(str(entry.get("path") or ""))
                 if (entry.get("manifest") or {}).get("name") in NAMES and path.is_absolute() and (path / "manifest.json").is_file():
                     return path
-    # where the README installs it (~/flow-bot/heygen-grabber), should no profile say so
-    for manifest in [*(Path.home() / "flow-bot").glob("manifest.json"), *(Path.home() / "flow-bot").glob("*/manifest.json")]:
+    # where it lives, should no profile say so: ~/VideoKey Extension since 5 December 2026, ~/flow-bot/heygen-grabber before
+    for manifest in [Path.home() / "VideoKey Extension" / "manifest.json", *(Path.home() / "flow-bot").glob("manifest.json"),
+                     *(Path.home() / "flow-bot").glob("*/manifest.json")]:
         try:
             if json.loads(manifest.read_text(encoding="utf-8")).get("name") in NAMES:
                 return manifest.parent
@@ -68,9 +69,14 @@ def state(fetch: bool = True) -> dict:
         if fetch:
             git(folder, "fetch", "--quiet", timeout=60)
         dirty = [line[3:] for line in git(folder, "status", "--porcelain").stdout.splitlines() if line.strip()]
-        behind = git(folder, "rev-list", "--count", "HEAD..@{upstream}").stdout.strip()
-        ahead = git(folder, "rev-list", "--count", "@{upstream}..HEAD").stdout.strip()
-        result.update(dirty=dirty[:8], behind=int(behind or 0), ahead=int(ahead or 0))
+        behind = git(folder, "rev-list", "--count", "HEAD..@{upstream}")
+        ahead = git(folder, "rev-list", "--count", "@{upstream}..HEAD")
+        if behind.returncode or ahead.returncode:
+            # a folder whose branch follows nothing on GitHub cannot say it is the latest (5 December 2026: it read
+            # «Це остання версія» while its branch had no upstream)
+            result.update(dirty=dirty[:8], error="Папка розширення не прив’язана до гілки на GitHub, тож студія не бачить оновлень")
+            return result
+        result.update(dirty=dirty[:8], behind=int(behind.stdout.strip() or 0), ahead=int(ahead.stdout.strip() or 0))
     except (OSError, subprocess.SubprocessError, ValueError):
         result["error"] = "Не вдалося перевірити оновлення розширення"
     return result

@@ -2144,14 +2144,18 @@ function extensionText(data){
   if(data.git===false)return `${where}<br>Ця папка не зв’язана з GitHub, тому оновлень звідси не буде.`;
   if(data.dirty?.length)return `${where}<br>У папці є незбережені зміни (${esc(data.dirty.join(', '))}): студія їх не затиратиме, тож оновлення звідси чекає, поки їх збережуть у Git.`;
   if(data.behind)return `${where}<br>На GitHub є новіша версія.`;
-  return `${where}<br>Це остання версія.`;
+  return `${where}<br>У вас найактуальніша версія.`;
 }
 async function fillExtension(){
   const box=$('extension-state'),button=$('extension-update');if(!box)return;
   try{
     const data=await api('/api/extension');if(!box.isConnected)return;
     box.innerHTML=extensionText(data);
-    button.hidden=!data.found || !data.behind || !!data.dirty?.length || !!data.ahead;
+    button.dataset.version=data.version||'';
+    // the button always stands under the version: a click checks GitHub and takes a newer version (user, 5 December
+    // 2026: «оновити розширення… буде кнопка… і версія… у вас сама актуальна версія… і папка»)
+    button.hidden=!data.found || data.git===false;
+    button.disabled=false;
     button.textContent='Оновити розширення';
   }catch(error){box.textContent=error.message;}
 }
@@ -2159,8 +2163,9 @@ async function updateExtension(){
   const button=$('extension-update');button.disabled=true;button.textContent='Оновлюю…';
   try{
     const data=await api('/api/extension/update','POST',{});
-    $('extension-state').innerHTML=extensionText(data)+'<br><b>Готово.</b> Відкрийте chrome://extensions і натисніть у VideoKey Extension стрілку-кружечок, щоб Chrome підхопив нову версію.';
-    button.hidden=true;
+    const before=button.dataset.version, got=data.version;
+    $('extension-state').innerHTML=extensionText(data)+(before && got && before!==got?'<br><b>Оновлено.</b> Відкрийте chrome://extensions і натисніть у VideoKey Extension стрілку-кружечок, щоб Chrome підхопив нову версію.':'');
+    button.disabled=false;button.textContent='Оновити розширення';
   }catch(error){button.disabled=false;button.textContent='Оновити розширення';$('extension-state').innerHTML+=`<br><span class="extension-error">${esc(error.message)}</span>`;}
 }
 document.addEventListener('click',event=>{if(event.target.closest('#extension-update'))updateExtension();});

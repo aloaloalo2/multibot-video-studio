@@ -47,6 +47,19 @@ class ExtensionTest(unittest.TestCase):
                 self.assertEqual((done["version"], done["behind"], done["ahead"]), ("2.89", 0, 0))
                 self.assertNotIn("studioOpen", (folder / "popup.html").read_text())   # no studio button is put in any more
 
+    def test_a_folder_following_no_branch_never_reads_as_the_latest(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp) / "ext"
+            folder.mkdir()
+            sh("git", "init", "-q", "-b", "main", cwd=folder)
+            sh("git", "config", "user.email", "a@b", cwd=folder); sh("git", "config", "user.name", "a", cwd=folder)
+            (folder / "manifest.json").write_text(json.dumps({"name": "VideoKey Extension", "version": "5.4"}))
+            sh("git", "add", ".", cwd=folder); sh("git", "commit", "-qm", "one", cwd=folder)
+            with mock.patch.object(extension, "find", return_value=folder):
+                found = extension.state(fetch=False)
+            self.assertIn("error", found)
+            self.assertNotIn("behind", found)
+
     def test_the_renamed_extension_is_found_too(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
