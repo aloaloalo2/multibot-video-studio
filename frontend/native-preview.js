@@ -95,6 +95,8 @@
       return base.apply(this, args);
     }
     dot.hidden = true;
+    // the line, the clock and the sound follow the playhead while the engine draws the picture
+    updatePreviewClock(); syncStudioAudio();
     // the window ahead is prepared while this one plays
     if (t > entry.end - 8) windowOf(entry.end + .01);
     $('preview-placeholder').hidden = true;

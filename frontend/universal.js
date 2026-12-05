@@ -707,8 +707,7 @@ function renderUniversalPreview(){
       }
     }
   }
-  $('time-current').textContent=clockMs(Math.max(0,state.playhead-timelineOrigin()));$('time-total').textContent=clock(timelineSpan());$('seek').value=timelineSpan()?Math.round((state.playhead-timelineOrigin())/timelineSpan()*1000):0;
-  updateTimelinePlayhead();
+  updatePreviewClock();
   renderGraphicTransitionOverlay(composition,now);
   if(typeof renderCapcutTransitionOverlay==='function')renderCapcutTransitionOverlay(composition,now);
   syncStudioAudio();
@@ -807,4 +806,12 @@ function openStreamRowMenu(anchor){
     const sound=/^Звук/.test(name);
     item.onclick=()=>{closeStackMenu();action('add_layer',sound?{name,to_index:0}:{name},note).catch(()=>{});};menu.append(item);}
   document.body.append(menu);const rect=anchor.getBoundingClientRect();menu.style.left=Math.min(window.innerWidth-menu.offsetWidth-8,rect.left)+'px';menu.style.top=Math.min(window.innerHeight-menu.offsetHeight-8,rect.bottom+4)+'px';
+}
+
+// The clock, the seek bar and the timeline's line follow the playhead whoever draws the picture: the native preview drew
+// its frames and returned before them, so the line stood still while the film played (user, 5 December 2026: «нажав
+// пробіл і взагалі ця лінія не йде… йде лише тоді, коли я приближаю»).
+function updatePreviewClock(){
+  $('time-current').textContent=clockMs(Math.max(0,state.playhead-timelineOrigin()));$('time-total').textContent=clock(timelineSpan());$('seek').value=timelineSpan()?Math.round((state.playhead-timelineOrigin())/timelineSpan()*1000):0;
+  updateTimelinePlayhead();
 }
