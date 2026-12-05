@@ -7,7 +7,9 @@ import sys
 import shutil
 import tempfile
 
-from stream_media import LIVE_BITRATE, LIVE_X265, live_rate_options
+from stream_media import LIVE_BITRATE, LIVE_X265, live_rate_options, loop_command
+
+SEAM_OVERLAP = 0.5   # seconds the end of a loop cross-fades into its start, so no repeat clicks
 
 
 def run_progress(command, duration, start, end):
@@ -85,13 +87,18 @@ def plan(manifest):
 def run(manifest, output, *, steps=(1, 74, 98)):
     start, encoded, finished = steps
     clip, music, total, period = plan(manifest)
+    source = Path(clip['source'])
+    has_audio = bool(subprocess.check_output(['ffprobe', '-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=index', '-of', 'csv=p=0', str(source)]).strip())
+    loop_period = period - SEAM_OVERLAP
     fps = manifest['fps']
-    frames = round(period * fps)
+    frames = round(loop_period * fps)
     if frames < 1:
         raise ValueError('Loop is shorter than one frame')
     with tempfile.TemporaryDirectory(dir=output.parent) as directory:
+        seamless = Path(directory) / 'seamless.mp4'
+        run_progress(loop_command(source, seamless, period, has_audio, SEAM_OVERLAP), period, start, encoded)
         loop = Path(directory) / 'loop.mp4'
-        fps = frames / period
+        fps = frames / loop_period
         gop = max(1, math.floor(fps * 2))
         filters = []
         if clip.get('layer_contrast'):
@@ -120,15 +127,14 @@ def run(manifest, output, *, steps=(1, 74, 98)):
             rate_options = live_rate_options(LIVE_BITRATE)
             mode = ':' + LIVE_X265
         print(json.dumps({'stage':'stream_fast','progress':start}),flush=True)
-        run_progress(base + ['-i',clip['source'],'-map','0:v:0','-an','-vf',','.join(filters),
+        run_progress(base + ['-i',str(seamless),'-map','0:v:0','-an','-vf',','.join(filters),
                        '-frames:v',str(frames),'-c:v','libx265','-preset','fast','-bf','0',*rate_options,
                        '-pix_fmt','yuv420p','-tag:v','hvc1',
-                       '-x265-params',f'keyint={gop}:min-keyint={gop}:scenecut=0:open-gop=0:log-level=error{mode}',str(loop)], period, start, encoded)
+                       '-x265-params',f'keyint={gop}:min-keyint={gop}:scenecut=0:open-gop=0:log-level=error{mode}',str(loop)], loop_period, start, encoded)
         cmd = base + ['-stream_loop','-1','-i',str(loop)]
         sound = []
-        probe = subprocess.check_output(['ffprobe','-v','error','-select_streams','a:0','-show_entries','stream=index','-of','csv=p=0',clip['source']])
-        if probe.strip() and clip.get('volume', 0):
-            cmd += ['-stream_loop','-1','-i',clip['source']]
+        if has_audio and clip.get('volume', 0):
+            cmd += ['-stream_loop','-1','-i',str(seamless)]
             sound.append(f"[1:a]aresample=44100:async=1:first_pts=0,volume={clip['volume']}[fire]")
         labels = ['[fire]'] if sound else []
         for number, track in enumerate(music):
