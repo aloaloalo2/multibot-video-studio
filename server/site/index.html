@@ -1,40 +1,155 @@
 <!doctype html>
-<html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/static/site.css"><title>VideoKey Studio</title>
-<meta name="description" content="Програма для Mac, яка збирає YouTube-ролик з вашої озвучки: розпізнавання, план кадрів, кадри, монтаж і експорт MP4."></head>
-<body><div class="wrap">
-<header class="top"><a href="/"><img src="/static/videokey-logo.svg" alt="VideoKey Studio"></a>
-<nav class="links" id="nav"><a class="btn" href="/login">Увійти</a><a class="btn primary" href="/register">Реєстрація</a></nav></header>
+<html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/static/site.css">
+<title>VideoKey Studio · ролик з вашої озвучки на Mac</title>
+<meta name="description" content="Програма для Mac, яка збирає YouTube-ролик з вашої озвучки: розпізнавання мови, план кадрів від режисера Claude, кадри, монтаж і експорт MP4.">
+<meta property="og:title" content="VideoKey Studio"><meta property="og:description" content="Ваша озвучка стає готовим роликом на вашому Mac."><meta property="og:type" content="website">
+<meta name="theme-color" content="#070a09">
+</head>
+<body>
+<div class="glow"></div>
+<header class="top" id="top"><div class="wrap">
+  <a class="logo" href="/"><img src="/static/videokey-logo.svg" alt="VideoKey Studio"></a>
+  <nav class="menu"><a href="#how">Як це працює</a><a href="#features">Можливості</a><a href="#start">Встановлення</a><a href="#faq">Питання</a></nav>
+  <nav class="links" id="nav"><a class="btn small" href="/login">Увійти</a><a class="btn small primary" href="/register">Реєстрація</a></nav>
+</div></header>
 
+<main class="wrap">
 <div class="hero">
-<h1>Ваша озвучка стає <em>готовим роликом</em> на вашому Mac</h1>
-<p>Ви кладете в студію голос і сценарій. Студія розпізнає мову, режисер Claude ділить текст на кадри за пропорціями вашого каналу, а агент створює кадри й ставить їх на таймлайн. Готовий MP4 ви експортуєте однією кнопкою.</p>
-<div class="actions"><a class="btn primary" id="dl-mac" href="/download/mac">Завантажити для Mac</a><a class="btn" id="dl-win" href="/download/windows" aria-disabled="true">Windows: готується</a><a class="btn" href="/register">Створити акаунт</a></div>
+  <span class="eyebrow"><i></i>Програма для Mac з Apple Silicon</span>
+  <h1>Ваша озвучка стає <em>готовим роликом</em></h1>
+  <p class="lead">Покладіть у студію голос і сценарій. Режисер Claude ділить текст на кадри за пропорціями вашого каналу, агент створює кадри й ставить їх на таймлайн, а MP4 ви експортуєте однією кнопкою.</p>
+  <div class="actions">
+    <a class="btn primary big" id="dl-mac" href="/download/mac"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.4 12.6c0-2.4 2-3.6 2.1-3.7-1.1-1.7-2.9-1.9-3.5-1.9-1.5-.2-2.9.9-3.7.9-.8 0-1.9-.9-3.2-.8-1.6 0-3.1 1-4 2.4-1.7 3-.4 7.4 1.2 9.8.8 1.2 1.8 2.5 3 2.4 1.2 0 1.7-.8 3.1-.8 1.5 0 1.9.8 3.2.8 1.3 0 2.2-1.2 3-2.4.9-1.4 1.3-2.7 1.3-2.8 0 0-2.5-1-2.5-3.9zM14 5.4c.7-.8 1.1-1.9 1-3-1 0-2.1.7-2.8 1.5-.6.7-1.2 1.8-1 2.9 1 .1 2.1-.6 2.8-1.4z"/></svg>Завантажити для Mac</a>
+    <a class="btn big" href="#how">Як це працює</a>
+  </div>
+  <div class="facts">
+    <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>Встановлення безкоштовне</span>
+    <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>Працює з вашою підпискою Claude</span>
+    <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>Рендер на вашому Mac</span>
+  </div>
+
+  <div class="shot reveal" aria-hidden="true">
+    <div class="bar"><i></i><i></i><i></i><b>VideoKey Studio · Монтаж</b></div>
+    <div class="app">
+      <div class="side">
+        <div class="h">Канали</div>
+        <div class="it on"><u style="background:linear-gradient(135deg,#6bf2ae,#2a8f63)"></u>Космос простими словами</div>
+        <div class="it"><u style="background:linear-gradient(135deg,#ffb36b,#c0602e)"></u>Кухня з історією</div>
+        <div class="it"><u style="background:linear-gradient(135deg,#8fb0ff,#3d58b8)"></u>Що, якби…</div>
+        <div class="h" style="margin-top:14px">Випуск</div>
+        <div class="it">План ролика</div>
+        <div class="it on">Монтаж</div>
+        <div class="it">Прев'ю</div>
+        <div class="it">Мови</div>
+      </div>
+      <div class="main">
+        <div class="stage">
+          <div class="frame"><span class="tc">02:14 / 11:38</span>
+            <div class="cap"><span class="w">Юпітер </span><span class="w">важчий </span><span class="w">за </span><span class="w">усі </span><span class="w"><s>планети разом</s></span></div>
+          </div>
+          <div class="inspector">
+            <div class="card2"><b>Кадр 23 · фото</b>Режисер: планета крупно, повільний наїзд, текст з голосом</div>
+            <div class="card2"><b>Формати каналу</b>
+              <div class="mix"><i style="width:45%;background:#6bf2ae"></i><i style="width:25%;background:#8fb0ff"></i><i style="width:20%;background:#ffb36b"></i><i style="width:10%;background:#c792ff"></i></div>
+              <div class="legend"><span style="--c:#6bf2ae">Фото</span>45%<span style="--c:#8fb0ff">Текст</span>25%<span style="--c:#ffb36b">Відео</span>20%<span style="--c:#c792ff">Анімація</span>10%</div>
+            </div>
+            <div class="card2"><b>Кадри</b>23 з 64 готові</div>
+          </div>
+        </div>
+        <div class="timeline">
+          <div class="ruler"><span>0:00</span><span>2:00</span><span>4:00</span><span>6:00</span><span>8:00</span><span>10:00</span></div>
+          <div class="track"><em>Кадри</em><div class="lane"><i style="--f:6;--c:#2f7e5c"></i><i style="--f:4;--c:#3d58b8"></i><i style="--f:7;--c:#2f7e5c"></i><i style="--f:3;--c:#a0602e"></i><i style="--f:5;--c:#2f7e5c"></i><i style="--f:4;--c:#6b4aa8"></i><i style="--f:6;--c:#2f7e5c"></i><i style="--f:3;--c:#3d58b8"></i><i style="--f:5;--c:#a0602e"></i><i style="--f:6;--c:#2f7e5c"></i></div></div>
+          <div class="track"><em>Акценти</em><div class="lane"><i style="--f:3;--c:transparent"></i><i style="--f:2;--c:#7a6a2a"></i><i style="--f:9;--c:transparent"></i><i style="--f:2;--c:#7a6a2a"></i><i style="--f:12;--c:transparent"></i><i style="--f:2;--c:#7a6a2a"></i><i style="--f:6;--c:transparent"></i></div></div>
+          <div class="track"><em>Озвучка</em><div class="lane voice" id="wave"></div></div>
+          <div class="track"><em>Музика</em><div class="lane"><i style="--f:1;--c:#3a2f52"></i></div></div>
+          <span class="playhead"></span>
+        </div>
+      </div>
+    </div>
+  </div>
 </div>
 
-<section><h2>Що робить студія</h2><div class="grid">
-<div class="card"><h3>Розпізнавання озвучки</h3><p>Whisper працює локально на відеокарті Mac. Текст сценарію лишається головним, з розпізнавання береться тільки час кожного слова.</p></div>
-<div class="card"><h3>План кадрів</h3><p>Режисер Claude групує речення за змістом і дає кожному кадру формат, тримаючи частки форматів, які ви задали для каналу.</p></div>
-<div class="card"><h3>Кадри</h3><p>Ваші фото, картинки від Codex, текстові вставки з появою слів у такт голосу і 2D-анімація VideoKey Motion.</p></div>
-<div class="card"><h3>Монтаж і експорт</h3><p>Переходи, рух фото, музика й звуки на таймлайні, який можна правити руками. Експорт MP4 до 4K.</p></div>
-<div class="card"><h3>Інші мови</h3><p>Переклад сценарію, озвучка вашим голосом іншими мовами з синхронізацією фраз і прев'ю для кожної мови.</p></div>
-<div class="card"><h3>Публікація</h3><p>Назви, опис, теги й прев'ю студія готує сама і може поставити ролик на YouTube за розкладом.</p></div>
-</div></section>
+<section id="how">
+  <div class="head center reveal"><span class="kicker">Як це працює</span><h2>Від голосу до MP4 за п'ять кроків</h2><p>Кожен крок студія робить сама і показує результат. На будь-якому кроці ви можете поправити кадр, текст чи таймлайн руками.</p></div>
+  <ol class="flow reveal">
+    <li><b>Озвучка</b><p>Студія озвучує сценарій голосом вашого каналу або бере ваш готовий запис.</p></li>
+    <li><b>Розпізнавання</b><p>Whisper працює локально на відеокарті Mac і дає час кожного слова. Текст сценарію лишається головним.</p></li>
+    <li><b>План кадрів</b><p>Режисер Claude групує речення за змістом і дає кожному кадру формат у межах часток каналу.</p></li>
+    <li><b>Кадри</b><p>Агент бере ваші фото, малює картинки, робить текстові вставки й 2D-анімацію та ставить їх на таймлайн.</p></li>
+    <li><b>Експорт</b><p>Переходи, рух фото, музика й звуки вже на місці. Ви натискаєте «Експорт MP4».</p></li>
+  </ol>
+</section>
 
-<section><h2>Що потрібно</h2><div class="grid">
-<div class="card"><h3>Mac з Apple Silicon</h3><p>Версія для Windows готується.</p></div>
-<div class="card"><h3>Своя підписка Claude</h3><p>Студія працює через Claude Code на вашому комп'ютері. Ви входите у свій акаунт Claude, і витрати моделі йдуть з вашої підписки.</p></div>
-<div class="card"><h3>Свої ключі сервісів</h3><p>Ключі сервісів, якими користуєтесь, наприклад ElevenLabs для озвучки іншими мовами, зберігаються в системному сховищі паролів вашого Mac.</p></div>
-</div></section>
+<section id="features">
+  <div class="head reveal"><span class="kicker">Можливості</span><h2>Усе, що потрібно каналу, в одній програмі</h2></div>
+  <div class="grid">
+    <div class="card reveal"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3v18M8 7v10M4 10v4M16 7v10M20 10v4"/></svg></div><h3>Розпізнавання озвучки</h3><p>Локальний Whisper на відеокарті Mac. З розпізнавання береться тільки час, слова лишаються з вашого сценарію.</p></div>
+    <div class="card reveal"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 4v16"/></svg></div><h3>План кадрів</h3><p>Режисер тримає частки форматів, які ви задали для каналу: фото, текст, відео, анімація.</p></div>
+    <div class="card reveal"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-8 8"/></svg></div><h3>Кадри</h3><p>Ваші фото, картинки від Codex, текстові вставки зі словами в такт голосу і 2D-анімація VideoKey Motion.</p></div>
+    <div class="card reveal"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h13"/><circle cx="18" cy="12" r="2"/></svg></div><h3>Монтаж і експорт</h3><p>Таймлайн з групами кадрів, переходами й музикою, який можна правити руками. Експорт MP4 до 4K.</p></div>
+    <div class="card reveal"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg></div><h3>Інші мови</h3><p>Переклад сценарію, озвучка вашим голосом з синхронізацією фраз і перекладене прев'ю для кожної мови.</p></div>
+    <div class="card reveal"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9l5 3-5 3z"/></svg></div><h3>Публікація</h3><p>Назви, опис, теги й прев'ю студія готує сама і може поставити ролик на YouTube за розкладом.</p></div>
+  </div>
+</section>
 
-<section id="how"><h2>Як почати</h2><ol class="steps">
-<li><b>Завантажте студію</b> для свого комп'ютера.</li>
-<li><b>Створіть акаунт</b> на цьому сайті й оформіть підписку в кабінеті.</li>
-<li><b>Увійдіть у студії</b> тією самою поштою і паролем.</li>
-</ol></section>
+<section id="yours">
+  <div class="split">
+    <div class="head reveal" style="margin:0"><span class="kicker">Ваше лишається вашим</span><h2>Студія працює на вашому комп'ютері</h2><p>VideoKey не рендерить ваші ролики на своїх серверах і не тримає ваших ключів. Акаунт потрібен лише для входу, підписки й оновлень.</p></div>
+    <ul class="points reveal">
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3l7 4v5c0 4.5-3 7.8-7 9-4-1.2-7-4.5-7-9V7z"/></svg><div><b>Свій Claude</b><p>Студія викликає Claude Code, встановлений на вашому Mac, і витрати моделі йдуть з вашої підписки Claude.</p></div></li>
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3"/></svg><div><b>Свої ключі сервісів</b><p>Ключі ElevenLabs, HeyGen чи OpenRouter лежать у файлі в даних студії, і прочитати його може лише ваш користувач macOS.</p></div></li>
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="4" y="4" width="16" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg><div><b>Рендер на Mac</b><p>Розпізнавання мови й експорт MP4 рахує відеокарта вашого Mac з апаратним стисканням відео.</p></div></li>
+    </ul>
+  </div>
+</section>
 
-<footer>VideoKey Studio</footer>
+<section id="start">
+  <div class="head center reveal"><span class="kicker">Встановлення</span><h2>Три кроки до першого ролика</h2></div>
+  <ol class="steps reveal">
+    <li><b>Завантажте студію</b><p>Перетягніть VideoKey Studio у «Програми» й відкрийте. Перший запуск сам ставить Homebrew, Python, ffmpeg і модель Whisper, це займає 5–15 хвилин.</p></li>
+    <li><b>Встановіть Claude Code</b><p>Студія працює через Claude Code з вашою підпискою Claude. Встановіть його й увійдіть у свій акаунт Claude.</p></li>
+    <li><b>Увійдіть у студію</b><p>Створіть акаунт VideoKey на цьому сайті й увійдіть з ним у студії. Створення відео відкривається з підпискою.</p></li>
+  </ol>
+  <div class="callout reveal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/></svg><div><b>Під час першого відкриття</b> macOS скаже, що не може перевірити розробника. Відкрийте «Системні параметри» → «Приватність і безпека», прогорніть донизу й натисніть «Все одно відкрити». Це потрібно один раз.</div></div>
+</section>
+
+<section id="faq">
+  <div class="head center reveal"><span class="kicker">Питання</span><h2>Часті питання</h2></div>
+  <div class="faq reveal">
+    <details><summary>Що можна робити без підписки?</summary><p>Студія відкривається для кожного, хто ввійшов в акаунт: можна дивитись і правити проєкти, сценарії й таймлайн. Режисер, створення кадрів і експорт MP4 відкриваються з підпискою.</p></details>
+    <details><summary>Скільки коштує підписка?</summary><p>Оплата на сайті відкриється найближчим часом. Поки доступ після реєстрації відкриває адміністратор.</p></details>
+    <details><summary>Чи потрібна окрема підписка Claude?</summary><p>Так. Студія працює через Claude Code на вашому комп'ютері, тому модель витрачає ліміти вашого акаунта Claude. Ключ API Anthropic у студію вводити не потрібно.</p></details>
+    <details><summary>Чи буде версія для Windows?</summary><p>Версія для Windows готується. Кнопка завантаження з'явиться на цій сторінці й у кабінеті.</p></details>
+    <details><summary>Як оновлюється студія?</summary><p>Поки ви ввійшли в акаунт, студія перевіряє оновлення сама й ставить їх кнопкою «Оновити студію». Ваші проєкти й налаштування оновлення не зачіпає.</p></details>
+    <details><summary>Чому macOS попереджає під час першого запуску?</summary><p>Програма поки не пройшла нотаризацію Apple, тому macOS просить підтвердити запуск. Після «Все одно відкрити» в налаштуваннях безпеки студія відкривається як звичайна програма.</p></details>
+  </div>
+</section>
+
+<div class="cta reveal">
+  <h2>Зробіть наступний ролик у VideoKey Studio</h2>
+  <p>Завантаження безкоштовне. Акаунт створюється за хвилину.</p>
+  <div class="actions"><a class="btn primary big" href="/download/mac" data-dl>Завантажити для Mac</a><a class="btn big" href="/register" id="cta-account">Створити акаунт</a></div>
 </div>
+</main>
+
+<footer><div class="wrap">
+  <img src="/static/videokey-logo.svg" alt="VideoKey Studio">
+  <nav><a href="#how">Як це працює</a><a href="#faq">Питання</a><a href="/login">Вхід</a><a href="/account">Кабінет</a></nav>
+  <span>© 2026 VideoKey Studio</span>
+</div></footer>
+
 <script src="/static/site.js"></script>
-<script>api('/api/downloads').then(d=>{const m=document.getElementById('dl-mac'),w=document.getElementById('dl-win');if(!d.mac){m.setAttribute('aria-disabled','true');m.textContent='Mac: готується';}if(d.windows){w.removeAttribute('aria-disabled');w.textContent='Завантажити для Windows';}}).catch(()=>{});
-api('/api/me').then(()=>{document.getElementById('nav').innerHTML='<a class="btn primary" href="/account">Кабінет</a>'}).catch(()=>{});</script>
+<script>
+// the waveform of the mock's voice row
+(()=>{const w=document.getElementById('wave');if(!w)return;let s=7;const r=()=>(s=(s*9301+49297)%233280)/233280;
+  for(let i=0;i<110;i++){const b=document.createElement('i');b.style.setProperty('--h',(18+Math.abs(Math.sin(i/5))*60+r()*22)+'%');w.append(b);}})();
+api('/api/downloads').then(d=>{
+  document.querySelectorAll('#dl-mac,[data-dl]').forEach(m=>{if(!d.mac){m.setAttribute('aria-disabled','true');m.lastChild.textContent='Mac: готується';}});
+}).catch(()=>{});
+api('/api/me').then(()=>{
+  document.getElementById('nav').innerHTML='<a class="btn small primary" href="/account">Кабінет</a>';
+  const c=document.getElementById('cta-account');c.href='/account';c.textContent='Відкрити кабінет';
+}).catch(()=>{});
+</script>
 </body></html>

@@ -1,30 +1,39 @@
 <!doctype html>
-<html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/static/site.css"><title>Кабінет · VideoKey Studio</title><meta name="robots" content="noindex"></head>
-<body><div class="wrap">
-<header class="top"><a href="/"><img src="/static/videokey-logo.svg" alt="VideoKey Studio"></a>
-<nav class="links"><button class="btn" id="logout" type="button">Вийти</button></nav></header>
-<div class="form" style="max-width:560px">
+<html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/static/site.css"><title>Кабінет · VideoKey Studio</title><meta name="robots" content="noindex"><meta name="theme-color" content="#070a09"></head>
+<body>
+<div class="glow"></div>
+<header class="top"><div class="wrap"><a class="logo" href="/"><img src="/static/videokey-logo.svg" alt="VideoKey Studio"></a><nav class="links"><button class="btn small" id="logout" type="button">Вийти</button></nav></div></header>
+<main class="wrap cabinet">
 <h1>Кабінет</h1>
-<p class="muted" id="email"></p>
-<span class="status" id="status">Перевіряємо підписку…</span>
-<p class="muted" id="plan"></p>
+<p class="who" id="email">&nbsp;</p>
+
+<div class="panel"><div class="row"><div><h2>Підписка</h2><p id="plan">Перевіряємо…</p></div><span class="status" id="status">…</span></div></div>
+
+<div class="panel"><h2>Завантаження</h2><p>Встановлення безкоштовне. Після встановлення відкрийте студію й увійдіть тією самою поштою і паролем.</p>
 <div class="downloads">
 <a class="btn primary" id="mac" href="/download/mac" aria-disabled="true">Завантажити для Mac</a>
 <a class="btn" id="windows" href="/download/windows" aria-disabled="true">Windows: готується</a>
-</div>
-<p class="muted" style="margin-top:22px;font-size:14px">Після встановлення відкрийте студію й увійдіть тією самою поштою і паролем.</p>
 </div></div>
+
+<div class="panel"><h2>Перший запуск</h2>
+<ol class="list">
+<li><b>Перетягніть VideoKey Studio у «Програми»</b> і відкрийте її.</li>
+<li>Якщо macOS скаже, що не може перевірити розробника, відкрийте «Системні параметри» → «Приватність і безпека» й натисніть <b>«Все одно відкрити»</b>.</li>
+<li>Студія сама встановить усе потрібне за 5–15 хвилин.</li>
+<li>Встановіть <b>Claude Code</b> і увійдіть у свій акаунт Claude: студія працює з вашою підпискою.</li>
+</ol></div>
+</main>
 <script src="/static/site.js"></script>
 <script>
 api('/api/me').then(me => {
   document.getElementById('email').textContent = me.email;
   const status = document.getElementById('status'), plan = document.getElementById('plan');
   if (me.active) {
-    status.textContent = 'Підписка активна'; status.classList.add('on');
-    plan.textContent = me.lifetime ? 'Безстроковий доступ.' : 'Діє до ' + new Date(me.until).toLocaleDateString('uk-UA') + '.';
+    status.textContent = 'Активна'; status.classList.add('on');
+    plan.textContent = me.lifetime ? 'Безстроковий доступ до створення відео.' : 'Створення відео відкрите до ' + new Date(me.until).toLocaleDateString('uk-UA') + '.';
   } else {
-    status.textContent = 'Підписки немає';
-    plan.textContent = 'Оплата підписки на сайті відкриється найближчим часом. Поки доступ відкриває адміністратор.';
+    status.textContent = 'Не активна';
+    plan.textContent = 'Студія відкривається й без підписки. Режисер, створення кадрів і експорт відкриються з підпискою. Оплата на сайті з’явиться найближчим часом, поки доступ відкриває адміністратор.';
   }
   const mac = document.getElementById('mac'), win = document.getElementById('windows');
   if (me.downloads.mac) mac.removeAttribute('aria-disabled');

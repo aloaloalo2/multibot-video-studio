@@ -23,3 +23,13 @@ function bindForm(id, path) {
     }
   });
 }
+
+// the header's line once the page moves, and sections that rise into view
+(() => {
+  const top = document.querySelector('.top');
+  if (top) { const set = () => top.classList.toggle('scrolled', scrollY > 8); set(); addEventListener('scroll', set, {passive: true}); }
+  const items = document.querySelectorAll('.reveal');
+  if (!('IntersectionObserver' in window)) { items.forEach(el => el.classList.add('in')); return; }
+  const seen = new IntersectionObserver(entries => entries.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); seen.unobserve(e.target); } }), {rootMargin: '0px 0px -8% 0px'});
+  items.forEach(el => seen.observe(el));
+})();
