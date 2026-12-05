@@ -155,7 +155,11 @@ while let sample = trackOutput.copyNextSampleBuffer() {
                                                              previousOutputFrame: previousOutput, opticalFlow: nil,
                                                              submissionMode: .sequential, destinationFrame: target)
     else { fail("frame \(count): buffers") }
-    do { try processor.process(parameters: parameters) } catch { fail("frame \(count): \(error.localizedDescription)") }
+    let done = DispatchSemaphore(value: 0)
+    var failure: Error?
+    processor.process(parameters: parameters) { _, error in failure = error; done.signal() }
+    done.wait()
+    if let failure { fail("frame \(count): \(failure.localizedDescription)") }
     previousSource = source
     previousOutput = target
     guard let writerPool = adaptor.pixelBufferPool else { fail("writer pool: \(writer.error?.localizedDescription ?? "")") }
