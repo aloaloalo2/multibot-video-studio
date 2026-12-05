@@ -98,3 +98,28 @@ def update() -> dict:
         if pulled.returncode:
             raise store.StudioError("Не вдалося оновити розширення: " + (pulled.stderr or pulled.stdout).strip()[-300:], 409)
     return state(fetch=False)
+
+
+# Installing it on a Mac without it (user, 5 December 2026: «якщо не встановлене розширення то буде кнопка встановити…
+# в настройках»): the public version is cloned into ~/VideoKey Extension, then Chrome's extensions page opens and
+# Finder shows the folder. Chrome adds an unpacked extension only by the author's own hand («Завантажити розпаковане»);
+# nothing can load it silently, so the settings say the three clicks.
+PUBLIC_REPO = "https://github.com/aloaloalo2/multibot-extension-public.git"
+FOLDER = Path.home() / "VideoKey Extension"
+
+
+def install() -> dict:
+    if find():
+        return {**state(fetch=False), "installed": True}
+    if not (FOLDER / "manifest.json").is_file():
+        if FOLDER.exists() and any(FOLDER.iterdir()):
+            raise store.StudioError(f"Папка {FOLDER} уже є й не порожня, а розширення в ній немає. Перейменуйте її й спробуйте ще раз", 409)
+        cloned = subprocess.run(["git", "clone", "--quiet", PUBLIC_REPO, str(FOLDER)], capture_output=True, text=True, timeout=300)
+        if cloned.returncode:
+            raise store.StudioError("Не вдалося завантажити розширення з GitHub: " + (cloned.stderr or cloned.stdout).strip()[-300:], 502)
+    for args in (["open", "-a", "Google Chrome", "chrome://extensions"], ["open", "-R", str(FOLDER / "manifest.json")]):
+        try:
+            subprocess.run(args, capture_output=True, timeout=30)
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return {"found": False, "downloaded": True, "path": str(FOLDER)}

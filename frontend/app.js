@@ -2139,7 +2139,7 @@ async function fillClaudeLogin(){
 // VideoKey Extension in the browser (Multi Bot until 5 December 2026): where it is, whether GitHub has a newer version,
 // and one button that takes it (backend/extension.py). Chrome reloads an unpacked extension only by hand.
 function extensionText(data){
-  if(!data.found)return 'VideoKey Extension не знайдено в Chrome. Додайте його на сторінці chrome://extensions, і студія його побачить.';
+  if(!data.found)return 'VideoKey Extension ще не встановлено в Chrome. Кнопка нижче завантажить його й покаже, що натиснути.';
   const where=`Версія ${esc(data.version || '?')} · <code>${esc(data.path.replace(/^\/Users\/[^/]+/,'~'))}</code>`;
   if(data.error)return `${where}<br>${esc(data.error)}`;
   if(data.git===false)return `${where}<br>Ця папка не зв’язана з GitHub, тому оновлень звідси не буде.`;
@@ -2155,9 +2155,11 @@ async function fillExtension(){
     button.dataset.version=data.version||'';
     // the button always stands under the version: a click checks GitHub and takes a newer version (user, 5 December
     // 2026: «оновити розширення… буде кнопка… і версія… у вас сама актуальна версія… і папка»)
-    button.hidden=!data.found || data.git===false;
+    button.hidden=data.found && data.git===false;
     button.disabled=false;
-    button.textContent='Оновити розширення';
+    // not in Chrome yet: the same button installs it (user, 5 December 2026: «якщо не встановлене розширення то буде
+    // кнопка встановити… в настройках»)
+    button.textContent=data.found?'Оновити розширення':'Встановити розширення';
   }catch(error){box.textContent=error.message;}
 }
 async function updateExtension(){
@@ -2169,7 +2171,17 @@ async function updateExtension(){
     button.disabled=false;button.textContent='Оновити розширення';
   }catch(error){button.disabled=false;button.textContent='Оновити розширення';$('extension-state').innerHTML+=`<br><span class="extension-error">${esc(error.message)}</span>`;}
 }
-document.addEventListener('click',event=>{if(event.target.closest('#extension-update'))updateExtension();});
+const EXTENSION_STEPS='<br>Chrome додає розширення лише вашою рукою: на сторінці chrome://extensions, що відкрилась, увімкніть «Режим розробника» праворуч угорі, натисніть «Завантажити розпаковане» і виберіть папку <b>VideoKey Extension</b> (її вже показано у Finder). Потім відкрийте налаштування студії ще раз.';
+async function installExtension(){
+  const button=$('extension-update');button.disabled=true;button.textContent='Завантажую…';
+  try{
+    const data=await api('/api/extension/install','POST',{});
+    if(data.found){$('extension-state').innerHTML=extensionText(data);button.textContent='Оновити розширення';}
+    else{$('extension-state').innerHTML=`Розширення завантажено в ${esc(data.path)}.`+EXTENSION_STEPS;button.textContent='Встановити розширення';}
+  }catch(error){button.textContent='Встановити розширення';$('extension-state').innerHTML+=`<br><span class="extension-error">${esc(error.message)}</span>`;}
+  finally{button.disabled=false;}
+}
+document.addEventListener('click',event=>{const button=event.target.closest('#extension-update');if(!button)return;button.textContent==='Встановити розширення'?installExtension():updateExtension();});
 
 function confirmDisableChannel(channel){modal(`Видалити канал «${channel.name}» зі списку?`,'<p>Канал зникне зі списку студії. Його папка та файли залишаться на комп’ютері.</p>',[{label:'Видалити канал зі списку',icon:'trash',danger:true,run:async()=>{try{await api(`/api/channels/${encodeURIComponent(channel.id)}`,'DELETE');closeModal();await loadChannels();status('Канал видалено зі списку.');}catch(error){status(error.message,true);}}}]);}
 

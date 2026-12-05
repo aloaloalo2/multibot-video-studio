@@ -208,3 +208,21 @@ def claude_login_step(h, m, body):
 def extension_update(h, m, body):
     import extension
     return h.json_response(extension.update())
+
+
+@routes.post(r"/api/extension/install")
+def extension_install(h, m, body):
+    import extension   # the public version into ~/VideoKey Extension, then chrome://extensions and Finder
+    return h.json_response(extension.install())
+
+
+@routes.get(r"/api/desktop-app")
+def desktop_app_state(h, m, query):
+    import desktop_app   # whether the Mac app is on this Mac, and its install job
+    return h.json_response(desktop_app.state())
+
+
+@routes.post(r"/api/desktop-app/(install|open)")
+def desktop_app_action(h, m, body):
+    import desktop_app
+    return h.json_response(desktop_app.install() if m.group(1) == "install" else desktop_app.open_app())

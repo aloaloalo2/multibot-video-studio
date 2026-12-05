@@ -4094,8 +4094,16 @@ body.export-locked .project-name{cursor:text;user-select:text}
 /* the logo at the left edge, on the line of the tabs below it, on every page (user, 5 December 2026: «лого тепер по
    лівому краю сделай») */
 .sidebar>.brand,.editor-brand,.editor-open .editor-brand{justify-content:flex-start}
-.editor-open .editor-brand{padding-left:11px}
-.app-shell .sidebar>.brand{padding-left:11px}
+.editor-open .editor-brand{padding-left:21px}
+.app-shell .sidebar>.brand{padding-left:21px}
 .brand-logo,.editor-brand .brand-logo{justify-content:start;width:auto;transform-origin:left center}
 /* «Канали» right under the logo (user, 5 December 2026: «канали вище») */
-.app-shell .sidebar>.brand+.sidebar-heading{margin-top:2px;margin-left:0}
+.app-shell .sidebar>.brand+.sidebar-heading{margin-top:2px;margin-left:10px}
+/* «Встановити програму» above the sidebar's round buttons, only in a browser without the Mac app (5 December 2026) */
+#channel-sidebar .desktop-install{display:flex;align-items:center;gap:8px;margin:auto 11px 0;padding:8px 14px;border-radius:999px;color:#e8eaf0;font-size:13px;flex-shrink:0;width:auto}
+#channel-sidebar .desktop-install[hidden]{display:none}
+#channel-sidebar .desktop-install svg{width:16px;height:16px;flex:none}
+#channel-sidebar .desktop-install.working svg{animation:desktop-install-bob 1.2s ease-in-out infinite}
+@keyframes desktop-install-bob{50%{transform:translateY(2px)}}
+#channel-sidebar .desktop-install:not([hidden]) + .sidebar-bottom{margin-top:0;padding-top:10px}
+#channel-sidebar .paused-pills:not([hidden]) + .desktop-install{margin-top:6px}
