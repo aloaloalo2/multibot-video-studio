@@ -91,12 +91,17 @@ function renderStreamWorkspace(panel){
   compare.onclick=()=>{
     const pair=comparisonPair();if(!pair)return;
     const url=asset=>asset.preview_video_url||asset.media_url||asset.url;
-    const pane=(label,asset)=>`<figure class="stream-compare-pane"><figcaption>${label}</figcaption><video src="${esc(url(asset))}" muted playsinline preload="auto"></video></figure>`;
-    modal('Порівняння до і після 4K',`<div class="stream-compare"><div class="stream-compare-panes">${pane('Було · '+(pair.before.name||'оригінал'),pair.before)}${pane('Стало · 4K',pair.after)}</div><div class="stream-compare-controls"><button type="button" class="secondary">Відтворити разом</button></div></div>`,[]);
-    const videos=[...document.querySelectorAll('#modal-body .stream-compare video')],play=document.querySelector('#modal-body .stream-compare-controls button');
-    const master=videos[0];
-    play.onclick=()=>{if(master.paused){videos.forEach(v=>{v.currentTime=master.currentTime;v.play().catch(()=>{});});play.textContent='Пауза';}else{videos.forEach(v=>v.pause());play.textContent='Відтворити разом';}};
-    master.onseeked=()=>videos.forEach(v=>{if(v!==master)v.currentTime=master.currentTime;});
+    modal('Порівняння до і після 4K',`<div class="stream-compare"><div class="stream-compare-split" style="--split:50%"><video class="stream-compare-before" src="${esc(url(pair.before))}" muted playsinline preload="auto"></video><video class="stream-compare-after" src="${esc(url(pair.after))}" muted playsinline preload="auto"></video><span class="stream-compare-line"></span><span class="stream-compare-tag stream-compare-tag-before">Було</span><span class="stream-compare-tag stream-compare-tag-after">Стало · 4K</span></div><div class="stream-compare-controls"><button type="button" class="secondary">Відтворити разом</button></div></div>`,[]);
+    document.getElementById('modal-backdrop').classList.add('stream-compare-open');
+    const split=document.querySelector('#modal-body .stream-compare-split'),before=split.querySelector('.stream-compare-before'),after=split.querySelector('.stream-compare-after'),play=document.querySelector('#modal-body .stream-compare-controls button');
+    const setSplit=percent=>split.style.setProperty('--split',Math.min(100,Math.max(0,percent))+'%');
+    split.onpointerdown=event=>{
+      const move=moveEvent=>{const box=split.getBoundingClientRect();setSplit((moveEvent.clientX-box.left)/box.width*100);};
+      move(event);split.setPointerCapture(event.pointerId);
+      split.onpointermove=move;split.onpointerup=split.onpointercancel=()=>{split.onpointermove=null;split.onpointerup=null;split.onpointercancel=null;};
+    };
+    play.onclick=()=>{if(before.paused){before.currentTime=after.currentTime=before.currentTime;before.play().catch(()=>{});after.play().catch(()=>{});play.textContent='Пауза';}else{before.pause();after.pause();play.textContent='Відтворити разом';}};
+    before.onseeked=()=>{after.currentTime=before.currentTime;};
   };
   async function refresh(){
     if(!current())return;

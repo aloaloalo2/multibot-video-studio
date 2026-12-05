@@ -153,7 +153,7 @@ function modal(title, body, actions=[]) {
   state.modalGeneration=(state.modalGeneration||0)+1;
   disposeModalEditors();
   stopModalMedia();
-  $('modal-backdrop').classList.remove('rename-modal-open','settings-modal-open','thumb-modal-open','channel-settings-open','episode-ideas-open');
+  $('modal-backdrop').classList.remove('rename-modal-open','settings-modal-open','thumb-modal-open','channel-settings-open','episode-ideas-open','stream-compare-open');
   delete $('modal-backdrop').dataset.planMode;
   $('modal-back')?.remove();
   $('modal-title').textContent = title;
@@ -184,7 +184,7 @@ function modal(title, body, actions=[]) {
   else if(document.activeElement instanceof HTMLElement)document.activeElement.blur();
 }
 function stopModalMedia() {$('modal-body').querySelectorAll('audio,video').forEach(media=>media.pause());}
-function closeModal() {if(studioAutosave.timer&&$('studio-folder')?.isConnected)saveStudioSettingsNow();state.modalGeneration=(state.modalGeneration||0)+1;disposeModalEditors();stopModalMedia();$('modal-backdrop').hidden=true;$('modal-backdrop').classList.remove('rename-modal-open','settings-modal-open','thumb-modal-open','channel-settings-open','episode-ideas-open');}
+function closeModal() {if(studioAutosave.timer&&$('studio-folder')?.isConnected)saveStudioSettingsNow();state.modalGeneration=(state.modalGeneration||0)+1;disposeModalEditors();stopModalMedia();$('modal-backdrop').hidden=true;$('modal-backdrop').classList.remove('rename-modal-open','settings-modal-open','thumb-modal-open','channel-settings-open','episode-ideas-open','stream-compare-open');}
 $('modal-close').addEventListener('click',closeModal);
 $('modal-backdrop').addEventListener('click', event => {if (event.target === $('modal-backdrop')) closeModal();});
 document.addEventListener('keydown', event => {if (event.key==='Escape' && !$('modal-backdrop').hidden) closeModal();});
