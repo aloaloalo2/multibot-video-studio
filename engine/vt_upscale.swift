@@ -123,7 +123,7 @@ let writerInput = AVAssetWriterInput(mediaType: .video, outputSettings: [
 writerInput.expectsMediaDataInRealTime = false
 writerInput.transform = trackTransform
 let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: writerInput, sourcePixelBufferAttributes: [
-    kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+    kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
     kCVPixelBufferWidthKey as String: outWidth, kCVPixelBufferHeightKey as String: outHeight,
     kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any](),
 ])

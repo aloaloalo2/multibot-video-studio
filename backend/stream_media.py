@@ -23,7 +23,7 @@ PROCESSES = {}
 CONDITION = threading.Condition(LOCK)
 VT_SOURCE = store.APP_ROOT / 'engine/vt_upscale.swift'
 VT_BINARY = store.DATA_ROOT / 'engines/vt_upscale'
-APPLE_SCALER_WORKS = False
+APPLE_SCALER_WORKS = True
 UPSCALE_SCALE = r'scale=w=min(3840\,2160*iw/ih):h=min(2160\,3840*ih/iw):force_divisible_by=2'
 
 
