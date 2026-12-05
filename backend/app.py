@@ -57,6 +57,7 @@ import api_project_info  # noqa: F401
 import api_project_edits  # noqa: F401
 import api_studio_views  # noqa: F401
 import api_project_views  # noqa: F401
+import api_native_preview  # noqa: F401
 import transition_sync
 import stills
 import derived
@@ -317,7 +318,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.route_get(path, query)
             # drawing a preview (a CapCut seam, a still, a motion check) changes nothing in a project: it neither counts
             # as a change in flight nor holds back a restart (the editor asked for seams for minutes, 25 November 2026)
-            if method == "POST" and re.fullmatch(r"/api/projects/[0-9a-f]{24}/(capcut-preview|still|motion-check)", path):
+            if method == "POST" and re.fullmatch(r"/api/projects/[0-9a-f]{24}/(capcut-preview|still|motion-check|native-preview)", path):
                 return self.route_mutation(method, path, self.read_json_body() or {})
             with UPDATE_MUTEX:
                 if server_control.UPDATE_RESTARTING:

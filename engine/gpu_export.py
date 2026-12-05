@@ -20,13 +20,23 @@ class GPUExportError(RuntimeError):
     pass
 
 
+def compile_swift(root, main, binary, timeout=180):
+    """swiftc allows statements at the top level only in main.swift: the program (gpu_render.swift or
+    preview_engine.swift) is copied in as main.swift beside gpu_compose.swift, which both share."""
+    import tempfile
+    root=Path(root)
+    with tempfile.TemporaryDirectory() as folder:
+        shutil.copyfile(root/main,Path(folder)/'main.swift')
+        return subprocess.run([shutil.which('swiftc'),'-O',str(root/'gpu_compose.swift'),str(Path(folder)/'main.swift'),'-o',str(binary)],
+                              capture_output=True,text=True,timeout=timeout)
+
+
 def _build(root, binary, cache, version):
     key=key_for(['swift-build',version,os.uname().machine,os.uname().release,shutil.which('swiftc')])
     if cache.restore('build',key,binary) is not None:
         binary.chmod(0o700)
         return
-    compilation=subprocess.run([shutil.which('swiftc'),'-O',str(root/'gpu_render.swift'),'-o',str(binary)],
-                               capture_output=True,text=True,timeout=120)
+    compilation=compile_swift(root,'gpu_render.swift',binary)
     if compilation.returncode:
         raise GPUExportError('Could not build GPU renderer: '+compilation.stderr[-1000:])
     cache.publish('build',key,binary)

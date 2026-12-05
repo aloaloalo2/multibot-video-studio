@@ -21,6 +21,11 @@ answer in Ukrainian. The detailed rules of every subsystem are in @AGENTS.md and
   started when it is off (`launcher.js`, the same start as «Запустить студию.command»). The installed app holds only
   `bootstrap.js`; `main.js`, `launcher.js` and `splash.html` are read from the studio folder on every start, so the
   studio's update from GitHub updates the app too. `npm run dist` builds `dist.noindex/mac-arm64` and a DMG (Spotlight skips a `.noindex` folder); Windows comes later.
+  «Вигляд → Нативний перегляд (бета)» lets the export's own renderer draw the preview: `engine/gpu_compose.swift` is the
+  frame composer shared by the export (`gpu_render.swift`) and `engine/preview_engine.swift` (a local WebSocket engine
+  started by `backend/native_preview.py`, which prepares 20 s windows with `gpu_prepare.py`); the page side is
+  `frontend/native-preview.js`. Razgon code frames and windows not prepared yet stay in the browser's preview.
+  Test: `engine/tests/test_native_preview_parity.py`, `backend/tests/test_native_preview.py`.
 - `tools/` — `studio.py` (the agent's entry point, below), `studio_restart.py`, `razgon_bridge.py` (Razgon 2D ↔ studio),
   `video_plan.py`, `episode.py`, `razgon_sync.py` (brings the Razgon working copy up to the kit at every
   start; a change to Razgon goes into the kit in `razgon-plugin/` to reach other Macs).

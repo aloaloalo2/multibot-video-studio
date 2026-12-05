@@ -160,7 +160,7 @@ def tool_versions():
 
 
 def renderer_version(root):
-    root=Path(root);files=[*root.glob('*.py'),root/'gpu_render.swift',
+    root=Path(root);files=[*root.glob('*.py'),*root.glob('*.swift'),
                          root.parent/'frontend/graphic-transitions.json',root.parent/'frontend/visual-effects.json',
                          root.parent/'backend/font_catalog.py',root.parent/'frontend/fonts/catalog.json']
     return key_for([(str(p.relative_to(root.parent)),digest_file(p)) for p in sorted(files) if p.is_file()]+[tool_versions()])
