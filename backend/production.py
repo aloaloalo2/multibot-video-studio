@@ -165,6 +165,7 @@ def brief(project: dict, request: dict, notes: str = "") -> str:
    тільки з --sheet, для стоп-кадрів і безкоштовних перевірок. Рендер і склейку робить студія, коли автор натисне «Експорт MP4».
 {motion_direction.EXECUTION}
 {motion_direction.SMOOTH_CODE}
+{motion_direction.SCENE_LAYERS}
 {motion_direction.ACCENTS}
 {motion_direction.ANIMATION_TEXT}
 {QUALITY.replace("5. ", "4. ", 1)}
@@ -338,6 +339,7 @@ def photo_brief(project: dict, request: dict, notes: str = "") -> str:
 {PHOTO_STYLE_WISH}
 {motion_direction.EXECUTION}
 {motion_direction.SMOOTH_CODE}
+{motion_direction.SCENE_LAYERS}
 Пріоритет автора для створених зображень Codex: {director.channel_settings(project).get('generated_image_style') or 'Стиль за змістом кадру'}.
 Кадри, які вже стоять на таймлайні, не переробляй, якщо автор не просить правок саме до них.
 1. Спочатку перевір перелік готових PNG та шляхів у карті. Якщо автор додав картинки чи відео в папку випуску,
