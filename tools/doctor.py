@@ -47,6 +47,7 @@ def run(command, **kw):
 
 
 VENV = ROOT / ".venv"
+WHISPER = "mlx-whisper"   # without its dependencies: requirements.txt lists them all but PyTorch
 PYTHON = "python@3.13"
 
 
@@ -71,6 +72,8 @@ def studio_python(install: bool, argv) -> None:
     if venv_python.is_file():
         if install:
             run([str(venv_python), "-m", "pip", "install", "-q", "-r", str(ROOT / "requirements.txt")], timeout=1800)
+            if APPLE:
+                run([str(venv_python), "-m", "pip", "install", "-q", "--no-deps", WHISPER], timeout=900)
         os.execv(str(venv_python), [str(venv_python), str(Path(__file__).resolve()), *(sys.argv[1:] if argv is None else argv)])
 
 
@@ -98,6 +101,8 @@ def main(argv=None) -> int:
         absent.append("mlx-whisper" if APPLE else "faster-whisper")
     if absent and args.install:
         run([sys.executable, "-m", "pip", "install", *([] if in_venv() else ["--user"]), "-r", str(ROOT / "requirements.txt")], timeout=1800)
+        if APPLE:
+            run([sys.executable, "-m", "pip", "install", *([] if in_venv() else ["--user"]), "--no-deps", WHISPER], timeout=900)
         absent = [name for name in absent if importlib.util.find_spec(name.split("==")[0].replace("-", "_").replace("Pillow", "PIL")) is None]
     for module, pip, needed in PACKAGES + [(speech, speech.replace("_", "-"), True)]:
         ok = pip not in absent and importlib.util.find_spec(module) is not None

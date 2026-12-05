@@ -1,0 +1,17 @@
+#!/bin/sh
+# Installed as hooks/post-receive of /opt/videokey/git/studio.git: after every push to main, the archive the installer's
+# first start downloads without an account (/download/studio) is rebuilt from a shallow copy of main, its origin set to
+# the closed repository so the studio's updates come from there once someone signs in.
+while read old new ref; do
+  [ "$ref" = "refs/heads/main" ] || continue
+  repo="$(cd "$GIT_DIR" && pwd)"
+  work="$(mktemp -d)"
+  unset GIT_DIR
+  git clone -q --depth 1 --branch main "file://$repo" "$work/studio" &&
+    git -C "$work/studio" remote set-url origin "${VIDEOKEY_PUBLIC_GIT:-https://162.35.104.46/git/studio.git}" &&
+    tar -czf "$work/studio.tar.gz" -C "$work/studio" . &&
+    install -m 0644 "$work/studio.tar.gz" /opt/videokey/downloads/studio.tar.gz.new &&
+    mv -f /opt/videokey/downloads/studio.tar.gz.new /opt/videokey/downloads/studio.tar.gz &&
+    echo "VideoKey: архів коду для інсталятора оновлено"
+  rm -rf "$work"
+done

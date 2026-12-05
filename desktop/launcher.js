@@ -46,7 +46,10 @@ function run(root, args) {
   return new Promise(resolve => {
     fs.mkdirSync(path.dirname(LOG), { recursive: true });
     const log = fs.openSync(LOG, 'a');
-    const child = spawn('/usr/bin/python3', args, { cwd: root, env: { ...process.env, PATH, VIDEOKEY_NO_OPEN: '1' }, stdio: ['ignore', log, log] });
+    // the studio's own Python 3.13 (.venv, made by tools/doctor.py --install): the system's 3.9 has none of the packages, and
+    // the update check needs them to hand the account's token to git
+    const venv = path.join(root, '.venv', 'bin', 'python3');
+    const child = spawn(fs.existsSync(venv) ? venv : '/usr/bin/python3', args, { cwd: root, env: { ...process.env, PATH, VIDEOKEY_NO_OPEN: '1' }, stdio: ['ignore', log, log] });
     child.on('error', () => resolve(false));
     child.on('exit', code => { fs.closeSync(log); resolve(code === 0); });
   });
@@ -70,4 +73,4 @@ async function ensureServer(onStatus) {
   return `Студія не запустилася. Подробиці в журналі: ${LOG}`;
 }
 
-module.exports = { URL, LOG, studioRoot, alive, ensureServer };
+module.exports = { URL, LOG, SUPPORT, PATH, studioRoot, isStudio, alive, ensureServer };

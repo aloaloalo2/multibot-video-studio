@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>VideoKey Studio</title>
+<style>
+  html,body{margin:0;height:100%;background:#0b0b0d;color:#f4f5f7;font:14px -apple-system,BlinkMacSystemFont,"Inter",sans-serif;-webkit-user-select:none;user-select:none}
+  body{display:flex;align-items:center;justify-content:center}
+  main{width:440px;display:flex;flex-direction:column;gap:22px;padding:24px}
+  .brand{font-size:28px;font-weight:700;letter-spacing:-.6px;text-align:center}
+  .brand span{color:#6bf2ae}
+  .lead{color:#9a9ca3;text-align:center;line-height:1.5;margin:-10px 0 0}
+  ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+  li{display:grid;grid-template-columns:20px 1fr;gap:10px;align-items:start}
+  li .mark{width:14px;height:14px;margin-top:2px;border-radius:50%;border:2px solid #2a2b31}
+  li.work .mark{border-top-color:#6bf2ae;animation:spin .8s linear infinite}
+  li.done .mark{background:#6bf2ae;border-color:#6bf2ae}
+  li.fail .mark{background:#ffb45a;border-color:#ffb45a}
+  li b{font-weight:600;display:block}
+  li small{color:#9a9ca3;display:block;margin-top:2px;line-height:1.4;-webkit-user-select:text;user-select:text}
+  li.wait b{color:#6c6e75}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  form,.panel{display:flex;flex-direction:column;gap:10px;background:#141418;border:1px solid #232329;border-radius:14px;padding:18px}
+  .panel p{margin:0;line-height:1.5;color:#c9cbd1}
+  input{background:#0b0b0d;color:#f4f5f7;border:1px solid #2a2b31;border-radius:10px;padding:10px 12px;font:inherit;outline:none}
+  input:focus{border-color:#6bf2ae}
+  .row{display:flex;gap:10px;align-items:center;justify-content:space-between}
+  button{background:#f4f5f7;color:#15161a;border:0;border-radius:10px;padding:9px 18px;font:600 13px inherit;cursor:pointer}
+  button.quiet{background:#232329;color:#f4f5f7}
+  button:hover{box-shadow:0 0 18px rgba(255,255,255,.25)}
+  button:disabled{opacity:.5;cursor:default;box-shadow:none}
+  a{color:#6bf2ae;text-decoration:none}
+  .error{color:#ffb4a8;line-height:1.5;margin:0;-webkit-user-select:text;user-select:text}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <div class="brand">Video<span>Key</span> Studio</div>
+  <p class="lead">Перший запуск: студія сама встановлює все потрібне на цей Mac.</p>
+  <ol id="steps"></ol>
+
+
+
+
+  <div class="panel" id="failure" hidden>
+    <p class="error" id="failure-text"></p>
+    <div class="row"><span></span><button id="retry" type="button">Спробувати ще раз</button></div>
+  </div>
+</main>
+<script>
+  const STEPS = ['Homebrew', 'Студія', 'Програми й моделі'];
+  const list = document.getElementById('steps');
+  STEPS.forEach(name => { const li = document.createElement('li'); li.className = 'wait'; li.innerHTML = '<i class="mark"></i><div><b></b><small></small></div>'; li.querySelector('b').textContent = name; list.append(li); });
+  const panels = ['failure'].map(id => document.getElementById(id));
+  const show = id => panels.forEach(p => { p.hidden = p.id !== id; });
+  const $ = id => document.getElementById(id);
+
+  setup.on('step', ({ i, state, text }) => {
+    const li = list.children[i];
+    li.className = state;
+    li.querySelector('small').textContent = text || '';
+    if (state === 'work') show(null);
+  });
+  setup.on('error', text => { $('failure-text').textContent = text; show('failure'); });
+
+  $('retry').onclick = () => { show(null); setup.answer({}); };
+</script>
+</body>
+</html>

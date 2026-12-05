@@ -59,6 +59,7 @@ import api_project_edits  # noqa: F401
 import api_studio_views  # noqa: F401
 import api_project_views  # noqa: F401
 import api_native_preview  # noqa: F401
+import account
 import api_account  # noqa: F401
 import transition_sync
 import stills
@@ -512,12 +513,14 @@ class Handler(BaseHTTPRequestHandler):
             return self.json_response(razgon_live.start(match.group(1), bool(body.get("restart"))))
         match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/production-request", path)
         if match and method == "POST":
+            account.require_paid()   # creating videos needs a subscription
             project = store.request_production(match.group(1), body.get("frames"))
             production.start(project["id"])   # Claude Opus starts on the frames at once
             episode_pause.started_by_hand(project["id"], "production")
             return self.json_response({"project": store.load_project(project["id"])})
         match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/create-video", path)
         if match and method == "POST":
+            account.require_paid()   # creating videos needs a subscription
             project = store.load_project(match.group(1))
             if store.project_plan_mode(project) == 'direct':
                 raise store.StudioError('У цьому проєкті вибрано монтаж без плану. Додайте матеріали на таймлайн.', 409)
@@ -601,6 +604,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.json_response(studio_state.resume_stopped_exports(), 202)
         match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/production-resume", path)
         if match and method == "POST":
+            account.require_paid()   # creating videos needs a subscription
             part = body.get("part") if isinstance(body, dict) and body.get("part") in episode_pause.PARTS else None
             errors = studio_state.resume_project(match.group(1), part)
             return self.json_response({"project": studio_state.paused_view(match.group(1)), "errors": errors})
@@ -630,6 +634,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.json_response(director_plan.apply(match.group(1), body.get("frames"), bool(body.get("dry_run"))))
         match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/director", path)
         if match and method == "POST":
+            account.require_paid()   # creating videos needs a subscription
             run = director.start(match.group(1), "manual")
             episode_pause.started_by_hand(match.group(1), "director")   # a director started by hand is no longer paused
             return self.json_response({"director": run})
@@ -787,6 +792,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.json_response({"asset": store.import_asset_file(project, selected)}, 201)
         match = re.fullmatch(r"/api/projects/([0-9a-f]{24})/export", path)
         if match and method == "POST":
+            account.require_paid()   # creating videos needs a subscription
             project = store.load_project(match.group(1))
             bitrate = body.get("video_bitrate")
             if body.get("channel_quality") is True and bitrate is None:

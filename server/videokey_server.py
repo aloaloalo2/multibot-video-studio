@@ -38,6 +38,7 @@ HERE = Path(__file__).resolve().parent
 SITE = HERE / "site"
 DATA = Path(os.environ.get("VIDEOKEY_DATA", "/opt/videokey/data"))
 DOWNLOADS = Path(os.environ.get("VIDEOKEY_DOWNLOADS", "/opt/videokey/downloads"))
+CODE_ARCHIVE = "studio.tar.gz"
 HOST, PORT = "127.0.0.1", int(os.environ.get("VIDEOKEY_PORT", "6090"))
 COOKIE = "vk_session"
 WEB_DAYS, STUDIO_DAYS = 30, 365
@@ -227,7 +228,9 @@ class Handler(BaseHTTPRequestHandler):
             user = session_user(self.token())
             if not user:
                 return self.send(401, b"", headers={"WWW-Authenticate": 'Basic realm="VideoKey"'})
-            return self.send(204 if active(user) else 403, b"")
+            # updates reach every signed-in studio; the subscription opens creating videos in the studio itself (user,
+            # 5 December 2026: «студію можна запустити… просто на балансі не буде бабок»)
+            return self.send(204, b"")
         if path == "/api/me" or path == "/api/license":
             user = session_user(self.token())
             if not user:
@@ -238,10 +241,17 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, answer)
         if path == "/api/downloads":
             return self.send(200, {name: bool(installer(name)) for name in PLATFORMS})
+        if path == "/download/studio":
+            # the studio's code for the installer's first start (user, 5 December 2026: «без входу воно має
+            # встановитись»): a shallow copy of main, rebuilt by the repository's post-receive hook (server/post-receive)
+            if not (DOWNLOADS / CODE_ARCHIVE).is_file():
+                return self.error(404, "Код студії ще готується.")
+            return self.send(200, b"", headers={"X-Accel-Redirect": "/_videokey_downloads/" + CODE_ARCHIVE},
+                             kind="application/gzip")
         match = re.fullmatch(r"/download/(mac|windows)", path)
         if match:
             # anyone may download (user, 5 December 2026: «скачати можна людям і без реєстрації»): the studio itself
-            # asks for a signed-in account with a subscription
+            # asks to sign in
             found = installer(match.group(1))
             if not found:
                 return self.error(404, "Інсталятор для цієї системи ще готується.")

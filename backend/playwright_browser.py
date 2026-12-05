@@ -57,19 +57,23 @@ def executable(rev: str) -> Path:
 def ensure(timeout: int = 300) -> bool:
     """Install the headless shell if it is absent; True when it is there afterwards. One install at a time. The
     installer of Playwright hung on this Mac (node 26) while the archive came down in 8 s, so the archive is fetched
-    directly when the installer gives up (2 December 2026)."""
+    directly when the installer gives up (2 December 2026). On a Mac the direct archive comes first since 5 December
+    2026: a new client's installer waited the whole timeout (15 minutes in the doctor) on that hanging installer."""
     with _LOCK:
         rev = revision()
         if rev and executable(rev).is_file():
             STATE.update(status="ready", error=None)
             return True
         STATE.update(status="installing", error=None)
-        try:
-            subprocess.run(["node", "node_modules/playwright/cli.js", "install", "chromium-headless-shell"], cwd=home(),
-                           capture_output=True, text=True, timeout=timeout)
-        except (OSError, subprocess.SubprocessError):
-            pass
-        if rev and not executable(rev).is_file():
+        if rev and sys.platform == "darwin":
+            _download(rev)
+        if not (rev and executable(rev).is_file()):
+            try:
+                subprocess.run(["node", "node_modules/playwright/cli.js", "install", "chromium-headless-shell"], cwd=home(),
+                               capture_output=True, text=True, timeout=timeout)
+            except (OSError, subprocess.SubprocessError):
+                pass
+        if rev and not executable(rev).is_file() and sys.platform != "darwin":
             _download(rev)
         ok = bool(rev) and executable(rev).is_file()
         STATE.update(status="ready" if ok else "failed", error=None if ok else NOTE)

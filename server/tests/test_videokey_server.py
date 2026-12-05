@@ -62,7 +62,7 @@ class ServerTest(unittest.TestCase):
         token = json.loads(body)["token"]
         bearer = {"Authorization": "Bearer " + token}
         git = {"Authorization": "Basic " + base64.b64encode(f"x:{token}".encode()).decode()}
-        self.assertEqual(self.call("/auth/git", headers=git)[0], 403)   # signed in, nothing paid
+        self.assertEqual(self.call("/auth/git", headers=git)[0], 204)   # signed in, nothing paid: updates still come
 
         vk.grant("a@x.io", 30, False)
         status, _, body = self.call("/api/license", headers=bearer)
@@ -82,6 +82,9 @@ class ServerTest(unittest.TestCase):
         self.assertEqual((status, headers["X-Accel-Redirect"]), (200, "/_videokey_downloads/VideoKey Studio-1.0.0-arm64.dmg"))
         self.assertEqual(self.call("/download/windows")[0], 404)
         self.assertEqual(json.loads(self.call("/api/downloads")[2]), {"mac": True, "windows": False})
+        self.assertEqual(self.call("/download/studio")[0], 404)
+        (vk.DOWNLOADS / vk.CODE_ARCHIVE).write_bytes(b"tgz")
+        self.assertEqual(self.call("/download/studio")[1]["X-Accel-Redirect"], "/_videokey_downloads/studio.tar.gz")
 
     def test_wrong_passwords_are_throttled_and_forms_from_other_sites_refused(self):
         self.call("/api/register", {"email": "c@x.io", "password": "secret-123"})

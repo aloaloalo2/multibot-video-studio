@@ -12,3 +12,6 @@ os.environ.setdefault('VIDEOKEY_NO_AUTO_RETRY', '1')
 for folder in (Path(__file__).resolve().parent, Path(__file__).resolve().parents[1]):
     if str(folder) not in sys.path:
         sys.path.insert(0, str(folder))
+# the VideoKey account's sign-in and subscription stay out of the other tests (the studio of a test makes videos as
+# the author's own does); backend/tests/test_account.py takes this off for its own checks
+os.environ.setdefault('MULTIBOT_NO_ACCOUNT', '1')

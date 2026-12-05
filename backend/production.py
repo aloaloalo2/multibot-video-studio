@@ -1285,6 +1285,12 @@ def start(pid: str, notes: str = "") -> None:
     project = store.load_project(pid)
     if not project.get("production_request") or not project.get("episode_path"):
         return
+    import account
+    try:
+        account.require_paid()
+    except store.StudioError as error:
+        set_request(pid, status="failed", error=str(error))
+        return
     with LOCK:
         if pid in ACTIVE:
             return

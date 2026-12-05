@@ -2,10 +2,11 @@
 // вже винду»). The studio itself is unchanged: the window shows the same pages the browser showed, drawn by the same
 // Chromium, so the preview and its parity with the export stay as they were. The app adds its own window and Dock icon,
 // starts the server when it is off, opens outside links in the default browser and remembers the window's place.
-const { app, BrowserWindow, WebContentsView, Menu, shell, session, nativeTheme, dialog } = require('electron');
+const { app, BrowserWindow, WebContentsView, Menu, shell, session, nativeTheme, dialog, ipcMain } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const launcher = require('./launcher');
+const installer = require('./installer');
 
 const ORIGIN = new URL(launcher.URL).origin;
 const STATE = () => path.join(app.getPath('userData'), 'window.json');
@@ -77,7 +78,7 @@ async function open() {
     show: false,
     webPreferences: { contextIsolation: true, sandbox: true, spellcheck: false },
   });
-  const view = new WebContentsView({ webPreferences: { contextIsolation: true, sandbox: true, spellcheck: false, backgroundThrottling: false } });
+  const view = new WebContentsView({ webPreferences: { contextIsolation: true, sandbox: true, spellcheck: false, backgroundThrottling: false, preload: path.join(__dirname, 'setup-preload.js') } });
   view.setBackgroundColor(BACKGROUND);
   main.contentView.addChildView(view);
   main.studio = view;
@@ -100,7 +101,38 @@ async function open() {
   await connect(view.webContents);
 }
 
+// The first start on a Mac without the studio (installer.js): the page asks, the installer works. Resolves once the studio
+// is installed, or after a failure when the author pressed «Спробувати ще раз».
+async function setup(contents) {
+  await contents.loadFile(path.join(__dirname, 'setup.html'));
+  let pending = null;
+  const answered = (event, answer) => { if (event.sender === contents && pending) { const resolve = pending; pending = null; resolve(answer || {}); } };
+  ipcMain.on('setup:answer', answered);
+  const send = (name, data) => { if (!contents.isDestroyed()) contents.send(`setup:${name}`, data); };
+  const page = {
+    step: (i, state, text) => send('step', { i, state, text }),
+    ask: (kind, data) => new Promise(resolve => { pending = resolve; send('ask', { kind, data }); }),
+  };
+  try {
+    await installer.run(page);
+  } catch (error) {
+    send('error', String(error?.message || error));
+    await new Promise(resolve => { pending = resolve; });
+  } finally {
+    ipcMain.removeListener('setup:answer', answered);
+  }
+}
+
 async function connect(contents) {
+  // VIDEOKEY_FORCE_SETUP=1 runs the first start beside a working studio (a check of the installer with its own HOME),
+  // and quits once it is done instead of starting a second server
+  const forced = process.env.VIDEOKEY_FORCE_SETUP === '1';
+  if (forced || (!launcher.studioRoot() && !(await launcher.alive()))) {
+    await setup(contents);
+    if (contents.isDestroyed()) return;
+    if (forced) return app.quit();
+    return connect(contents);
+  }
   await contents.loadFile(path.join(__dirname, 'splash.html'));
   const say = (fn, text) => { if (!contents.isDestroyed()) contents.executeJavaScript(`${fn}(${JSON.stringify(text)})`).catch(() => {}); };
   const error = await launcher.ensureServer(text => say('setStatus', text));

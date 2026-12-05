@@ -953,6 +953,8 @@ def start(pid: str, reason: str = "voice") -> dict:
     project = store.load_project(pid)
     if store.project_plan_mode(project) == "direct":
         raise store.StudioError("У каналі вибрано «Без плану». Монтуйте ролик без запуску режисера", 409)
+    import account
+    account.require_paid()   # the director after a voice too, not only the button
     if not project.get("episode_path"):
         raise store.StudioError("У випуску немає папки")
     import production

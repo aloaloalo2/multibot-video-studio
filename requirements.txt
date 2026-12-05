@@ -8,7 +8,14 @@ langid==1.1.6
 text2num==3.1.0
 huggingface_hub
 # speech recognition: on the GPU of an Apple Silicon Mac, otherwise on the processor
-mlx-whisper; sys_platform == "darwin" and platform_machine == "arm64"
+# mlx-whisper itself goes in with --no-deps (tools/doctor.py): its own list asks for PyTorch, 600 MB used only to
+# convert models, which the studio never does; these are the rest of what it needs
+mlx>=0.11; sys_platform == "darwin" and platform_machine == "arm64"
+numba; sys_platform == "darwin" and platform_machine == "arm64"
+scipy; sys_platform == "darwin" and platform_machine == "arm64"
+tqdm; sys_platform == "darwin" and platform_machine == "arm64"
+more-itertools; sys_platform == "darwin" and platform_machine == "arm64"
+tiktoken; sys_platform == "darwin" and platform_machine == "arm64"
 faster-whisper; sys_platform != "darwin" or platform_machine != "arm64"
 # the PDF of a video plan (tools/video_plan_pdf.py)
 reportlab

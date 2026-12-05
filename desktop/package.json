@@ -8,7 +8,7 @@
   "scripts": {
     "start": "electron .",
     "icon": "python3 build/make_icon.py",
-    "dist": "node -e \"require('fs').writeFileSync('studio-root.json', JSON.stringify({root: require('path').resolve('..')}))\" && python3 build/make_icon.py && electron-builder --mac --arm64"
+    "dist": "node -e \"require('fs').writeFileSync('studio-root.json', '{}')\" && python3 build/make_icon.py && electron-builder --mac --arm64"
   },
   "devDependencies": {
     "electron": "^45.6.1",
@@ -25,6 +25,9 @@
       "bootstrap.js",
       "main.js",
       "launcher.js",
+      "installer.js",
+      "setup.html",
+      "setup-preload.js",
       "splash.html",
       "titlebar.html",
       "package.json",
