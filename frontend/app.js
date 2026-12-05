@@ -2426,7 +2426,10 @@ $('timeline-repeat').addEventListener('click',()=>{repeatTimeline=!repeatTimelin
 let lastFrame=0,tickFrame=0;   // one playback loop: a quick pause and play no longer runs two
 function tick(now){
   if(!state.playing){lastFrame=0;return;}if(!lastFrame)lastFrame=now;
-  const delta=Math.min(.1,(now-lastFrame)/1000);lastFrame=now;
+  // real elapsed time: the browser may draw no frame for a whole second while a sound plays (5 December 2026, the
+  // playhead crept at half speed with a 0.1 s cap: «пробіл нажимаю… лінія… не рухається»); only a stop of the page
+  // itself (a hidden tab) is held to one second
+  const delta=Math.min(1,(now-lastFrame)/1000);lastFrame=now;
   const master=state.audioNodes.find(({clip})=>state.playhead>=seconds(clip.start)&&state.playhead<seconds(clip.start)+seconds(clip.duration)&&Number(clip.volume ?? 1)>0&&!(isUniversal()&&clipIsMuted(clip)));
   // the picture never waits for the sound (user, 25 November 2026: «нажимаю play… не бачу адекватного переходу»): a voice
   // still seeking or loading froze the playhead for seconds and then jumped it past the seams. The clock runs on; it
@@ -2437,6 +2440,8 @@ function tick(now){
     // clock advances in uneven chunks, and taking it as it was moved the picture by 7, 18 and 37 ms on even 16.7 ms
     // frames, a zoom that jerked (user, 25 November 2026: «рвана анімація приближення… рвані моменти»)
     if(audio._studioSeekTarget==null&&audio.readyState>=2&&!audio.seeking&&!audio.paused&&Math.abs(heard-next)<.25)state.playhead=next+Math.max(-.002,Math.min(.002,(heard-next)*.1));
+    // the voice plays on while the picture's frames stood still: the clock takes the voice's time, the voice is not pulled back
+    else if(audio._studioSeekTarget==null&&audio.readyState>=3&&!audio.seeking&&!audio.paused&&heard>next&&heard-next<1.5)state.playhead=heard;
     else state.playhead=next;}
   else state.playhead+=delta;
   const start=timelineOrigin(),span=timelineSpan(),end=start+span;if(state.playhead>=end){if(repeatTimeline && duration()>0 && span>0){state.playhead=start+(state.playhead-end)%span;syncStudioAudio();}else{state.playhead=Math.max(start,end-.001);stopPlayback();lastFrame=0;}}
