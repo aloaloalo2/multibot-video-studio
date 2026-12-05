@@ -49,6 +49,7 @@
     },
     "dmg": {
       "title": "VideoKey Studio"
-    }
+    },
+    "afterPack": "build/adhoc-sign.js"
   }
 }
