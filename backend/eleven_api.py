@@ -211,7 +211,7 @@ def subscription_signature(account: dict | None) -> str | None:
 
 
 def credit_rate_path(signature: str, mid: str):
-    # store.DATA_ROOT respects MULTIBOT_STUDIO_DATA; the default backend/data is ignored by Git.
+    # store.DATA_ROOT respects MULTIBOT_STUDIO_DATA (workspace_paths.data_root).
     return store.DATA_ROOT / 'eleven-credit-rates' / signature / (mid+'.json')
 
 

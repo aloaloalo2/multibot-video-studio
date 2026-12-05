@@ -44,7 +44,16 @@ MARGIN = 2.0
 
 
 def data_root() -> Path:
-    return Path(os.environ.get("MULTIBOT_STUDIO_DATA", str(APP / "backend" / "data"))).expanduser().resolve()
+    """The studio's data folder (backend/workspace_paths.py: ~/Library/Application Support/VideoKey Studio/Data)."""
+    module = sys.modules.get("_workspace_paths")
+    if module is None:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("_workspace_paths", Path(__file__).resolve().parents[1] / "backend" / "workspace_paths.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        sys.modules["_workspace_paths"] = module
+    return module.data_root()
+
 
 
 ASSETS = ENGINE / "capcut_assets"   # the CapCut packages travel with the studio's git, so every Mac has them

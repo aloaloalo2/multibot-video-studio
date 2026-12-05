@@ -426,6 +426,7 @@ def reorder_channels(ids) -> list[dict]:
 
 
 def add_channel(folder: Path, copy_from: str | None = None) -> dict:
+    store.require_youtube_root()
     folder = folder.expanduser().resolve()
     if folder.parent != store.YOUTUBE_ROOT.resolve() or not folder.is_dir():
         raise StudioError("Оберіть папку каналу всередині налаштованої папки YouTube")
@@ -448,6 +449,7 @@ def add_channel(folder: Path, copy_from: str | None = None) -> dict:
 
 
 def create_channel(name: str, copy_from: str | None = None) -> dict:
+    store.require_youtube_root()
     name = store.validated_name(name)
     folder = store.YOUTUBE_ROOT / name
     if folder.exists():

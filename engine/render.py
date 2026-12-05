@@ -228,9 +228,20 @@ def probe(path: Path) -> dict:
 _PROBES = None
 
 
+def _studio_data() -> Path:
+    """The studio's data folder (backend/workspace_paths.py: ~/Library/Application Support/VideoKey Studio/Data)."""
+    module = sys.modules.get("_workspace_paths")
+    if module is None:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("_workspace_paths", Path(__file__).resolve().parents[1] / "backend" / "workspace_paths.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        sys.modules["_workspace_paths"] = module
+    return module.data_root()
+
+
 def _probe_file() -> Path:
-    root = Path(os.environ.get("MULTIBOT_STUDIO_DATA", Path(__file__).resolve().parents[1] / "backend" / "data")).expanduser()
-    return root / "probe-cache.json"
+    return _studio_data() / "probe-cache.json"
 
 
 def _probe_cache() -> dict:

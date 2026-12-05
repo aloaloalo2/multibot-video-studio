@@ -12,11 +12,13 @@ async function fillStudioFolder(){
     const data=await api('/api/settings');if(!section.isConnected)return;
     input.value=data.settings.youtube_root;input.dataset.saved=input.value;
     input.disabled=false;pick.disabled=false;
+    // a new studio has no folder for its videos yet: nothing is created until one is chosen
+    if(data.settings.youtube_root_chosen===false){input.placeholder='Виберіть папку, де зберігатимуться канали й ролики';feedback.textContent='Спершу виберіть папку для роликів: без неї не можна створити канал чи проєкт.';feedback.classList.add('invalid');}
     pick.onclick=async()=>{
       pick.disabled=true;
       try{
         const chosen=await api('/api/settings/youtube-root/pick','POST',{});if(!section.isConnected)return;
-        input.value=chosen.path;feedback.textContent='Натисніть «Зберегти», щоб підключити цю папку.';feedback.classList.remove('invalid');
+        input.value=chosen.path;feedback.textContent='Натисніть «Зберегти», щоб підключити цю папку.';feedback.classList.remove('invalid');if(typeof refreshStudioSave==='function')refreshStudioSave();
       }catch(error){if(section.isConnected&&error.message!=='Папку не вибрано'){feedback.textContent=error.message;feedback.classList.add('invalid');}}
       finally{pick.disabled=false;}
     };

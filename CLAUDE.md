@@ -13,7 +13,11 @@ answer in Ukrainian. The detailed rules of every subsystem are in @AGENTS.md and
 - Each channel's technical title ledger is `backend/data/channels/<channel-id>/Теми каналу.txt`, managed by `backend/topics.py`. It appends episode titles and preserves manual entries. Legacy channel-folder copies migrate with verified exact backups inside Studio. New ideas, openings and scripts read the current ledger through `topics.history`; keep the file inside Studio.
 - `backend/` — the server (`app.py`, HTTP on http://127.0.0.1:8770), the project store and timeline actions
   (`store.py`), the planner (`planner.py`), exports (`razgon_export.py`, `audio_level.py`), speech recognition
-  (`analysis_jobs.py`, `speech.py`). Projects, jobs and caches live in `backend/data/` (not in git).
+  (`analysis_jobs.py`, `speech.py`). Projects, jobs and caches live in the
+  studio's data folder `~/Library/Application Support/VideoKey Studio/Data` (`workspace_paths.data_root`, `store.DATA_ROOT`;
+  user 5 December 2026: «як звичайна програма»). `backend/data` is only a link there: `tools/move_data.py` moved an older
+  studio's data at its next start (`studio_restart.start`) and rewrote the paths written in it. The channel folder is the
+  author's choice (`youtube_root`); a new studio creates no channel or project before it is chosen.
 - `frontend/` — plain JS and CSS served by the server. The server stamps every script and stylesheet in `index.html`
   with a hash of its content (`app.versioned_index`), so a changed file reaches the browser on the next reload.
 - `engine/` — the export renderer (`render.py`; `gpu_prepare.py` + `gpu_render.swift` on Apple Silicon).

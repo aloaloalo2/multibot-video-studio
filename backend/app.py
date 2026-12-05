@@ -1067,6 +1067,22 @@ def run_startup(tasks) -> None:
     studio_state.STARTUP_STATE.update(done=True, current=None)
 
 
+def remember_root_for_app() -> None:
+    """The Mac app (desktop/) finds the studio's folder by ~/Library/Application Support/VideoKey Studio/desktop.json: the
+    server writes it at every start, so on a new Mac one start of the studio (its installer starts it) is enough for the
+    app, wherever the folder lies (5 December 2026)."""
+    if sys.platform != "darwin":
+        return
+    try:
+        target = Path.home() / "Library" / "Application Support" / "VideoKey Studio" / "desktop.json"
+        root = str(APP_ROOT)
+        if store.read_json(target, {}).get("root") != root:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            store.atomic_json(target, {"root": root})
+    except OSError:
+        pass
+
+
 def main():
     parser = argparse.ArgumentParser(description="VideoKey Studio local server")
     parser.add_argument("--host", default="127.0.0.1")
@@ -1079,6 +1095,7 @@ def main():
     # projects took 0.1 s on an idle server and 4-36 s beside one to three busy threads, an episode opened in 2-16 s
     # (measured 2 December 2026; user: «відкривається дуже довго… завісає»). At 0.5 ms the same list takes about 1 s.
     sys.setswitchinterval(0.0005)
+    remember_root_for_app()
     # `kill -USR1 <pid>` writes where every thread stands, without stopping anything: a job hung for half an hour
     # (17 November 2026, a sentence revision) could not be read from outside, and only a forced restart ended it.
     # An ordinary Python handler: it runs in the main thread between two instructions, holding the interpreter's lock.

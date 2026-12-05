@@ -126,6 +126,10 @@ def start() -> int:
     except OSError:
         pass
     with open(LOG, "ab") as log:
+        # the data moves to the system's folder for a program's data before the server opens it (tools/move_data.py);
+        # once moved, this answers at once
+        subprocess.run([server_python(), "tools/move_data.py"], cwd=APP, stdin=subprocess.DEVNULL, stdout=log,
+                       stderr=subprocess.STDOUT, timeout=1800)
         process = subprocess.Popen([server_python(), "-u", "backend/app.py", "--host", HOST, "--port", str(PORT)], cwd=APP,
                                    stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
     for _ in range(80):

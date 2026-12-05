@@ -224,7 +224,8 @@ def _prune_held(folder):
             if not item.is_file():
                 continue
             stat = item.stat()
-            if now - stat.st_mtime > HELD_KEEP or item.name.endswith(".part.mp4"):
+            # a part file is a copy another request is making right now: only a forgotten one (an hour old) goes
+            if now - stat.st_mtime > HELD_KEEP or (item.name.endswith(".part.mp4") and now - stat.st_mtime > 3600):
                 item.unlink()
             else:
                 kept.append((stat.st_mtime, stat.st_size, item))
@@ -277,7 +278,10 @@ def _padded(folder, source, seconds, at_start):
         os.utime(target)   # in use: the prune below keeps it
         return str(target)
     _prune_held(folder)
-    part = target.with_suffix(".part" + target.suffix)
+    # each maker its own part file: two requests (a still, the CapCut warm-up) making the same copy at once moved one
+    # part file twice and the second failed (5 December 2026)
+    import threading
+    part = target.with_name(f"{key}.{os.getpid()}-{threading.get_ident()}.part{target.suffix}")
     codec = (["-c:v", "prores_ks", "-profile:v", "4444", "-pix_fmt", "yuva444p10le"] if alpha else
              ["-c:v", "libx264", "-preset", "veryfast", "-crf", "16", "-pix_fmt", "yuv420p"])
     pad = f"tpad=start_mode=clone:start_duration={seconds:.3f}" if at_start else f"tpad=stop_mode=clone:stop_duration={seconds:.3f}"
@@ -286,7 +290,7 @@ def _padded(folder, source, seconds, at_start):
     if result.returncode or not part.is_file():
         part.unlink(missing_ok=True)
         return source
-    part.replace(target)
+    os.replace(part, target)
     return str(target)
 
 

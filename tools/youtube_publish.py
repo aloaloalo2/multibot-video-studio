@@ -33,7 +33,19 @@ sys.path.insert(0, str(HERE))
 import studio  # noqa: E402  (call, find_project, Failure)
 
 ROOT = HERE.parent
-DATA = ROOT / "backend" / "data"
+def _studio_data() -> Path:
+    """The studio's data folder (backend/workspace_paths.py: ~/Library/Application Support/VideoKey Studio/Data)."""
+    module = sys.modules.get("_workspace_paths")
+    if module is None:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("_workspace_paths", Path(__file__).resolve().parents[1] / "backend" / "workspace_paths.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        sys.modules["_workspace_paths"] = module
+    return module.data_root()
+
+
+DATA = _studio_data()
 CHANNELS = DATA / "youtube-channels.json"
 SERVE = DATA / "youtube-publish"
 PORT = 8899

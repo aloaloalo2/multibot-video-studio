@@ -40,6 +40,12 @@ from timeline_model import (  # noqa: F401
 
 
 YOUTUBE_ROOT = workspace_paths.youtube_root()
+YOUTUBE_ROOT_CHOSEN = workspace_paths.chosen_youtube_root() is not None
+
+
+def youtube_root_chosen() -> bool:
+    """The author chose the folder of videos (or the studio works in another one than its default)."""
+    return YOUTUBE_ROOT_CHOSEN or YOUTUBE_ROOT != workspace_paths.DEFAULT_YOUTUBE_ROOT
 
 
 def razgon_link(project: dict) -> dict | None:
@@ -140,7 +146,7 @@ def razgon_rel() -> str:
     place = old if (old / "render.mjs").is_file() and not (home / "render.mjs").is_file() else home
     return place.relative_to(YOUTUBE_ROOT).as_posix() if YOUTUBE_ROOT in place.parents else str(place)
 APP_ROOT = Path(__file__).resolve().parents[1]
-DATA_ROOT = Path(os.environ.get("MULTIBOT_STUDIO_DATA", str(APP_ROOT / "backend" / "data"))).expanduser().resolve()
+DATA_ROOT = workspace_paths.data_root()   # ~/Library/Application Support/VideoKey Studio/Data (workspace_paths.py)
 PROJECTS_ROOT = DATA_ROOT / "projects"
 # the longest film: 12 hours, YouTube's own limit for an upload (user, 29 November 2026: a 24/7 fireplace of 11:53;
 # it was 10 hours)
@@ -182,7 +188,15 @@ def global_settings() -> dict:
     saved = read_json(GLOBAL_SETTINGS_PATH, {})
     # only today's keys: a size and frame rate saved by an older studio now live in each channel's settings
     values = {key: saved.get(key, value) for key, value in GLOBAL_DEFAULTS.items()} if isinstance(saved, dict) else dict(GLOBAL_DEFAULTS)
-    return {**values, 'youtube_root': str(YOUTUBE_ROOT)}
+    chosen = youtube_root_chosen()
+    return {**values, 'youtube_root': str(YOUTUBE_ROOT) if chosen else '', 'youtube_root_chosen': chosen}
+
+
+def require_youtube_root() -> None:
+    """A new channel or episode waits for the author's folder of videos (user, 5 December 2026: «він не зможе створити
+    проект, поки не вибере папку в настройках, куди будуть проекти всі зберігатися»)."""
+    if not youtube_root_chosen():
+        raise StudioError("Спершу виберіть папку для роликів: Налаштування → Папка YouTube", 409)
 
 
 def validated_youtube_root(value) -> Path:
@@ -210,11 +224,12 @@ def app_rel() -> str:
 
 
 def update_global_settings(patch: dict) -> dict:
-    global YOUTUBE_ROOT
+    global YOUTUBE_ROOT, YOUTUBE_ROOT_CHOSEN
     if not isinstance(patch, dict) or set(patch) - (set(GLOBAL_DEFAULTS) | {'youtube_root'}):
         raise StudioError("Невідоме загальне налаштування")
     with LOCK:
         settings = {**global_settings(), **patch}
+        settings.pop('youtube_root_chosen', None)
         try:
             settings['word_blacklist']=word_blacklist.normalize(settings['word_blacklist'])
         except ValueError as error:
@@ -224,10 +239,15 @@ def update_global_settings(patch: dict) -> dict:
         if not isinstance(subfolder, str) or len(subfolder) > 80 or subfolder in {".", ".."} or any(ch in subfolder for ch in "/\\\x00") or subfolder != subfolder.strip():
             raise StudioError("Папка експорту має бути однією назвою без роздільників")
         root = validated_youtube_root(settings['youtube_root']) if 'youtube_root' in patch else YOUTUBE_ROOT
-        settings['youtube_root'] = str(root)
+        # the folder is written only once the author chose it: another setting saved before that keeps it unchosen
+        if 'youtube_root' in patch or youtube_root_chosen():
+            settings['youtube_root'] = str(root)
+        else:
+            settings.pop('youtube_root', None)
         atomic_json(GLOBAL_SETTINGS_PATH, settings)
         YOUTUBE_ROOT = root
-    return settings
+        YOUTUBE_ROOT_CHOSEN = YOUTUBE_ROOT_CHOSEN or 'youtube_root' in patch
+    return global_settings()
 
 
 def project_dir(pid: str) -> Path:
@@ -719,6 +739,7 @@ def follow_title(project: dict) -> bool:
 
 
 def create_project(cid: str, name: str, episode_path: str | None = None) -> dict:
+    require_youtube_root()
     channel = get_channel_folder(cid)
     name = validated_name(name)
     episode = validated_episode_path(channel, episode_path, name)

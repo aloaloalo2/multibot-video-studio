@@ -10,9 +10,22 @@ import contextlib
 import fcntl
 import re
 import time
+import sys
 from pathlib import Path
 
-LOCKS = Path(__file__).resolve().parents[1] / "backend" / "data" / "locks"
+def _studio_data() -> Path:
+    """The studio's data folder (backend/workspace_paths.py: ~/Library/Application Support/VideoKey Studio/Data)."""
+    module = sys.modules.get("_workspace_paths")
+    if module is None:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("_workspace_paths", Path(__file__).resolve().parents[1] / "backend" / "workspace_paths.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        sys.modules["_workspace_paths"] = module
+    return module.data_root()
+
+
+LOCKS = _studio_data() / "locks"
 
 
 @contextlib.contextmanager
