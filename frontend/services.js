@@ -1,5 +1,5 @@
 function serviceKeyMarkup(){
-  return `<section class="settings-section"><h3>API-ключі сервісів</h3><p>Для кожного сервісу своє поле. Ключі приховані та зберігаються у зв’язці ключів macOS.</p><div id="service-key-list" class="service-key-list"></div><details class="custom-service"><summary>Додати власний сервіс</summary><label>Назва сервісу<input id="service-key-name" type="text" maxlength="60" autocomplete="off"></label><label>API Key<input id="service-key-value" type="password" autocomplete="new-password" spellcheck="false" placeholder="Вставте ключ"></label><button id="service-key-save" type="button" class="secondary">Додати сервіс</button></details><p id="service-key-feedback" role="status" aria-live="polite"></p></section>`;
+  return `<section class="settings-section"><h3>API-ключі сервісів</h3><p>Для кожного сервісу своє поле. Ключі приховані й зберігаються лише на цьому комп’ютері, у папці даних студії.</p><div id="service-key-list" class="service-key-list"></div><details class="custom-service"><summary>Додати власний сервіс</summary><label>Назва сервісу<input id="service-key-name" type="text" maxlength="60" autocomplete="off"></label><label>API Key<input id="service-key-value" type="password" autocomplete="new-password" spellcheck="false" placeholder="Вставте ключ"></label><button id="service-key-save" type="button" class="secondary">Додати сервіс</button></details><p id="service-key-feedback" role="status" aria-live="polite"></p></section>`;
 }
 
 async function initServiceKeys(){
@@ -14,7 +14,7 @@ async function initServiceKeys(){
       const row=document.createElement('div');row.className='service-key-panel';
       const header=document.createElement('div');header.className='service-key-row';
       const name=document.createElement('strong');name.textContent=provider.name;
-      const status=document.createElement('span');status.className=provider.configured?'configured':'';status.textContent=provider.configured===true?'Ключ збережено':provider.configured===false?'Додайте ключ':'Зв’язка ключів недоступна';header.append(name,status);row.append(header);
+      const status=document.createElement('span');status.className=provider.configured?'configured':'';status.textContent=provider.configured===true?'Ключ збережено':'Додайте ключ';header.append(name,status);row.append(header);
       const label=document.createElement('label');label.textContent='Ключ доступу';
       const savedMask=provider.masked_key || mask;
       const input=document.createElement('input');input.type=provider.masked_key?'text':'password';input.autocomplete='new-password';input.spellcheck=false;input.placeholder='Вставте ключ';input.setAttribute('aria-label',`${provider.name} ${label.textContent}`);if(provider.configured)input.value=savedMask;input.dataset.savedMask=savedMask;
@@ -36,7 +36,7 @@ async function initServiceKeys(){
             await navigator.clipboard.write([new ClipboardItem({'text/plain':readKey().then(key=>new Blob([key],{type:'text/plain'}))})]);
           }else{await navigator.clipboard.writeText(await readKey());}
           notice(`Ключ ${provider.name} скопійовано.`);
-        }catch(error){notice('Не вдалося скопіювати ключ. Перевірте доступ до буфера обміну та зв’язки ключів.',true);}
+        }catch(error){notice('Не вдалося скопіювати ключ. Перевірте доступ до буфера обміну.',true);}
         finally{copyState();}
       });
       button.addEventListener('click',async()=>{

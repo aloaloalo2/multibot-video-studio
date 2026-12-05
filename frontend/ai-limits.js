@@ -2,30 +2,29 @@
 (function(){
   const button=document.getElementById('ai-limits');
   if(!button)return;
-  const names={claude:'Claude Code',codex:'Codex'};
+  // Claude Code only: Codex's limits are not shown (user, 5 December 2026: «ліміти кодекса прибери з студії взагалі»)
+  const names={claude:'Claude Code'};
   let data=null,panel=null,timer=0,pending=false;
   // «через 40 хв», «через 2 год 5 хв»: how long until the window renews, counted from now
   // «через 40 хв», «через 2 год 5 хв», «через 3 дн 4 год» (a weekly window)
   const until=t=>{const m=Math.max(1,Math.ceil((t-Date.now()/1000)/60)),h=Math.floor(m/60),d=Math.floor(h/24);
     return d?`через ${d} дн${h%24?` ${h%24} год`:''}`:h?`через ${h} год${m%60?` ${m%60} хв`:''}`:`через ${m} хв`;};
-  // Claude may have only a weekly window now (user, 15 November 2026); Codex has its 5-hour one
+  // Claude may have only a weekly window now (user, 15 November 2026)
   const span=item=>item&&item.window==='seven_day'?'на тиждень':'на 5 годин';
   const tone=left=>left<=10?'low':left<=30?'mid':'ok';
 
-  // the grey track is the week (user, 16 November 2026: «недільний ліміт… сірий фон… скільки відсотків залишилось»):
-  // Codex's colour is its 5 hours and the grey under it what is left of its week; a limit that is itself weekly
-  // (Claude) has no grey track at all
+  // the grey track is the week (user, 16 November 2026: «недільний ліміт… сірий фон… скільки відсотків залишилось»)
+  // when a reading has both windows; a limit that is itself weekly has no grey track at all
   const weekly=item=>item&&item.window==='seven_day';
   const week=item=>item&&item.known&&!weekly(item)&&Number.isFinite(item.week_left)?item.week_left:null;
-  // the week comes first (user, 18 November 2026: «нехай в першу чергу недільний показується»; Codex read «full» on its
-  // 5 hours while its week was at 0 and it drew nothing): a limit with a weekly window shows the week as its colour and
+  // the week comes first (user, 18 November 2026: «нехай в першу чергу недільний показується»): a limit with a weekly window shows the week as its colour and
   // number, its 5 hours as the grey track and the second line
   const main=item=>{const w=week(item);return w===null?item:{...item,left:w,resets_at:item.week_resets_at,window:'seven_day',
     five_left:item.left,five_resets_at:item.resets_at};};
   const five=item=>item&&Number.isFinite(item.five_left)?item.five_left:null;
   function line(kind,item){
     item=item&&item.known?main(item):item;
-    if(!item||!item.known)return `<div class="ai-limit-row"><span class="ai-limit-name ${kind}">${names[kind]}</span><span class="ai-limit-note">${item?.login_expired?(kind==='claude'?'Оновлюємо вхід Claude Code, залишок з’явиться за хвилину.':'Codex давно не запускався, тому його вхід ще не оновлений. Залишок з’явиться з першою роботою Codex.'):item?.reset?'Час оновлення минув. Уточнюємо залишок.':"Актуальних даних поки немає."}</span></div>`;
+    if(!item||!item.known)return `<div class="ai-limit-row"><span class="ai-limit-name ${kind}">${names[kind]}</span><span class="ai-limit-note">${item?.login_expired?'Оновлюємо вхід Claude Code, залишок з’явиться за хвилину.':item?.reset?'Час оновлення минув. Уточнюємо залишок.':"Актуальних даних поки немає."}</span></div>`;
     const age=Math.max(0,Math.floor((Date.now()/1000-(item.seen_at||0))/60));
     const fresh=item.stale?`Останні дані: ${age} хв тому · `:'';
     const when=fresh+(item.reset?'Очікуємо актуальні дані':`Оновиться ${until(item.resets_at)}`);
@@ -42,9 +41,9 @@
     const battery=button.querySelector('.ai-battery');battery.dataset.tone=c?tone(c.left):'none';
     battery.style.setProperty('--level',String(c?Math.max(0,Math.min(100,c.left))/100:0));
     const text=k=>data[k]&&data[k].known?`${names[k]} ${main(data[k]).left}% ${span(main(data[k]))}`:`${names[k]} немає даних`;
-    const label=`Залишок лімітів: ${text('claude')}, ${text('codex')}`;
+    const label=`Залишок лімітів: ${text('claude')}`;
     button.title=label;button.setAttribute('aria-label',label);
-    if(panel)panel.innerHTML=`<h4>Залишок лімітів</h4>${line('claude',data.claude)}${line('codex',data.codex)}${spent(data.spending)}`;
+    if(panel)panel.innerHTML=`<h4>Залишок лімітів</h4>${line('claude',data.claude)}${spent(data.spending)}`;
   }
   // what the paid services cost (user, 18 November 2026: «підрахунок… скільки потрачено за сьогодні… за останні 30
   // днів… всього»): OpenRouter from its key's counters, HeyGen and ElevenLabs from the studio's receipts, UTC windows
@@ -72,7 +71,7 @@
   function escape(event){if(event.key==='Escape')close();}
   button.addEventListener('click',()=>{
     if(panel){close();return;}
-    panel=document.createElement('div');panel.className='ai-limits-panel';panel.setAttribute('role','dialog');panel.setAttribute('aria-label','Ліміти Claude і Codex');
+    panel=document.createElement('div');panel.className='ai-limits-panel';panel.setAttribute('role','dialog');panel.setAttribute('aria-label','Ліміти Claude Code');
     document.body.appendChild(panel);button.classList.add('active');draw();place();
     if(!data)panel.innerHTML='<h4>Залишок лімітів</h4><p class="ai-limit-note">Рахуємо…</p>';
     document.addEventListener('pointerdown',outside,true);document.addEventListener('keydown',escape);

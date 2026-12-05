@@ -1,14 +1,12 @@
-"""How much of the 5-hour limit Claude Code and Codex have left (user, 14 November 2026: «ліміти кодекса і ліміти
-клод-кода… лише 5-годинні… скільки залишилось»).
+"""How much of its limit Claude Code has left (user, 14 November 2026: «ліміти… клод-кода… скільки залишилось»).
+Codex's limits are not shown at all (user, 5 December 2026: «ліміти кодекса прибери з студії взагалі»).
 
 Claude Code is read from its account usage endpoint with the existing local CLI
 login. This is a read-only account request, not a model call. Local stream logs
-are an explicitly dated fallback. Codex uses its existing session rate-limit
-receipts. Credentials never enter responses, saved state or diagnostic messages.
+are an explicitly dated fallback. Credentials never enter responses, saved state or diagnostic messages.
 """
 from __future__ import annotations
 
-import os
 import json
 import subprocess
 import tempfile
@@ -37,7 +35,6 @@ _ACCOUNT: dict = {}
 CLAUDE_WINDOW = re.compile(rb'"(five_hour|seven_day)":\{"utilization":([0-9.]+),"resetsAt":([0-9]+)')
 CLAUDE_LOGS = 30          # the newest studio logs are enough to find the newest receipts
 WEEK = 7 * 86400
-CODEX = re.compile(rb'\{"used_percent":([0-9.]+),"window_minutes":300,"resets_at":([0-9]+)\}')
 
 _LOCK = threading.Lock()
 _CACHE: dict = {}
@@ -77,14 +74,9 @@ def claude_logs(data_root: Path):
     return (data_root / "projects").glob("*/*.log")
 
 
-def codex_logs(home: Path):
-    return (home / ".codex" / "sessions").rglob("*.jsonl")
-
-
 def read(data_root: Path, home: Path | None = None, now: float | None = None) -> dict:
     now = time.time() if now is None else now
-    home = Path(home or os.path.expanduser("~"))
-    claude, codex = {"five_hour": [], "seven_day": []}, []
+    claude = {"five_hour": [], "seven_day": []}
     newest, kinds = 0.0, set()
     logs = sorted(((stat.st_mtime, path, stat) for path, stat in _recent(claude_logs(data_root), now, WEEK)), reverse=True)
     for mtime, path, stat in logs[:CLAUDE_LOGS]:
@@ -95,14 +87,6 @@ def read(data_root: Path, home: Path | None = None, now: float | None = None) ->
         if events and mtime > newest:
             newest, kinds = mtime, {kind.decode() for kind, _, _ in CLAUDE_WINDOW.findall(events[-1])}
     window = "five_hour" if "five_hour" in kinds or not kinds and claude["five_hour"] else "seven_day"
-    for path, stat in _recent(codex_logs(home), now):
-        text = _tail(path, stat.st_size)
-        codex += [(float(u) / 100, int(r), stat.st_mtime) for u, r in CODEX.findall(text)]
-    # Codex writes a receipt with every request it makes, so its newest one is current however old it is: no work, no
-    # use (15 November 2026: «Останні дані: 22 хв тому» over a Codex that had simply been idle).
-    codex_view = _view(_best(codex), now)
-    if codex_view.get("known"):
-        codex_view["stale"] = False
     # the newest receipt wins: a plan change renews a window in place (15 November 2026: the weekly window went from
     # 98% used to 0 with the same reset time when the 5-hour one went away)
     found = [item for item in claude[window] if window == "seven_day" or now - item[2] <= WINDOW]
@@ -110,7 +94,7 @@ def read(data_root: Path, home: Path | None = None, now: float | None = None) ->
     claude_view = _view(latest[:3] if latest else None, now)
     if claude_view.get("known"):
         claude_view["window"] = window
-    return {"claude": claude_view, "codex": codex_view, "checked_at": now}
+    return {"claude": claude_view, "checked_at": now}
 
 
 def _view(best, now: float) -> dict:
@@ -192,47 +176,6 @@ def claude_usage(home=None, now=None):
         return None
 
 
-def codex_usage(home=None, now=None):
-    """Codex's own account usage, the route its CLI reads for /status, with the existing local login and no refresh.
-    The session logs only know the last request Codex made, so after an idle while, a reset or another login they showed
-    an old remainder (user, 15 November 2026: «кодекс ліміт теж не правильно показує не актуально»)."""
-    home=Path(home or Path.home());now=time.time() if now is None else now
-    try:
-        saved=json.loads((home/'.codex'/'auth.json').read_text())
-        tokens=saved.get('tokens') or {}
-        token=tokens.get('access_token')
-        if not isinstance(token,str) or not token:return None
-        headers={'Authorization':'Bearer '+token,'User-Agent':'VideoKey-Studio/1.0'}
-        if isinstance(tokens.get('account_id'),str) and tokens['account_id']:headers['ChatGPT-Account-Id']=tokens['account_id']
-        request=urllib.request.Request('https://chatgpt.com/backend-api/wham/usage',headers=headers)
-        try:
-            with urllib.request.urlopen(request,timeout=5) as response:data=json.load(response)
-        except urllib.error.HTTPError as error:
-            if error.code==429:
-                try:wait=float(error.headers.get('Retry-After') or ACCOUNT_BACKOFF)
-                except (TypeError,ValueError):wait=ACCOUNT_BACKOFF
-                return {'retry_after':max(ACCOUNT_EVERY,min(wait,3600))}
-            # Codex renews its login when it runs: until then the panel says so instead of an empty line
-            return {'login_expired':True} if error.code==401 else None
-        window=(data.get('rate_limit') or {}).get('primary_window') or {}
-        used=window.get('used_percent')
-        resets=window.get('reset_at')
-        if type(used) not in (int,float) or not 0<=used<=100 or type(resets) not in (int,float) or resets<=now:return None
-        result={**_view((used/100,float(resets),now),now),'source':'account','stale':False}
-        # the weekly window too: the grey track of the indicator shows what is left of the week (user, 16 November 2026:
-        # «недільний ліміт теж враховував для кодексу»)
-        week=(data.get('rate_limit') or {}).get('secondary_window') or {}
-        week_used,week_resets=week.get('used_percent'),week.get('reset_at')
-        if type(week_used) in (int,float) and 0<=week_used<=100 and type(week_resets) in (int,float) and week_resets>now:
-            result.update(week_left=max(0,min(100,round(100-week_used))),week_resets_at=float(week_resets))
-        return result
-    except (OSError,ValueError,TypeError,KeyError,AttributeError):
-        return None
-
-
-_CODEX_ACCOUNT: dict = {}
-
-
 def _account(now: float, state: dict | None = None, fetch=None):
     """The latest account reading, asked again only when its time has come."""
     state = _ACCOUNT if state is None else state
@@ -283,7 +226,7 @@ def settle() -> None:
 
 def cached(data_root: Path) -> dict:
     """The limits panel's reading. Once there is one, the page gets it at once and a newer one is read behind the answer:
-    the reading walks every run's log and asks two accounts over the network, and the page's request used to wait for all
+    the reading walks every run's log and asks the account over the network, and the page's request used to wait for all
     of it, up to 74 s on a busy Mac (2 December 2026)."""
     now = time.time()
     held = _CACHE.get('value') if _CACHE.get('root') == str(data_root) else None
@@ -312,11 +255,5 @@ def _read_now(data_root: Path) -> dict:
         value['claude'] = _merge(_account(now), value['claude'], now)
         if _ACCOUNT.get('login_expired') and not value['claude'].get('known'):
             value['claude'] = {**value['claude'], 'login_expired': True}
-        value['codex'] = _merge(_account(now, _CODEX_ACCOUNT, codex_usage), value['codex'], now)
-        if _CODEX_ACCOUNT.get('login_expired') and not value['codex'].get('known'):
-            value['codex'] = {**value['codex'], 'login_expired': True}
-        if (value['codex'].get('week_resets_at') or now + 1) <= now:
-            # last week's figure never outlives its own reset while the account cannot be read
-            value['codex'] = {k: v for k, v in value['codex'].items() if k not in ('week_left', 'week_resets_at')}
         _CACHE.update(root=str(data_root), at=time.time(), value=value)
         return value

@@ -44,7 +44,7 @@ JSON mutations require an object with `Content-Type: application/json`, local `H
 | PATCH | `/api/settings` | `{settings:{...}}` saves the channel root and export subfolder |
 | POST | `/api/settings/youtube-root/pick` | `{path}` selects a directory locally without applying it |
 | GET | `/api/service-keys` | Provider names and key-presence status; never returns secrets |
-| POST | `/api/service-keys` | `{provider_id,key,name?}` writes a key to macOS Keychain; custom service names are stored separately |
+| POST | `/api/service-keys` | `{provider_id,key,name?}` writes a key to `service-keys.json` in the data folder (mode 600); custom service names are stored separately |
 | POST | `/api/channels/pick` | Native folder chooser; optional `{path,copy_from}` for desktop integration; `{channel}` |
 | PATCH | `/api/channels/<id>` | `{settings:{...}}` merges into Studio's `backend/data/channels/<id>/settings.json`; `{channel}` |
 | DELETE | `/api/channels/<id>` | Hides channel without deleting its folder |
@@ -84,7 +84,7 @@ Supported v2 actions: `add_layer {name?,to_index?}`, `remove_layer {layer_id}`, 
 
 Transitions support cut, crossfade, and swipe in both the editor and renderer. The current project schema uses universal layers with one media item per layer, and its array order determines the visual stacking order. Existing scene-based projects are converted when read, with their original scenes and tracks kept in `legacy_backup` on the first edit.
 
-API keys are stored with native macOS Keychain calls. Optional custom services support key storage. The studio has no stock search: Pixabay, Pexels and Unsplash were removed on 4 December 2026. Provider metadata contains only identifiers and display names. A key-presence status does not validate provider credentials. Tests mock the vault and never write real credentials.
+API keys are stored in `service-keys.json` in the data folder (mode 600), not in the Keychain; a key an older version kept in the Keychain moves into it on its first read when macOS gives it without a window. Optional custom services support key storage. The studio has no stock search: Pixabay, Pexels and Unsplash were removed on 4 December 2026. Provider metadata contains only identifiers and display names. A key-presence status does not validate provider credentials. Tests mock the vault and never write real credentials.
 
 ## Manifest
 

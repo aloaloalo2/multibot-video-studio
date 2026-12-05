@@ -20,19 +20,13 @@ def claude_event(used, resets):
             '"seven_day":{"utilization":0.5,"resetsAt":%d,"status":"allowed"}}}}\n' % (resets, used, resets, resets + 9e5))
 
 
-def codex_event(used, resets):
-    return ('{"type":"event_msg","payload":{"type":"token_count","rate_limits":{"limit_id":"codex","primary":'
-            '{"used_percent":%s,"window_minutes":300,"resets_at":%d},"secondary":{"used_percent":40.0,'
-            '"window_minutes":10080,"resets_at":%d}}}}\n' % (used, resets, resets + 9e5))
-
-
 class AiLimitsTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.data, self.home = Path(self.tmp.name) / "data", Path(self.tmp.name) / "home"
         (self.data / "projects" / "p").mkdir(parents=True)
-        (self.home / ".codex" / "sessions" / "2026").mkdir(parents=True)
+        self.home.mkdir()
 
     def log(self, path, text, age=60):
         path.write_text(text)
@@ -46,10 +40,9 @@ class AiLimitsTest(unittest.TestCase):
     def test_reads_the_five_hour_windows_and_ignores_the_weekly_ones(self):
         resets = int(time.time()) + 3600
         self.log(self.data / "projects/p/production-a.log", claude_event(0.10, resets) + claude_event(0.12, resets))
-        self.log(self.home / ".codex/sessions/2026/rollout.jsonl", codex_event(19.0, resets) + codex_event(21.0, resets))
         result = self.read()
         self.assertEqual((result["claude"]["left"], result["claude"]["resets_at"]), (88, resets))
-        self.assertEqual((result["codex"]["left"], result["codex"]["resets_at"]), (79, resets))
+        self.assertNotIn("codex", result)
 
     def test_a_plan_with_only_a_weekly_window_shows_it_and_its_newest_receipt(self):
         # 15 November 2026: the 5-hour window went away and the weekly one restarted at 0 with the same reset time
@@ -76,11 +69,6 @@ class AiLimitsTest(unittest.TestCase):
         merged=ai_limits._merge(account,logs,now)
         self.assertEqual((merged['left'],merged['window'],merged['source']),(94,'seven_day','account'))
 
-    def test_an_idle_codex_is_not_stale(self):
-        self.log(self.home / ".codex/sessions/2026/rollout.jsonl", codex_event(25.0, int(time.time()) + 3600), age=22 * 60)
-        result = self.read()["codex"]
-        self.assertEqual((result["left"], result["stale"]), (75, False))
-
     def test_the_newest_window_counts_even_when_an_older_one_was_fuller(self):
         old, new = int(time.time()) - 60, int(time.time()) + 3600
         self.log(self.data / "projects/p/director.log", claude_event(0.95, old) + claude_event(0.05, new))
@@ -97,7 +85,6 @@ class AiLimitsTest(unittest.TestCase):
         self.log(self.data / "projects/p/director.log", claude_event(0.5, int(time.time()) + 60), age=6 * 3600)
         result = self.read()
         self.assertFalse(result["claude"]["known"])
-        self.assertFalse(result["codex"]["known"])
 
     def account_response(self,used=100):
         folder=self.home/'.claude';folder.mkdir(exist_ok=True)
@@ -137,29 +124,15 @@ class AiLimitsTest(unittest.TestCase):
         self.assertEqual(result['left'],5);self.assertTrue(result['stale']);self.assertEqual(result['source'],'logs')
 
     def fresh_state(self):
-        ai_limits._CACHE.clear(); ai_limits._ACCOUNT.clear(); ai_limits._CODEX_ACCOUNT.clear()
-        self.addCleanup(ai_limits._CACHE.clear); self.addCleanup(ai_limits._ACCOUNT.clear); self.addCleanup(ai_limits._CODEX_ACCOUNT.clear)
-        codex=patch.object(ai_limits,'codex_usage',return_value=None);codex.start();self.addCleanup(codex.stop)
-
-    def test_codex_reads_its_own_account_and_beats_an_older_receipt_of_another_login(self):
-        folder=self.home/'.codex';folder.mkdir(exist_ok=True)
-        (folder/'auth.json').write_text(json.dumps({'tokens':{'access_token':'test-only-token','account_id':'acc'}}))
-        reset=int(time.time())+18000
-        body=json.dumps({'rate_limit':{'primary_window':{'used_percent':0,'reset_at':reset}}}).encode()
-        with patch.object(ai_limits.urllib.request,'urlopen',return_value=io.BytesIO(body)) as http:
-            account=ai_limits.codex_usage(self.home)
-        self.assertEqual(account['left'],100);self.assertEqual(account['source'],'account')
-        self.assertTrue(http.call_args.args[0].full_url.startswith('https://chatgpt.com/backend-api/wham/usage'))
-        self.assertNotIn('test-only-token',json.dumps(account))
-        old={'known':True,'left':10,'resets_at':reset-3400,'seen_at':time.time()-300,'source':'logs','stale':False}
-        self.assertEqual(ai_limits._merge(account,old,time.time())['left'],100)
+        ai_limits._CACHE.clear(); ai_limits._ACCOUNT.clear()
+        self.addCleanup(ai_limits._CACHE.clear); self.addCleanup(ai_limits._ACCOUNT.clear)
 
     def test_the_account_is_asked_at_most_every_three_minutes(self):
         self.fresh_state()
         now=time.time();clock=[now];reset=now+3600
         account={'known':True,'left':40,'resets_at':reset,'seen_at':now,'source':'account','stale':False}
         with patch.object(ai_limits.time,'time',side_effect=lambda:clock[0]), \
-             patch.object(ai_limits,'read',return_value={'claude':{'known':False},'codex':{}}), \
+             patch.object(ai_limits,'read',return_value={'claude':{'known':False}}), \
              patch.object(ai_limits,'claude_usage',return_value=account) as asked:
             self.assertEqual(ai_limits.cached(self.data)['claude']['left'],40)
             for step in (16,60,60):
@@ -172,7 +145,7 @@ class AiLimitsTest(unittest.TestCase):
         self.fresh_state()
         now=time.time();clock=[now]
         with patch.object(ai_limits.time,'time',side_effect=lambda:clock[0]), \
-             patch.object(ai_limits,'read',return_value={'claude':{'known':False},'codex':{}}), \
+             patch.object(ai_limits,'read',return_value={'claude':{'known':False}}), \
              patch.object(ai_limits,'claude_usage',return_value={'retry_after':600}) as asked:
             ai_limits.cached(self.data)
             clock[0]+=500;ai_limits.cached(self.data);ai_limits.settle()

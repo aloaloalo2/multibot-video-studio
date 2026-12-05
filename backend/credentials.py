@@ -1,8 +1,13 @@
-"""API key storage: macOS Keychain on a Mac, Windows Credential Manager on Windows; reads need an explicit copy action."""
+"""API keys of the services: one file in the studio's data folder that only this computer's user may read
+(`service-keys.json`, mode 600), on every system. Not the Keychain (user, 5 December 2026: «не юзай зв'язку ключів
+мак, бо бояться люди довіряти»): a program that asks for the Keychain scares clients off. A key a Mac kept in the
+Keychain before is moved into the file on its first read, only when macOS gives it without a window; the old item is
+left where it was. The page shows a key masked and copies it only on an explicit action."""
 
 import ctypes
 import getpass
 import hashlib
+import json
 import os
 import platform
 import subprocess
@@ -19,9 +24,11 @@ _CACHE = {}
 _READ_LOCK = threading.Lock()
 _UI_LOCK = threading.Lock()
 _ASK_LOCK = threading.Lock()
+_WRITE_LOCK = threading.Lock()
 
 
 class MacKeychain:
+    """The store of older versions on a Mac, now only read from (KeyFile._from_keychain)."""
     def __init__(self):
         if platform.system() != "Darwin":
             raise RuntimeError("Зв’язка ключів macOS недоступна")
@@ -133,59 +140,67 @@ class MacKeychain:
                 self.foundation.CFRelease(item)
 
 
-class WindowsCredentials:
-    """The same three calls as MacKeychain (configured, read, save) on Windows Credential Manager, through advapi32's
-    CredRead/CredWrite: a generic credential per service, kept for this Windows user on this computer. Windows asks
-    no permission per program, so there is no quiet or interactive reading to tell apart (5 December 2026)."""
+class MissingKey(RuntimeError):
+    """No key saved for the service: «save it first», unlike a store that could not be read."""
 
-    NOT_FOUND = 1168  # ERROR_NOT_FOUND
 
-    def __init__(self):
-        if os.name != "nt":
-            raise RuntimeError("Диспетчер облікових даних Windows недоступний")
-        from ctypes import wintypes
+class KeyFile:
+    """configured / read / save, as the stores before it, on `service-keys.json` in the data folder."""
 
-        class Credential(ctypes.Structure):
-            _fields_ = [("Flags", wintypes.DWORD), ("Type", wintypes.DWORD), ("TargetName", wintypes.LPWSTR),
-                        ("Comment", wintypes.LPWSTR), ("LastWritten", wintypes.FILETIME),
-                        ("CredentialBlobSize", wintypes.DWORD), ("CredentialBlob", ctypes.POINTER(ctypes.c_char)),
-                        ("Persist", wintypes.DWORD), ("AttributeCount", wintypes.DWORD),
-                        ("Attributes", ctypes.c_void_p), ("TargetAlias", wintypes.LPWSTR),
-                        ("UserName", wintypes.LPWSTR)]
+    NAME = "service-keys.json"
 
-        self.Credential = Credential
-        self.api = ctypes.WinDLL("advapi32", use_last_error=True)
-        self.api.CredReadW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD,
-                                       ctypes.POINTER(ctypes.POINTER(Credential))]
-        self.api.CredReadW.restype = wintypes.BOOL
-        self.api.CredWriteW.argtypes = [ctypes.POINTER(Credential), wintypes.DWORD]
-        self.api.CredWriteW.restype = wintypes.BOOL
-        self.api.CredFree.argtypes = [ctypes.c_void_p]
-        self.api.CredFree.restype = None
+    def path(self):
+        return store.DATA_ROOT / self.NAME
 
-    def _read(self, service):
-        found = ctypes.POINTER(self.Credential)()
-        if not self.api.CredReadW(service, 1, 0, ctypes.byref(found)):  # CRED_TYPE_GENERIC
-            return ctypes.get_last_error(), None
+    def _load(self):
         try:
-            item = found.contents
-            return 0, ctypes.string_at(item.CredentialBlob, item.CredentialBlobSize).decode("utf-8")
-        finally:
-            self.api.CredFree(found)
+            data = json.loads(self.path().read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        return data if isinstance(data, dict) else {}
+
+    def _write(self, data):
+        """Written beside, readable by this user only from its first byte, then moved in at once."""
+        path = self.path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_name(path.name + ".new")
+        try:
+            temporary.unlink()
+        except FileNotFoundError:
+            pass
+        descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(descriptor, "w", encoding="utf-8") as file:
+            json.dump(data, file, ensure_ascii=False, indent=1)
+        os.replace(temporary, path)
+
+    def _from_keychain(self, service):
+        """A key a Mac kept in the Keychain before this store: read without a window or not at all, then kept here."""
+        # tests never reach the author's real Keychain (backend/tests/__init__.py sets this)
+        if sys.platform != "darwin" or os.environ.get("VIDEOKEY_NO_KEYCHAIN"):
+            return None
+        try:
+            status, secret = MacKeychain()._read_quietly(service)
+        except Exception:
+            return None
+        if status or not secret:
+            return None
+        with _WRITE_LOCK:
+            data = self._load()
+            if not data.get(service):
+                data[service] = secret
+                self._write(data)
+        return secret
 
     def configured(self, service):
-        status, _ = self._read(service)
-        return True if status == 0 else False if status == self.NOT_FOUND else None
+        return bool(self._load().get(service) or self._from_keychain(service))
 
-    def read(self, service, interactive=True):
+    def read(self, service):
         with _READ_LOCK:
             if service in _CACHE:
                 return _CACHE[service]
-        status, secret = self._read(service)
-        if status == self.NOT_FOUND:
-            raise RuntimeError("Ключ сервісу не збережено в Диспетчері облікових даних Windows.")
-        if status or not secret:
-            raise RuntimeError("Не вдалося отримати ключ сервісу з Диспетчера облікових даних Windows.")
+        secret = self._load().get(service) or self._from_keychain(service)
+        if not secret:
+            raise MissingKey("Ключ сервісу не збережено. Додайте його в налаштуваннях студії.")
         with _READ_LOCK:
             _CACHE[service] = secret
         return secret
@@ -193,27 +208,19 @@ class WindowsCredentials:
     def save(self, service, secret):
         with _READ_LOCK:
             _CACHE.pop(service, None)
-        raw = secret.encode("utf-8")
-        buffer = ctypes.create_string_buffer(raw, len(raw))
-        try:
-            item = self.Credential()
-            item.Type = 1  # CRED_TYPE_GENERIC
-            item.TargetName = service
-            item.CredentialBlobSize = len(raw)
-            item.CredentialBlob = ctypes.cast(buffer, ctypes.POINTER(ctypes.c_char))
-            item.Persist = 2  # CRED_PERSIST_LOCAL_MACHINE: this user, this computer, kept across sign-ins
-            item.UserName = getpass.getuser()
-            with _UI_LOCK:
-                if not self.api.CredWriteW(ctypes.byref(item), 0):
-                    raise RuntimeError("Не вдалося зберегти ключ у Диспетчері облікових даних Windows.")
-        finally:
-            ctypes.memset(buffer, 0, len(raw))
+        with _WRITE_LOCK:
+            data = self._load()
+            if secret:
+                data[service] = secret
+            else:
+                data.pop(service, None)
+            self._write(data)
 
 
 def vault():
     global _keychain
     if _keychain is None:
-        _keychain = WindowsCredentials() if os.name == "nt" else MacKeychain()
+        _keychain = KeyFile()
     return _keychain
 
 
@@ -230,27 +237,9 @@ def mask(key):
 
 
 def masked_provider_key(provider_id):
-    with _READ_LOCK:
-        known = _CACHE.get(service_name(provider_id))
-    if known:
-        return mask(known)
-    # A separate process prevents Keychain prompts from blocking the settings page.
-    code = '''import ctypes, sys
-import credentials
-if sys.platform == "darwin":
-    security = ctypes.CDLL("/System/Library/Frameworks/Security.framework/Security")
-    security.SecKeychainSetUserInteractionAllowed(False)
-try:
-    key = credentials.vault().read(credentials.service_name(sys.argv[1]), interactive=False)
-    print(key[:4] + "••••••••" + key[-4:] if len(key) >= 8 else "••••••••")
-except RuntimeError:
-    pass
-'''
     try:
-        result = subprocess.run([sys.executable, '-c', code, provider_id], cwd=str(store.APP_ROOT / 'backend'),
-                                capture_output=True, text=True, timeout=3, check=False)
-        return result.stdout.strip() if result.returncode == 0 else ''
-    except (OSError, subprocess.TimeoutExpired):
+        return mask(vault().read(service_name(provider_id)))
+    except RuntimeError:
         return ''
 
 
@@ -304,8 +293,10 @@ def copy_provider_key(provider_id):
         raise store.StudioError("Оберіть сервіс")
     try:
         key = vault().read(service_name(provider_id))
+    except MissingKey:
+        raise store.StudioError("Спочатку збережіть ключ сервісу", 404) from None
     except RuntimeError:
-        raise store.StudioError("Не вдалося скопіювати ключ зі зв’язки ключів macOS.", 503) from None
+        raise store.StudioError("Не вдалося прочитати ключ сервісу.", 503) from None
     if not isinstance(key, str) or not key.strip():
         raise store.StudioError("Спочатку збережіть ключ сервісу", 404)
     return key
