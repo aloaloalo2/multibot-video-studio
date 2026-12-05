@@ -20,6 +20,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import store
+import workspace_paths
 import stream_claude
 import stream_media
 import stream_publish
@@ -68,6 +69,7 @@ capcut_previews.RESTARTING = lambda: server_control.UPDATE_RESTARTING
 import export_queue
 normalize_for_engine = export_queue.normalize_for_engine   # the agents' work scripts read the manifest through app
 import project_reads
+import platform_os
 
 
 APP_ROOT = Path(__file__).resolve().parents[1]
@@ -89,7 +91,8 @@ def bad_request_note(path: str, error: Exception) -> str:
 
 
 def dump_threads(signum=None, frame=None, target: Path | None = None) -> None:
-    """Where every thread of the server stands, appended to ~/Library/Logs/VideoKey Studio/threads.log."""
+    """Where every thread of the server stands, appended to threads.log in the studio's log folder
+    (~/Library/Logs/VideoKey Studio on a Mac, workspace_paths.log_folder)."""
     import traceback
     try:
         names = {thread.ident: thread.name for thread in threading.enumerate()}
@@ -97,7 +100,7 @@ def dump_threads(signum=None, frame=None, target: Path | None = None) -> None:
         for ident, stack in sys._current_frames().items():
             lines.append(f"\nThread {names.get(ident, ident)}:")
             lines.extend(line.rstrip() for line in traceback.format_stack(stack))
-        target = target or Path.home() / "Library" / "Logs" / "VideoKey Studio" / "threads.log"
+        target = target or workspace_paths.log_folder() / "threads.log"
         target.parent.mkdir(parents=True, exist_ok=True)
         with open(target, "a", encoding="utf-8") as stream:
             stream.write("\n".join(lines) + "\n")
@@ -106,17 +109,17 @@ def dump_threads(signum=None, frame=None, target: Path | None = None) -> None:
 
 
 def choose_local_folder(prompt: str) -> Path:
-    result = subprocess.run(["osascript", "-e", f'POSIX path of (choose folder with prompt "{prompt}")'], capture_output=True, text=True, timeout=120)
-    if result.returncode:
+    chosen = platform_os.choose("folder", prompt)
+    if not chosen:
         raise store.StudioError("Папку не вибрано")
-    return Path(result.stdout.strip()).expanduser().resolve()
+    return Path(chosen).expanduser().resolve()
 
 
 def choose_local_file(prompt: str) -> Path:
-    result = subprocess.run(["osascript", "-e", f'POSIX path of (choose file with prompt "{prompt}")'], capture_output=True, text=True, timeout=120)
-    if result.returncode:
+    chosen = platform_os.choose("file", prompt)
+    if not chosen:
         raise store.StudioError("Файл не вибрано")
-    return Path(result.stdout.strip()).expanduser().resolve()
+    return Path(chosen).expanduser().resolve()
 
 
 def update_studio_settings(settings):

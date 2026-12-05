@@ -22,7 +22,10 @@ from __future__ import annotations
 import argparse
 import concurrent.futures
 import contextlib
-import fcntl
+import sys as _sys
+from pathlib import Path as _Path
+_sys.path.append(str(_Path(__file__).resolve().parents[1] / "backend"))  # backend/platform_os.py
+import platform_os  # file locks on macOS and Windows
 import functools
 import hashlib
 import io
@@ -514,7 +517,7 @@ def project_lock(razgon: Path):
         until, told = time.monotonic() + LOCK_WAIT, False
         while True:
             try:
-                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                platform_os.flock(handle, platform_os.LOCK_EX | platform_os.LOCK_NB)
                 break
             except BlockingIOError:
                 if time.monotonic() >= until:

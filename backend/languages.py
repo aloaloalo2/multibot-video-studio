@@ -18,7 +18,7 @@ next to the video, «<episode>/Мови/<language>/», while the episode folder 
 from __future__ import annotations
 
 import hashlib
-import fcntl
+import platform_os
 import functools
 import json
 import math
@@ -230,7 +230,7 @@ def load_state(pid: str) -> dict:
 def job_owner_alive(job: dict) -> bool:
     owner=job.get('owner_pid')
     if not isinstance(owner,int) or owner<=0 or owner==os.getpid():return False
-    try:os.kill(owner,0)
+    try:platform_os.kill(owner,0)
     except OSError:return False
     return True
 
@@ -1066,7 +1066,7 @@ def cancel(pid: str, slot: str | None = None) -> dict:
     for process in processes:
         if process and process.poll() is None:
             try:
-                os.killpg(process.pid, signal.SIGTERM)
+                platform_os.killpg(process.pid, platform_os.SIGTERM)
             except OSError:
                 pass
     def mark(data):

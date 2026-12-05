@@ -4,7 +4,7 @@ Import it through ``languages``, which re-exports every name here; facade names 
 and callers that patch ``languages`` keep working."""
 from __future__ import annotations
 
-import fcntl
+import platform_os
 import uuid
 from pathlib import Path
 
@@ -156,7 +156,7 @@ def example_source_stamp(audio: Path) -> str:
 def prepared_example(audio: Path, meta_path: Path) -> tuple[Path, dict]:
     """Normalize legacy references once, retaining their source and invalidating old clone ids."""
     with meta_path.with_suffix(".level.lock").open("a+") as lock:
-        fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+        platform_os.flock(lock.fileno(), platform_os.LOCK_EX)
         meta = store.read_json(meta_path, {}) or {}
         copy = audio.with_name(audio.stem + "-normalized.mp3")
         stamp = languages.example_source_stamp(audio)

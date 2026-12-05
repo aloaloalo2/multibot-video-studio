@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import os
 import importlib.util
+import json
 import platform
 import shutil
 import subprocess
@@ -73,6 +74,15 @@ def studio_python(install: bool, argv) -> None:
         os.execv(str(venv_python), [str(venv_python), str(Path(__file__).resolve()), *(sys.argv[1:] if argv is None else argv)])
 
 
+def claude_signed_in(claude) -> bool:
+    """`claude auth status` answers JSON with loggedIn; no request to the model is made, so no tokens are spent."""
+    try:
+        answer = run([str(claude), "auth", "status"], timeout=30)
+        return bool(json.loads(answer.stdout or "{}").get("loggedIn"))
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return False
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--install", action="store_true", help="встановити те, чого бракує і що можна поставити без автора")
@@ -127,10 +137,14 @@ def main(argv=None) -> int:
     print("\nАгенти")
     try:
         import director
-        director.executable()
+        claude = director.executable()
         report.line(True, "Claude Code (режисер і агент кадрів)")
+        # each client signs into their own Claude subscription; the studio only calls the local claude (5 December 2026)
+        report.line(claude_signed_in(claude), "вхід у Claude Code",
+                    f'відкрийте Термінал, виконайте «{claude}» і увійдіть у свій акаунт Claude')
     except Exception:
-        report.line(False, "Claude Code (режисер і агент кадрів)", "встановіть застосунок Claude і увійдіть у свою підписку")
+        report.line(False, "Claude Code (режисер і агент кадрів)",
+                    "встановіть Claude Code (https://claude.com/claude-code) і увійдіть у свою підписку")
     report.line(CODEX.is_file(), "Codex у застосунку ChatGPT (картинки для кадрів)",
                 "встановіть застосунок ChatGPT для Mac і увійдіть у свою підписку", needed=False)
 

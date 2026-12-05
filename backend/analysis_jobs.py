@@ -17,6 +17,7 @@ import narration_ending
 import number_text
 import narration_sequence
 import status_views
+import platform_os
 
 RUN_LOCK = threading.Lock()
 WAIT_DIRECTOR = 6 * 3600   # the director on the script and his kit: at most this long before the times are applied
@@ -31,7 +32,7 @@ def owner_alive(job):
     if pid == os.getpid():
         return job["id"] in ACTIVE_JOBS
     try:
-        os.kill(pid, 0)
+        platform_os.kill(pid, 0)
         return True
     except ProcessLookupError:
         return False

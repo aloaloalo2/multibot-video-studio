@@ -7,7 +7,10 @@ this lock from reading the project to sending the change keeps the revision fres
 from __future__ import annotations
 
 import contextlib
-import fcntl
+import sys as _sys
+from pathlib import Path as _Path
+_sys.path.append(str(_Path(__file__).resolve().parents[1] / "backend"))  # backend/platform_os.py
+import platform_os  # file locks on macOS and Windows
 import re
 import time
 import sys
@@ -36,7 +39,7 @@ def timeline_lock(project_id: str, timeout: float = 600):
         deadline = time.monotonic() + timeout
         while True:
             try:
-                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                platform_os.flock(handle, platform_os.LOCK_EX | platform_os.LOCK_NB)
                 break
             except BlockingIOError:
                 if time.monotonic() > deadline:
@@ -45,4 +48,4 @@ def timeline_lock(project_id: str, timeout: float = 600):
         try:
             yield
         finally:
-            fcntl.flock(handle, fcntl.LOCK_UN)
+            platform_os.flock(handle, platform_os.LOCK_UN)

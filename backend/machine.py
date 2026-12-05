@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import platform_os
 
 GB = 1024 ** 3
 
@@ -57,7 +58,4 @@ YIELD = 10
 
 def yielding(command: list) -> list:
     """The command run at the renders' lower priority (an already lowered one is left as it is)."""
-    command = list(command)
-    if command and command[0] == "nice":
-        return command
-    return ["nice", "-n", str(YIELD), *command]
+    return platform_os.lowered(command, YIELD)

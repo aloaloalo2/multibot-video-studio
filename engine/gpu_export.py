@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import platform
 import re
 import shutil
 import subprocess
@@ -14,6 +15,10 @@ import signal
 import time
 from pathlib import Path
 from render_cache import RenderCache, key_for, renderer_version, visual_key, prepared_key
+import sys as _sys
+from pathlib import Path as _Path
+_sys.path.append(str(_Path(__file__).resolve().parents[1] / "backend"))  # backend/platform_os.py
+import platform_os  # processes on macOS and Windows
 
 
 class GPUExportError(RuntimeError):
@@ -32,7 +37,7 @@ def compile_swift(root, main, binary, timeout=180):
 
 
 def _build(root, binary, cache, version):
-    key=key_for(['swift-build',version,os.uname().machine,os.uname().release,shutil.which('swiftc')])
+    key=key_for(['swift-build',version,platform.machine(),platform.release(),shutil.which('swiftc')])
     if cache.restore('build',key,binary) is not None:
         binary.chmod(0o700)
         return
@@ -116,12 +121,12 @@ def _pipelined(renderer,root,binary,project_file,work,env,width,height,fps,total
         # Also stop a source conversion still running after a preparation
         # error. This group is separate so ordinary fallback cannot leave a
         # background FFmpeg process competing with the replacement renderer.
-        try:os.killpg(process.pid,signal.SIGTERM)
+        try:platform_os.killpg(process.pid,platform_os.SIGTERM)
         except OSError:pass
         if process.poll() is None:
             try:process.wait(timeout=5)
             except subprocess.TimeoutExpired:
-                try:os.killpg(process.pid,signal.SIGKILL)
+                try:platform_os.killpg(process.pid,platform_os.SIGKILL)
                 except OSError:pass
                 process.wait()
         reader.join(timeout=5)
@@ -134,7 +139,7 @@ def available(project: dict, width: int, height: int, fps: int) -> bool:
         return False
     if sys.platform != 'darwin' or not shutil.which('swiftc'):
         return False
-    if os.uname().machine != 'arm64' or 'timeline_layers' not in project:
+    if platform.machine() != 'arm64' or 'timeline_layers' not in project:
         return False
     # up to 4K and 60 fps (user, 3 December 2026: «щоб… студія просто миттєво»): it was Full HD and 30 fps only, and a 4K
     # or 50 fps film went through the processor several times slower; the hardware encoder must take the size

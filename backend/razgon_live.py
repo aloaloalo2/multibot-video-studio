@@ -19,6 +19,7 @@ import urllib.request
 from pathlib import Path
 
 import store
+import platform_os
 
 START_LOCK = threading.RLock()
 
@@ -137,7 +138,7 @@ def _start(pid: str, restart: bool) -> dict:
         if old and _owns(health, info):
             import os, signal
             try:
-                os.kill(old, signal.SIGTERM)
+                platform_os.kill(old, platform_os.SIGTERM)
             except OSError:
                 pass
             for _ in range(30):
@@ -148,7 +149,7 @@ def _start(pid: str, restart: bool) -> dict:
     if _owns(health, info):
         _remember(info)
         return {"available": True, "running": True, "url": url}
-    node = shutil.which("node") or "/opt/homebrew/bin/node"
+    node = platform_os.which("node") or "node"
     (info['project'] / 'build').mkdir(parents=True, exist_ok=True)
     # A hashed preference can collide. Keep the other project running and retain our alternative URL.
     for _ in range(3):

@@ -12,6 +12,7 @@ from pathlib import Path
 
 import store
 import export_queue
+import platform_os
 
 APP_ROOT = Path(__file__).resolve().parents[1]
 
@@ -50,7 +51,7 @@ def export_still(project: dict, moment: float, frames: int = 1, cpu: bool = Fals
             manifest = manifests.code_rendered(project, manifest, float(moment), float(moment) + int(frames) / float(manifest.get("fps", 30)))
         store.atomic_json(manifest_path, manifest)
         try:
-            result = subprocess.run(["nice", "-n", "10", sys.executable, str(STILL_SCRIPT), "--project", str(manifest_path), "--time", str(moment),
+            result = subprocess.run([*platform_os.nice_prefix(10), sys.executable, str(STILL_SCRIPT), "--project", str(manifest_path), "--time", str(moment),
                                      "--output", str(output), "--frames", str(int(frames))] + (["--cpu"] if cpu else []),
                                     capture_output=True, text=True, timeout=900,
                                     env={**os.environ, "MULTIBOT_RENDER_CACHE": str(folder.parent / "render-cache")})

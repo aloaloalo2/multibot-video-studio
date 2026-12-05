@@ -28,6 +28,10 @@ import tempfile
 import threading
 import time
 from pathlib import Path
+import sys as _sys
+from pathlib import Path as _Path
+_sys.path.append(str(_Path(__file__).resolve().parents[1] / "backend"))  # backend/platform_os.py
+import platform_os  # priorities on macOS and Windows
 
 ENGINE = Path(__file__).resolve().parent
 APP = ENGINE.parent
@@ -115,7 +119,7 @@ class _Worker:
 
     def __init__(self, pw: int, ph: int):
         env = {**os.environ, "CAPCUT_W": str(pw), "CAPCUT_H": str(ph)}
-        self.proc = subprocess.Popen(["nice", "-n", "5", sys.executable, str(ENGINE / "capcut_worker.py"), "--serve"],
+        self.proc = subprocess.Popen([*platform_os.nice_prefix(5), sys.executable, str(ENGINE / "capcut_worker.py"), "--serve"],
                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=env)
         self.busy = threading.Lock()
 

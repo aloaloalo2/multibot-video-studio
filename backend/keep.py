@@ -17,6 +17,7 @@ from pathlib import Path
 
 import storage_tidy
 import store
+import platform_os
 
 
 def kept_path(pid: str, aid: str) -> Path:
@@ -57,7 +58,7 @@ def keep_project(pid: str) -> int:
         target.parent.mkdir(parents=True, exist_ok=True)
         temp = target.with_name(target.stem + ".tmp.m4a")
         try:
-            run = subprocess.run(["nice", "-n", "10", ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-i", str(source),
+            run = subprocess.run([*platform_os.nice_prefix(10), ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-i", str(source),
                                   "-vn", "-c:a", "aac", "-b:a", "96k", str(temp)], capture_output=True, timeout=1800)
         except (OSError, subprocess.SubprocessError):
             temp.unlink(missing_ok=True)

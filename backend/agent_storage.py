@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import fcntl
+import platform_os
 import math
 import time
 import uuid
@@ -17,11 +17,11 @@ REASONING_EFFORTS = {"auto", "low", "high", "max"}
 def locked_file(path):
     path.parent.mkdir(parents=True, exist_ok=True)
     with store.LOCK, path.open("a+") as lock:
-        fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+        platform_os.flock(lock.fileno(), platform_os.LOCK_EX)
         try:
             yield
         finally:
-            fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
+            platform_os.flock(lock.fileno(), platform_os.LOCK_UN)
 
 
 def conversation_path(project_id):

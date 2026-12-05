@@ -31,6 +31,21 @@ class DoctorTest(unittest.TestCase):
         self.assertIn("brew install ffmpeg", text)
         self.assertEqual(code, 1)
 
+    def test_claude_sign_in_is_read_from_auth_status_without_calling_the_model(self):
+        calls = []
+        def answer(stdout):
+            def run(command, **_):
+                calls.append(command)
+                return subprocess.CompletedProcess(command, 0, stdout, "")
+            return run
+        with patch.object(doctor, "run", answer('{"loggedIn": true, "authMethod": "claude.ai"}')):
+            self.assertTrue(doctor.claude_signed_in("/x/claude"))
+        with patch.object(doctor, "run", answer('{"loggedIn": false}')):
+            self.assertFalse(doctor.claude_signed_in("/x/claude"))
+        with patch.object(doctor, "run", answer("not json")):
+            self.assertFalse(doctor.claude_signed_in("/x/claude"))
+        self.assertEqual(calls[0], ["/x/claude", "auth", "status"])
+
 
 if __name__ == "__main__":
     unittest.main()

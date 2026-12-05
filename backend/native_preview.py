@@ -24,6 +24,7 @@ import time
 from pathlib import Path
 
 import store
+import platform_os
 
 APP_ROOT = Path(__file__).resolve().parents[1]
 ENGINE = APP_ROOT / "engine"
@@ -119,7 +120,7 @@ def prepare(project: dict, index: int, wait_for_exports: bool = True) -> dict:
                    "STUDIO_GPU_PERSISTENT_CACHE": "1", "STUDIO_GPU_WINDOW_START": f"{start:.6f}",
                    "STUDIO_CAPCUT_WINDOW": f"{start - 2:.3f},{end + 2:.3f}",
                    "MULTIBOT_RENDER_CACHE": str(store.project_dir(project["id"]) / "render-cache")}
-            result = subprocess.run(["nice", "-n", "10", sys.executable, str(ENGINE / "gpu_prepare.py"), str(manifest_path), str(work), f"{end:.6f}"],
+            result = subprocess.run([*platform_os.nice_prefix(10), sys.executable, str(ENGINE / "gpu_prepare.py"), str(manifest_path), str(work), f"{end:.6f}"],
                                     capture_output=True, text=True, env=env, timeout=1800)
             if result.returncode or not (work / "gpu-project.json").is_file():
                 raise store.StudioError("Вікно перегляду не підготувалося: " + (result.stdout + result.stderr)[-600:], 500)

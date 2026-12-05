@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import json
-import fcntl
+import platform_os
 import re
 import threading
 import uuid
@@ -68,7 +68,7 @@ def acquire_project_guard(project_id, owner):
     path = store.project_dir(project_id) / "agent-export.lock"
     handle = path.open("a+")
     try:
-        fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        platform_os.flock(handle.fileno(), platform_os.LOCK_EX | platform_os.LOCK_NB)
     except BlockingIOError:
         handle.close()
         return None

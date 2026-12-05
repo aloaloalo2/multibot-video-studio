@@ -2,6 +2,7 @@
 import os
 import signal
 import subprocess
+import platform_os
 
 
 def stop_group(process, children=()):
@@ -11,12 +12,12 @@ def stop_group(process, children=()):
     # before terminating the parent, while their ownership is still known.
     for pid in children:
         try:
-            os.kill(pid, signal.SIGKILL)
+            platform_os.kill(pid, platform_os.SIGKILL)
         except (ProcessLookupError, PermissionError):
             pass
     if process.poll() is None:
         try:
-            os.killpg(process.pid, signal.SIGKILL)
+            platform_os.killpg(process.pid, platform_os.SIGKILL)
         except (ProcessLookupError, PermissionError):
             try:
                 process.kill()
@@ -77,10 +78,10 @@ def reap_orphans(grace: float = 3.0) -> int:
             if child not in everything:
                 everything.append(child)
                 todo.append(child)
-    for sig in (signal.SIGTERM, signal.SIGKILL):
+    for sig in (platform_os.SIGTERM, platform_os.SIGKILL):
         for pid in everything:
             try:
-                os.kill(pid, sig)
+                platform_os.kill(pid, sig)
             except (ProcessLookupError, PermissionError):
                 pass
         until = time.monotonic() + grace
@@ -88,7 +89,7 @@ def reap_orphans(grace: float = 3.0) -> int:
             alive = []
             for pid in everything:
                 try:
-                    os.kill(pid, 0)
+                    platform_os.kill(pid, 0)
                     alive.append(pid)
                 except (ProcessLookupError, PermissionError):
                     pass

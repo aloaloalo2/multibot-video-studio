@@ -20,6 +20,7 @@ from pathlib import Path
 
 import store
 import workspace_paths
+import platform_os
 
 TARGET_LUFS = -16.0   # spoken video under quiet music: clear and well below YouTube's −14 LUFS playback level
 PEAK_DBTP = -1.5      # the loudest moment of the voice at 100% stays this far under full scale
@@ -329,7 +330,7 @@ def _build(path: Path, out: Path, level: dict, key: str) -> None:
             limit = 10 ** ((PEAK_DBTP - 1.0) / 20)   # a dB of room for the true peak between samples
             db = standard_db(level)
             for _ in range(4):   # the limiter takes some loudness off the peaks: give it back (08 needed +0.6 dB once)
-                subprocess.run(["nice", "-n", "10", "ffmpeg", "-y", "-v", "error", "-nostdin", "-i", str(path), "-vn", "-af",
+                subprocess.run([*platform_os.nice_prefix(10), "ffmpeg", "-y", "-v", "error", "-nostdin", "-i", str(path), "-vn", "-af",
                                 f"volume={db:.2f}dB,alimiter=limit={limit:.4f}:attack=5:release=50:level=false",
                                 # 16 bits are plenty for a voice at −16 LUFS and half the size of 24 (700 MB a film before)
                                 "-c:a", "flac", "-sample_fmt", "s16", "-compression_level", "8", str(part)], check=True, timeout=1800)

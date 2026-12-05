@@ -27,6 +27,7 @@ import channel_hero
 import image_delivery
 import thumbnail_compare
 import thumbnail_logo
+import platform_os
 
 CODEX = Path("/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex")
 PREVIEW = "Превью.png"
@@ -330,7 +331,7 @@ def code_stills(project: dict, work: Path) -> list[Path]:
     count = min(STILLS, len(frames))
     moments = [(frame["start"] + frame["end"]) / 2 for frame in (frames[round(i * (len(frames) - 1) / max(1, count - 1))] for i in range(count))]
     out = razgon / "build" / "thumbnail-stills"
-    node = shutil.which("node") or "/opt/homebrew/bin/node"
+    node = platform_os.which("node") or "node"
     done = subprocess.run([node, "render.mjs", "--project", str(razgon), "--stills", ",".join(f"{t:.2f}" for t in moments), "--dir", str(out)],
                           cwd=razgon.parents[1], capture_output=True, timeout=600)
     if done.returncode:

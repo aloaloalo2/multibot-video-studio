@@ -16,6 +16,7 @@ import time
 import traceback
 from pathlib import Path
 
+import platform_os
 import store
 
 BLUE = 4                       # Finder's colour number of the blue tag, whatever its name in the system language
@@ -105,13 +106,13 @@ def queue_path() -> Path:
 def queue_lock():
     """The same lock tools/youtube_publish.py takes the queue under: an episode added while a session claims another is
     never lost (26 November 2026, three sessions published one episode)."""
-    import fcntl
+    import platform_os
     with open(store.DATA_ROOT / 'youtube-queue.lock', 'a') as handle:
-        fcntl.flock(handle, fcntl.LOCK_EX)
+        platform_os.flock(handle, platform_os.LOCK_EX)
         try:
             yield
         finally:
-            fcntl.flock(handle, fcntl.LOCK_UN)
+            platform_os.flock(handle, platform_os.LOCK_UN)
 
 
 def queue() -> list:
@@ -134,7 +135,7 @@ def listener() -> bool:
     if not pid:
         return False
     try:
-        os.kill(int(pid), 0)
+        platform_os.kill(int(pid), 0)
     except (OSError, ValueError):
         return False
     # the pid must still be the waiting script, and its session must still be there: a session closed while it waited
@@ -158,7 +159,7 @@ def waiting_script(pid: int) -> bool:
             return False   # the pid was reused by another program
         shell = parent
         if shell <= 1 or row(shell)[0] <= 1:
-            os.kill(pid, signal.SIGTERM)   # an orphan: its session is gone, nobody would act on what it hears
+            platform_os.kill(pid, platform_os.SIGTERM)   # an orphan: its session is gone, nobody would act on what it hears
             return False
     except (OSError, ValueError, subprocess.SubprocessError):
         return True   # cannot tell: keep the old behaviour
@@ -227,7 +228,7 @@ def owned(state: dict) -> bool:
     if not owner.get('pid') or state.get('failed') or state.get('cancelled'):
         return False
     try:
-        os.kill(int(owner['pid']), 0)
+        platform_os.kill(int(owner['pid']), 0)
         command = subprocess.run(['ps', '-o', 'command=', '-p', str(owner['pid'])], capture_output=True, text=True, timeout=5).stdout
     except (OSError, ValueError, subprocess.SubprocessError):
         return False

@@ -26,6 +26,7 @@ import motion_direction
 import process_cleanup
 import work_guard
 import montage_context
+import platform_os
 
 MODEL = store.DEFAULT_DIRECTOR_MODEL
 # the light frames of a film (text, photos, the author's videos) are made by one Claude Haiku session, the animation by
@@ -85,14 +86,15 @@ def executable() -> Path:
     found = shutil.which("claude")
     if found:
         return Path(found)
-    candidates = [Path.home() / ".local/bin/claude", Path.home() / ".claude/local/claude"]
+    candidates = [Path.home() / ".local/bin/claude", Path.home() / ".claude/local/claude",
+                  Path.home() / ".local/bin/claude.exe", Path.home() / ".claude/local/claude.exe"]  # the Windows installer
     bundled = Path.home() / "Library/Application Support/Claude/claude-code"
     if bundled.is_dir():
         candidates += sorted(bundled.glob("*/*/claude.app/Contents/MacOS/claude"), key=lambda p: p.stat().st_mtime, reverse=True)
     for candidate in candidates:
         if candidate.is_file():
             return candidate
-    raise RuntimeError("Не знайдено Claude Code на цьому Mac")
+    raise RuntimeError("Не знайдено Claude Code на цьому комп'ютері")
 
 
 def animated(project: dict) -> bool:
@@ -682,12 +684,12 @@ def kill(process: subprocess.Popen) -> None:
     group alone would leave a render going (30 October 2026): the processes under it are stopped as well."""
     under = descendants(process.pid)
     try:
-        os.killpg(process.pid, signal.SIGTERM)
+        platform_os.killpg(process.pid, platform_os.SIGTERM)
     except (ProcessLookupError, PermissionError):
         process.kill()
     for child in under:
         try:
-            os.kill(child, signal.SIGTERM)
+            platform_os.kill(child, platform_os.SIGTERM)
         except (ProcessLookupError, PermissionError):
             pass
 

@@ -14,6 +14,7 @@ from pathlib import Path
 
 import agent_runtime
 import store
+import platform_os
 
 LOCK = threading.RLock()
 ACTIVE = set()
@@ -138,7 +139,7 @@ def control(pid, command):
             PAUSED.discard(pid)
         process = PROCESSES.get(pid)
         if process and process.poll() is None:
-            try: os.killpg(process.pid, signal.SIGSTOP if command == 'pause' else signal.SIGCONT)
+            try: platform_os.killpg(process.pid, platform_os.SIGSTOP if command == 'pause' else platform_os.SIGCONT)
             except ProcessLookupError: pass
         save(pid, job, paused=command == 'pause')
         if command == 'resume': CONDITION.notify_all()

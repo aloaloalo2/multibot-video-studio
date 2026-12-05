@@ -6,6 +6,7 @@ browser is missing. `playwright install` is a no-op when the browser is already 
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import threading
@@ -43,7 +44,14 @@ def revision() -> str | None:
 
 
 def executable(rev: str) -> Path:
-    return Path.home() / "Library/Caches/ms-playwright" / f"chromium_headless_shell-{rev}" / "chrome-mac/headless_shell"
+    """Where Playwright puts the headless shell on this system (its own cache folders, per platform)."""
+    folder = f"chromium_headless_shell-{rev}"
+    if sys.platform == "darwin":
+        return Path.home() / "Library/Caches/ms-playwright" / folder / "chrome-mac/headless_shell"
+    if os.name == "nt":
+        base = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
+        return base / "ms-playwright" / folder / "chrome-win" / "headless_shell.exe"
+    return Path.home() / ".cache/ms-playwright" / folder / "chrome-linux/headless_shell"
 
 
 def ensure(timeout: int = 300) -> bool:

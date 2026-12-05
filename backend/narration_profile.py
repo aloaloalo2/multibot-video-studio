@@ -5,7 +5,7 @@ jobs; they never alter saved wording during playback or narration.
 """
 from __future__ import annotations
 
-import fcntl
+import platform_os
 import hashlib
 import json
 import math
@@ -40,7 +40,7 @@ def remember(root: Path, identity: dict, observations: list[tuple[str, dict]]) -
     root.mkdir(parents=True, exist_ok=True)
     path = location(root, identity)
     with LOCK, path.with_suffix('.lock').open('a') as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+        platform_os.flock(lock, platform_os.LOCK_EX)
         try:
             saved = json.loads(path.read_text())
             previous = saved.get('observations', {}) if saved.get('version')==2 else {}

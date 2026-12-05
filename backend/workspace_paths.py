@@ -25,8 +25,16 @@ def support_folder() -> Path:
     """The system's folder for this program's own files (also the browser helper's and the Mac app's)."""
     if sys.platform == 'darwin':
         return Path.home() / 'Library' / 'Application Support' / 'VideoKey Studio'
-    base = os.environ.get('APPDATA') if os.name == 'nt' else os.environ.get('XDG_DATA_HOME')
+    # Windows: %LOCALAPPDATA%, not the roaming %APPDATA%, which a domain copies between computers (gigabytes of cache)
+    base = os.environ.get('LOCALAPPDATA') if sys.platform == 'win32' else os.environ.get('XDG_DATA_HOME')
     return Path(base).expanduser() / 'VideoKey Studio' if base else Path.home() / '.local' / 'share' / 'VideoKey Studio'
+
+
+def log_folder() -> Path:
+    """The server's logs: ~/Library/Logs/VideoKey Studio on a Mac, a Logs folder beside the data elsewhere."""
+    if sys.platform == 'darwin':
+        return Path.home() / 'Library' / 'Logs' / 'VideoKey Studio'
+    return support_folder() / 'Logs'
 
 
 def new_data() -> Path:

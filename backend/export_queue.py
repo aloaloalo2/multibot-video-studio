@@ -32,6 +32,7 @@ import agent_runtime
 import razgon_export
 import export_names
 import completion_notices
+import platform_os
 from timeline_manifest import build as timeline_manifest, valid_local_source
 
 APP_ROOT = Path(__file__).resolve().parents[1]
@@ -95,13 +96,13 @@ def cancel_export(jid):
         process = entry.get('process')
         if process and process.poll() is None:
             try:
-                os.killpg(process.pid, signal.SIGTERM)
+                platform_os.killpg(process.pid, platform_os.SIGTERM)
             except ProcessLookupError:
                 pass
             def force_stop():
                 # the whole group, even when its leader is gone: a Razgon render left behind by razgon_bridge.py export
                 # outlives a SIGTERM and holds the job's output open, so the export would read as stopping for ever
-                try: os.killpg(process.pid, signal.SIGKILL)
+                try: platform_os.killpg(process.pid, platform_os.SIGKILL)
                 except (ProcessLookupError, PermissionError): pass
             timer = threading.Timer(STOP_GRACE, force_stop)
             timer.daemon = True
@@ -386,7 +387,7 @@ def _render_worker(job: dict, render_manifest: Path, staging: Path, destination:
             process = subprocess.Popen(machine.yielding(command), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True, env=env)
             entry['process'] = process
         def terminate_group():
-            try: os.killpg(process.pid, signal.SIGKILL)
+            try: platform_os.killpg(process.pid, platform_os.SIGKILL)
             except (ProcessLookupError, PermissionError): pass
         timeout = threading.Timer(4 * 3600, terminate_group)
         timeout.daemon = True

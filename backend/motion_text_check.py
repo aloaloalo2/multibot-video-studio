@@ -24,6 +24,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import platform_os
 from pathlib import Path
 
 import numpy as np
@@ -81,7 +82,7 @@ def parse_colour(text: str):
 
 
 def _node(arguments: list, timeout: int = 300) -> dict:
-    result = subprocess.run(["nice", "-n", "10", "node", str(motion_code.RENDERER), "--studio", motion_code.STUDIO_URL,
+    result = subprocess.run([*platform_os.nice_prefix(10), "node", str(motion_code.RENDERER), "--studio", motion_code.STUDIO_URL,
                              "--modules", str(motion_code._modules()), *arguments], capture_output=True, text=True, timeout=timeout)
     try:
         return json.loads(result.stdout.strip().splitlines()[-1])
@@ -142,7 +143,7 @@ def _still(manifest: dict, moment: float, folder: Path) -> Image.Image:
         return Image.open(output).convert("RGB")
     path = folder / "manifest.json"
     path.write_text(json.dumps(manifest, ensure_ascii=False), encoding="utf-8")
-    result = subprocess.run(["nice", "-n", "10", sys.executable, str(store.APP_ROOT / "engine" / "still.py"), "--project", str(path),
+    result = subprocess.run([*platform_os.nice_prefix(10), sys.executable, str(store.APP_ROOT / "engine" / "still.py"), "--project", str(path),
                              "--time", f"{moment:.3f}", "--output", str(output)], capture_output=True, text=True, timeout=600)
     if result.returncode or not output.is_file():
         raise RuntimeError((result.stdout + result.stderr)[-600:])

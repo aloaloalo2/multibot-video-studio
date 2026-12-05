@@ -2,7 +2,10 @@
 from __future__ import annotations
 
 import contextlib
-import fcntl
+import sys as _sys
+from pathlib import Path as _Path
+_sys.path.append(str(_Path(__file__).resolve().parents[1] / "backend"))  # backend/platform_os.py
+import platform_os  # file locks on macOS and Windows
 import hashlib
 import json
 import os
@@ -39,9 +42,9 @@ class RenderCache:
     @contextlib.contextmanager
     def _lock(self):
         with (self.root/'.lock').open('a+b') as lock:
-            fcntl.flock(lock,fcntl.LOCK_EX)
+            platform_os.flock(lock,platform_os.LOCK_EX)
             try:yield
-            finally:fcntl.flock(lock,fcntl.LOCK_UN)
+            finally:platform_os.flock(lock,platform_os.LOCK_UN)
 
     def _entry(self,kind,key):
         if kind not in {'media','chunk','visual','build'} or not re.fullmatch('[0-9a-f]{64}',key):raise ValueError('Invalid cache key')

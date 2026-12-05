@@ -1,6 +1,6 @@
 """Immutable versions of each language's thumbnail, including legacy single-file previews."""
 from __future__ import annotations
-import fcntl
+import platform_os
 import hashlib
 import re
 import shutil
@@ -70,7 +70,7 @@ def publish(pid: str, code: str, source: Path, metadata: dict | None = None, pro
     work=folder(pid,code);work.mkdir(parents=True,exist_ok=True)
     metadata=dict(metadata or {})
     with LOCK,(work/'thumbnails.lock').open('a+') as lock:
-        fcntl.flock(lock.fileno(),fcntl.LOCK_EX)
+        platform_os.flock(lock.fileno(),platform_os.LOCK_EX)
         data=manifest(pid,code);items=data.setdefault('versions',[]);archive=work/'thumbnails';archive.mkdir(exist_ok=True)
         # Retrying publication of the same completed job must not create another version.
         if metadata.get('job_started') is not None:
@@ -97,7 +97,7 @@ def publish(pid: str, code: str, source: Path, metadata: dict | None = None, pro
 def choose(pid: str, code: str, name: str) -> None:
     source=version_file(pid,code,name);work=folder(pid,code)
     with LOCK,(work/'thumbnails.lock').open('a+') as lock:
-        fcntl.flock(lock.fileno(),fcntl.LOCK_EX)
+        platform_os.flock(lock.fileno(),platform_os.LOCK_EX)
         data=manifest(pid,code)
         if not data:return  # the sole legacy v1 is already selected
         if not any(x.get('name')==name for x in data.get('versions',[])):

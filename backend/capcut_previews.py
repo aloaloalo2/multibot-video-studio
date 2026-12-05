@@ -17,6 +17,7 @@ import joins
 import machine
 import store
 import export_queue
+import platform_os
 
 APP_ROOT = Path(__file__).resolve().parents[1]
 RESTARTING = lambda: False   # app.py points it at its own restart flag: the background pass stops for a restart
@@ -44,7 +45,7 @@ EFFECT_LOCKS: dict = {}     # effect name → the lock its first drawing holds
 
 def capcut_run(arguments: list[str], timeout: int = 900) -> Path:
     """engine/capcut_fx.py in its own process (the CapCut drawing loads numpy, scipy and the packages)."""
-    result = subprocess.run(["nice", "-n", "10", sys.executable, str(CAPCUT_SCRIPT), *arguments],
+    result = subprocess.run([*platform_os.nice_prefix(10), sys.executable, str(CAPCUT_SCRIPT), *arguments],
                             capture_output=True, text=True, timeout=timeout)
     try:
         info = json.loads(result.stdout.strip().splitlines()[-1])
@@ -112,7 +113,7 @@ def razgon_windows(project: dict, join: dict, manifest: dict, width: int) -> Non
             out = folder / f"razgon-{stamp}-{first}-{last}-{a}-{b}-{width}.mp4"
             if not out.is_file():
                 part = out.with_name(out.stem + ".part.mp4")
-                command = ["nice", "-n", "10", "node", "render.mjs", "--project", str(razgon), "--from", repr(a / fps), "--to", repr(b / fps),
+                command = [*platform_os.nice_prefix(10), "node", "render.mjs", "--project", str(razgon), "--from", repr(a / fps), "--to", repr(b / fps),
                            "--within", f"{first / fps!r},{last / fps!r}", "--scale", f"{width / int(manifest.get('width', 1920)):.4f}",
                            "--format", "jpeg", "--out", str(part)] + (["--gl", "gpu"] if sys.platform == "darwin" else [])
                 subprocess.run(command, cwd=str(razgon.parents[1]), check=True, capture_output=True, timeout=300)

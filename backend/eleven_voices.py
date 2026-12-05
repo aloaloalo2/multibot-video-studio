@@ -1,6 +1,6 @@
 """Reuse ElevenLabs clones by account, channel, language and exact reference audio."""
 from __future__ import annotations
-import fcntl
+import platform_os
 import hashlib
 import math
 from pathlib import Path
@@ -118,7 +118,7 @@ def resolve(secret: str, channel: str, code: str, audio: bytes, known: str | Non
     path=store.DATA_ROOT/'voice-clones'/'elevenlabs.json'
     path.parent.mkdir(parents=True,exist_ok=True)
     with LOCK,path.with_suffix('.lock').open('a+') as lock:
-        fcntl.flock(lock.fileno(),fcntl.LOCK_EX)
+        platform_os.flock(lock.fileno(),platform_os.LOCK_EX)
         data=store.read_json(path,{}) or {}
         voices=data.setdefault('voices',{})
         found=(voices.get(identity) or {}).get('voice_id') or known

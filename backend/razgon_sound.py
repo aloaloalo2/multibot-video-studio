@@ -16,6 +16,7 @@ import os, signal, subprocess, sys, threading, time
 from pathlib import Path
 
 import store
+import platform_os
 
 BRIDGE = store.APP_ROOT / "tools" / "razgon_bridge.py"
 # the bridge waits up to 30 minutes for Razgon renders to finish, the mix itself takes a few minutes for an hour of film
@@ -38,7 +39,7 @@ def stop(pid: str) -> bool:
         AGAIN.discard(pid)
     if process and process.poll() is None:
         try:
-            os.killpg(process.pid, signal.SIGTERM)
+            platform_os.killpg(process.pid, platform_os.SIGTERM)
         except (ProcessLookupError, PermissionError):
             pass
     return True
@@ -119,7 +120,7 @@ def _bridge(cmd: list[str], *, env: dict, pid: str) -> subprocess.CompletedProce
     try:
         stdout, stderr = process.communicate(timeout=TIMEOUT)
     except subprocess.TimeoutExpired:
-        os.killpg(process.pid, signal.SIGTERM)
+        platform_os.killpg(process.pid, platform_os.SIGTERM)
         process.communicate()
         raise
     finally:
@@ -130,7 +131,7 @@ def _bridge(cmd: list[str], *, env: dict, pid: str) -> subprocess.CompletedProce
 
 def command(link: dict) -> list[str]:
     # at a lower priority: the author keeps working while the mix runs
-    return ["nice", "-n", "10", sys.executable, str(BRIDGE), "sound", "--razgon", str(link["project"])]
+    return [*platform_os.nice_prefix(10), sys.executable, str(BRIDGE), "sound", "--razgon", str(link["project"])]
 
 
 def _run(pid: str, reason: str) -> None:

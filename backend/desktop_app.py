@@ -15,6 +15,7 @@ import subprocess
 import sys
 import threading
 import time
+import platform_os
 from pathlib import Path
 
 from studio_errors import StudioError
@@ -85,7 +86,7 @@ def _install() -> None:
             shutil.rmtree(target)
         staged.rename(target)
         JOB.update(step="Відкриваємо програму")
-        subprocess.run(["open", str(target)], capture_output=True, timeout=30)
+        platform_os.open_path(target)
         JOB.update(status="done", path=str(target), finished_at=time.time())
     except Exception as error:  # noqa: BLE001 - the page says what stopped the install
         JOB.update(status="failed", error=str(error) or error.__class__.__name__, finished_at=time.time())
@@ -109,5 +110,5 @@ def open_app() -> dict:
     path = installed_path()
     if not path:
         raise StudioError("Програму VideoKey Studio ще не встановлено.")
-    subprocess.run(["open", str(path)], capture_output=True, timeout=30)
+    platform_os.open_path(path)
     return state()

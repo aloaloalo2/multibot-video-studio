@@ -15,6 +15,7 @@ import subprocess
 from pathlib import Path
 
 import store
+import platform_os
 
 SUPPORT = Path.home() / "Library" / "Application Support"
 BROWSERS = ["Google/Chrome", "Google/Chrome Beta", "Chromium", "Arc/User Data", "BraveSoftware/Brave-Browser",
@@ -117,9 +118,9 @@ def install() -> dict:
         cloned = subprocess.run(["git", "clone", "--quiet", PUBLIC_REPO, str(FOLDER)], capture_output=True, text=True, timeout=300)
         if cloned.returncode:
             raise store.StudioError("Не вдалося завантажити розширення з GitHub: " + (cloned.stderr or cloned.stdout).strip()[-300:], 502)
-    for args in (["open", "-a", "Google Chrome", "chrome://extensions"], ["open", "-R", str(FOLDER / "manifest.json")]):
+    for show in (lambda: platform_os.open_in_chrome("chrome://extensions"), lambda: platform_os.reveal(FOLDER / "manifest.json")):
         try:
-            subprocess.run(args, capture_output=True, timeout=30)
+            show()
         except (OSError, subprocess.SubprocessError):
             pass
     return {"found": False, "downloaded": True, "path": str(FOLDER)}

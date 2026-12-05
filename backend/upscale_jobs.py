@@ -14,6 +14,7 @@ import threading
 from pathlib import Path
 
 import store
+import platform_os
 
 KIND = 'збільшення до 4K'
 
@@ -32,7 +33,7 @@ def register(pid: str, total: int, output: str, process: int, label: str = '', r
 
 def alive(process) -> bool:
     try:
-        os.kill(int(process), 0)
+        platform_os.kill(int(process), 0)
         return True
     except (OSError, ValueError, TypeError):
         return False

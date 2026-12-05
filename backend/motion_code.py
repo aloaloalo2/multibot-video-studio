@@ -19,6 +19,7 @@ from pathlib import Path
 
 import machine
 import store
+import platform_os
 
 MAX_CODE = 200_000
 RENDERER = store.APP_ROOT / "tools" / "motion_code_render.mjs"
@@ -124,7 +125,7 @@ def stop_orphans() -> int:
             todo += children.get(item, [])
         for item in reversed(tree):
             try:
-                os.kill(item, signal.SIGTERM)
+                platform_os.kill(item, platform_os.SIGTERM)
             except OSError:
                 pass
     return len(orphans)
@@ -215,7 +216,7 @@ def _tree_cpu(root: int) -> float | None:
 
 def _run_once(arguments: list, timeout: int, pid: str | None = None) -> dict:
     # an export's renders under the server and the author's own programs (machine.yielding), a warm-up lower still
-    calm = ["nice", "-n", "15"] if getattr(_CALM, "on", False) else ["nice", "-n", str(machine.YIELD)]
+    calm = platform_os.nice_prefix(15) if getattr(_CALM, "on", False) else platform_os.nice_prefix(machine.YIELD)
     process = subprocess.Popen([*calm, "node", str(RENDERER), "--studio", STUDIO_URL, "--modules", str(_modules()), *arguments],
                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     with _RUNNING_LOCK:

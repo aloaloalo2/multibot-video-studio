@@ -255,7 +255,7 @@ def stop() -> bool:
     if not pid:
         return False
     try:
-        os.killpg(pid, signal.SIGTERM)
+        platform_os.killpg(pid, platform_os.SIGTERM)
     except (ProcessLookupError, PermissionError):
         pass
     (SERVE / "server.json").unlink(missing_ok=True)
@@ -347,19 +347,22 @@ ANOTHER = ("Інша сесія публікації вже чекає на че
 @contextmanager
 def queue_lock():
     """One reader-writer of the queue at a time: the studio adds episodes, the waiting session takes them."""
-    import fcntl
+    import sys as _sys
+    from pathlib import Path as _Path
+    _sys.path.append(str(_Path(__file__).resolve().parents[1] / "backend"))  # backend/platform_os.py
+    import platform_os  # file locks on macOS and Windows
     with open(LOCK, "a") as handle:
-        fcntl.flock(handle, fcntl.LOCK_EX)
+        platform_os.flock(handle, platform_os.LOCK_EX)
         try:
             yield
         finally:
-            fcntl.flock(handle, fcntl.LOCK_UN)
+            platform_os.flock(handle, platform_os.LOCK_UN)
 
 
 def waiting(pid: int) -> bool:
     """`pid` is a live `youtube_publish.py wait` of another session."""
     try:
-        os.kill(int(pid), 0)
+        platform_os.kill(int(pid), 0)
         command = subprocess.run(["ps", "-o", "command=", "-p", str(pid)], capture_output=True, text=True, timeout=5).stdout
     except (OSError, ValueError, subprocess.SubprocessError):
         return False
@@ -425,7 +428,7 @@ def me() -> dict:
 
 def alive(owner: dict) -> bool:
     try:
-        os.kill(int(owner["pid"]), 0)
+        platform_os.kill(int(owner["pid"]), 0)
         command = subprocess.run(["ps", "-o", "command=", "-p", str(owner["pid"])], capture_output=True, text=True, timeout=5).stdout
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
         return False

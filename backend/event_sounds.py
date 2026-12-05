@@ -17,6 +17,7 @@ import threading
 from pathlib import Path
 
 import store
+import platform_os
 
 RUNNING: set[str] = set()
 LOCK = threading.Lock()
@@ -52,7 +53,7 @@ def scan(project: dict, frames=None) -> dict | None:
         return None
     out = store.cache_dir(project) / "razgon-events.json"
     out.parent.mkdir(parents=True, exist_ok=True)
-    command = ["nice", "-n", "10", "node", "render.mjs", "--project", str(razgon), "--events", "--scale", "0.5",
+    command = [*platform_os.nice_prefix(10), "node", "render.mjs", "--project", str(razgon), "--events", "--scale", "0.5",
                "--from", f"{max(0.0, span[0] - 0.2):.3f}", "--to", f"{span[1] + 0.2:.3f}", "--out", str(out)]
     done = subprocess.run(command, cwd=root, capture_output=True, text=True, timeout=TIMEOUT,
                           env={**os.environ, "MULTIBOT_RENDER_ON_EXPORT": "1"})

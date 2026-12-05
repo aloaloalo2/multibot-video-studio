@@ -12,6 +12,7 @@ import project_costs
 import process_cleanup
 import store
 import job_timing
+import platform_os
 
 LOCK = threading.RLock()
 LOCAL = threading.local()
@@ -40,7 +41,7 @@ def check():
 def _kill(process):
     if process.poll() is None:
         try:
-            os.killpg(process.pid, signal.SIGKILL)
+            platform_os.killpg(process.pid, platform_os.SIGKILL)
         except ProcessLookupError:
             pass
 

@@ -23,9 +23,14 @@ import time
 import urllib.request
 import urllib.error
 from pathlib import Path
+import sys as _sys
+from pathlib import Path as _Path
+_sys.path.append(str(_Path(__file__).resolve().parents[1] / "backend"))  # backend/platform_os.py
+import platform_os  # processes on macOS and Windows
+import workspace_paths  # the log folder on macOS and Windows
 
 APP = Path(__file__).resolve().parents[1]
-LOG = Path.home() / "Library/Logs/VideoKey Studio/server.log"
+LOG = workspace_paths.log_folder() / "server.log"
 HOST, PORT = "127.0.0.1", 8770
 STUDIO = f"http://{HOST}:{PORT}"
 BUSY = {"queued", "running", "in_progress", "cancelling"}
@@ -91,10 +96,10 @@ def prepare() -> bool:
 
 
 def stop(pid: int) -> bool:
-    os.kill(pid, signal.SIGTERM)
+    platform_os.kill(pid, platform_os.SIGTERM)
     for _ in range(40):
         try:
-            os.kill(pid, 0)
+            platform_os.kill(pid, 0)
         except ProcessLookupError:
             if listener() is None:
                 return True
