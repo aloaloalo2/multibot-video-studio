@@ -266,7 +266,8 @@ def _padded(folder, source, seconds, at_start):
     path = Path(source)
     stat = path.stat()
     side = 'head' if at_start else 'tail'
-    key = hashlib.sha256(f"{path.resolve()}|{stat.st_size}|{stat.st_mtime_ns}|{side}|{seconds:.3f}".encode()).hexdigest()[:24]
+    import workspace_paths
+    key = hashlib.sha256(f"{workspace_paths.stable(path)}|{stat.st_size}|{stat.st_mtime_ns}|{side}|{seconds:.3f}".encode()).hexdigest()[:24]
     folder.mkdir(parents=True, exist_ok=True)
     alpha = _has_alpha(path, stat)
     if alpha or path.parent.name == "motion-code":

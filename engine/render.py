@@ -208,7 +208,7 @@ def probe(path: Path) -> dict:
     # of the film, 1.1 s of a 5 s transition preview (25 November 2026)
     try:
         stat = path.stat()
-        key = f"{path.resolve()}|{stat.st_size}|{stat.st_mtime_ns}"
+        key = f"{_stable(path)}|{stat.st_size}|{stat.st_mtime_ns}"
     except OSError:
         key = None
     cache = _probe_cache()
@@ -238,6 +238,12 @@ def _studio_data() -> Path:
         spec.loader.exec_module(module)
         sys.modules["_workspace_paths"] = module
     return module.data_root()
+
+
+def _stable(path) -> str:
+    """The path in a cache key, the same after the data folder moved (workspace_paths.stable)."""
+    root = _studio_data()
+    return sys.modules["_workspace_paths"].stable(path, root)
 
 
 def _probe_file() -> Path:

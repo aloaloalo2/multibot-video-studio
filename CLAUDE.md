@@ -16,7 +16,9 @@ answer in Ukrainian. The detailed rules of every subsystem are in @AGENTS.md and
   (`analysis_jobs.py`, `speech.py`). Projects, jobs and caches live in the
   studio's data folder `~/Library/Application Support/VideoKey Studio/Data` (`workspace_paths.data_root`, `store.DATA_ROOT`;
   user 5 December 2026: «як звичайна програма»). `backend/data` is only a link there: `tools/move_data.py` moved an older
-  studio's data at its next start (`studio_restart.start`) and rewrote the paths written in it. The channel folder is the
+  studio's data at its next start (`studio_restart.start`) and rewrote the paths written in it. Cache keys name a file in the data folder from it (`workspace_paths.stable`: «@data/…»), so a
+  move never makes leveled voices, held tails, measures or CapCut renders again; `audio_level.adopt_moved` kept those made
+  before. The channel folder is the
   author's choice (`youtube_root`); a new studio creates no channel or project before it is chosen.
 - `frontend/` — plain JS and CSS served by the server. The server stamps every script and stylesheet in `index.html`
   with a hash of its content (`app.versioned_index`), so a changed file reaches the browser on the next reload.

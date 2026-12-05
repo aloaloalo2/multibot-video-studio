@@ -1114,6 +1114,14 @@ def main():
             print(f"[startup] stopped {stopped} agent sessions an earlier server left running", flush=True)
     except Exception:
         traceback.print_exc()
+    # leveled voices and measures made before the data folder moved keep their copies (a moment; before the first page)
+    try:
+        import audio_level
+        moved = audio_level.adopt_moved()
+        if moved:
+            print(f"[startup] {moved} voice levels kept after the data folder moved", flush=True)
+    except Exception:
+        traceback.print_exc()
     # every project read of this server is kept per version of its files (backend/project_reads.py)
     import project_reads
     project_reads.install()

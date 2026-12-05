@@ -80,7 +80,13 @@ def work_size(width: int, height: int) -> tuple[int, int]:
 def _key(*parts) -> str:
     # previews before 25 November 2026 drew their windows at 640 px (captions too big); the export's were right
     version = VERSION + ("-native" if PREVIEW else "")
-    return hashlib.sha256(json.dumps([version, *parts], sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()[:24]
+    text = json.dumps([version, *parts], sort_keys=True, ensure_ascii=False, default=str)
+    # paths inside the data folder named from it: a move of the folder keeps every drawn transition (5 December 2026)
+    root = str(data_root())
+    real = os.path.realpath(root)
+    for prefix in {root, real}:
+        text = text.replace(json.dumps(prefix, ensure_ascii=False)[1:-1] + "/", "@data/")
+    return hashlib.sha256(text.encode()).hexdigest()[:24]
 
 
 def _sources_stamp(layers: list[dict], project_file: Path) -> list:

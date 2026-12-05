@@ -12,12 +12,14 @@ bytes (store.plan_readiness counts the voice the same way). Music and effects ke
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 import subprocess
 import threading
 from pathlib import Path
 
 import store
+import workspace_paths
 
 TARGET_LUFS = -16.0   # spoken video under quiet music: clear and well below YouTube's −14 LUFS playback level
 PEAK_DBTP = -1.5      # the loudest moment of the voice at 100% stays this far under full scale
@@ -60,7 +62,64 @@ def _levels() -> dict:
 
 def _key(path: Path) -> str:
     stat = path.stat()
-    return f"{path.resolve()}\0{stat.st_size}\0{stat.st_mtime_ns}"
+    return f"{workspace_paths.stable(path, store.DATA_ROOT)}\0{stat.st_size}\0{stat.st_mtime_ns}"
+
+
+def adopt_moved() -> int:
+    """Once after the data folder moved: the leveled copies and measures made under the old full path take the keys
+    that no longer depend on it (workspace_paths.stable), so nothing is measured or encoded again. How many changed."""
+    import json as _json
+    root = store.DATA_ROOT
+    journal = store.read_json(root / "moved-from.json", {}) or {}
+    prefixes = [str(root.resolve())]
+    if journal.get("from"):
+        prefixes.append(str(journal["from"]))
+        prefixes.append(os.path.realpath(journal["from"]) if os.path.exists(journal["from"]) else str(journal["from"]))
+    prefixes = list(dict.fromkeys(prefixes))
+    changed = 0
+    with _LOCK:
+        cache = dict(_levels())
+        fresh = {}
+        for key, value in cache.items():
+            parts = key.split("\0")
+            if len(parts) == 3 and parts[0].startswith("/"):
+                path = parts[0]
+                for prefix in prefixes:
+                    if path.startswith(prefix + os.sep):
+                        parts[0] = "@data/" + path[len(prefix) + 1:]
+                        changed += 1
+                        break
+            new = "\0".join(parts)
+            if new not in fresh or new == key:
+                fresh[new] = value
+        if changed:
+            store.atomic_json(CACHE, fresh)
+    folder = leveled_dir()
+    for side in folder.glob("*.json") if folder.is_dir() else []:
+        try:
+            note = _json.loads(side.read_text(encoding="utf-8"))
+            source = Path(note["source"])
+            stat = source.stat()
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        new = hashlib.sha1(_key(source).encode()).hexdigest()[:20]
+        target = folder / (new + ".flac")
+        if target.is_file() or side.stem == new:
+            continue
+        # only a copy of this very file version: its name is the old key of the same path, size and time
+        real = os.path.realpath(source)
+        tail = workspace_paths.stable(source, root)
+        names = {real} | {prefix + tail[len("@data"):] for prefix in prefixes if tail.startswith("@data/")}
+        olds = {hashlib.sha1(f"{name}\0{stat.st_size}\0{stat.st_mtime_ns}".encode()).hexdigest()[:20] for name in names}
+        if side.stem not in olds:
+            continue
+        old = side.with_suffix(".flac")
+        if not old.is_file():
+            continue
+        os.replace(old, target)
+        os.replace(side, target.with_suffix(".json"))
+        changed += 1
+    return changed
 
 
 def measure(path: Path) -> dict | None:

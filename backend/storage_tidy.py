@@ -29,6 +29,8 @@ import shutil
 import time
 from pathlib import Path
 
+import workspace_paths
+
 LOG_LIMIT = 2 * 1024 * 1024     # a production log longer than this keeps its last LOG_KEEP bytes
 LOG_KEEP = 1024 * 1024
 QUIET = 3600                    # a file written during the last hour may belong to work in progress
@@ -278,7 +280,7 @@ class Tidy:
                 stat = path.stat()
             except OSError:
                 return
-            key = f"{path.resolve()}\0{stat.st_size}\0{stat.st_mtime_ns}"   # audio_level._key
+            key = f"{workspace_paths.stable(path, self.data_root)}\0{stat.st_size}\0{stat.st_mtime_ns}"   # audio_level._key
             live.add(hashlib.sha1(key.encode()).hexdigest()[:20])
             sources.add((str(path.resolve()), stat.st_size))   # the same voice by path and size, whatever its file time
         for folder in projects:

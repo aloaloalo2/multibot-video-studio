@@ -11,6 +11,7 @@ from pathlib import Path
 import sound_settings
 import sfx_library
 import store
+import workspace_paths
 
 # The music sits this far under the voice, whose standard is audio_level.TARGET_LUFS (−16): measured, not a fixed share.
 # A fixed 35% left a synthesized bed only 13 dB under Gorbunov's voice and loud in every pause (user, 15 November 2026:
@@ -57,7 +58,7 @@ def _peak(path) -> float:
     path = Path(path)
     try:
         stat = path.stat()
-        key = f'{path.resolve()}|{stat.st_size}|{stat.st_mtime_ns}'
+        key = f'{workspace_paths.stable(path, store.DATA_ROOT)}|{stat.st_size}|{stat.st_mtime_ns}'
     except OSError:
         key = None
     cache = store.DATA_ROOT / 'cache' / PEAKS_FILE

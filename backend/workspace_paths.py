@@ -47,6 +47,24 @@ def data_root() -> Path:
     return target
 
 
+_REAL_ROOTS: dict[str, str] = {}
+
+
+def stable(path, root: Path | None = None) -> str:
+    """A file's path for a cache key that does not change when the data folder moves: a file inside the data folder is
+    named from it ("@data/projects/…"), any other by its real path. Keys of the full path made every leveled voice,
+    held tail and measure new after the data moved to Application Support, and the voice played nothing until its copy
+    was made again (user, 5 December 2026: «плей нажимаю і ні звуку нема»)."""
+    real = os.path.realpath(path)
+    base = str(root if root is not None else data_root())
+    top = _REAL_ROOTS.get(base)
+    if top is None:
+        top = _REAL_ROOTS[base] = os.path.realpath(base)
+    if real.startswith(top + os.sep):
+        return "@data/" + Path(real[len(top) + 1:]).as_posix()
+    return real
+
+
 def _settings() -> dict:
     try:
         settings = json.loads((data_root() / 'settings.json').read_text(encoding='utf-8'))

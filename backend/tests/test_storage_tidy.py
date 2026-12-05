@@ -102,7 +102,8 @@ class TidyTest(unittest.TestCase):
 
     def test_leveled_copies_go_only_when_unused_and_old(self):
         stat = self.voice.stat()
-        key = hashlib.sha1(f"{self.voice.resolve()}\0{stat.st_size}\0{stat.st_mtime_ns}".encode()).hexdigest()[:20]
+        import workspace_paths
+        key = hashlib.sha1(f"{workspace_paths.stable(self.voice, self.data)}\0{stat.st_size}\0{stat.st_mtime_ns}".encode()).hexdigest()[:20]
         used = write(self.data / "leveled" / f"{key}.flac", 10)
         unused = write(self.data / "leveled" / ("0" * 20 + ".flac"), 10)
         fresh = write(self.data / "leveled" / ("1" * 20 + ".flac"), 10, old=False)
