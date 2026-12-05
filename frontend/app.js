@@ -2054,7 +2054,7 @@ async function openStudioSettings(){
 // 18 November 2026: «в настройки… щоб вручну оновити самому»; on another Mac the top button never appeared and nothing
 // said why). The check asks GitHub now; «Оновити зараз» is the top button's own action (updates.js).
 function studioUpdateMarkup(){
-  return `<section class="settings-section" id="studio-update-section"><h3>Оновлення студії</h3><p id="studio-update-state" class="extension-state">Перевіряю…</p><div class="claude-login-buttons"><button id="studio-update-check" class="secondary" type="button">Перевірити оновлення</button><button id="studio-update-now" class="primary" type="button" hidden>Оновити зараз</button><button id="studio-restart-now" class="secondary" type="button">Перезапустити студію</button></div><p id="studio-restart-state" class="extension-state" role="status" hidden></p></section>`;
+  return (typeof accountMarkup==='function'?accountMarkup():'')+`<section class="settings-section" id="studio-update-section"><h3>Оновлення студії</h3><p id="studio-update-state" class="extension-state">Перевіряю…</p><div class="claude-login-buttons"><button id="studio-update-check" class="secondary" type="button">Перевірити оновлення</button><button id="studio-update-now" class="primary" type="button" hidden>Оновити зараз</button><button id="studio-restart-now" class="secondary" type="button">Перезапустити студію</button></div><p id="studio-restart-state" class="extension-state" role="status" hidden></p></section>`;
 }
 function studioUpdateText(data){
   const when=v=>v?.date?new Date(v.date).toLocaleString('uk-UA',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'}):'';
@@ -2069,6 +2069,7 @@ function studioUpdateText(data){
     unsafe_update:'Нова версія зачепила б особисті дані чи ключі, тому студія її не ставить.'+mine}[data.status]||`Стан оновлення: ${data.status}.`+mine;
 }
 async function fillStudioUpdate(){
+  if(typeof fillAccountSection==='function')fillAccountSection();
   const box=$('studio-update-state');if(!box)return;
   const check=$('studio-update-check'),now=$('studio-update-now');
   const paint=data=>{if(!box.isConnected)return;box.textContent=studioUpdateText(data);

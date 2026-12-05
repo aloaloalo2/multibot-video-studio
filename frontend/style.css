@@ -4107,3 +4107,18 @@ body.export-locked .project-name{cursor:text;user-select:text}
 @keyframes desktop-install-bob{50%{transform:translateY(2px)}}
 #channel-sidebar .desktop-install:not([hidden]) + .sidebar-bottom{margin-top:0;padding-top:10px}
 #channel-sidebar .paused-pills:not([hidden]) + .desktop-install{margin-top:6px}
+
+/* VideoKey account sign-in over the studio (account.js, 5 December 2026) */
+.account-gate{position:fixed;inset:0;z-index:10000;display:grid;place-items:center;background:rgba(7,10,9,.94);backdrop-filter:blur(6px)}
+.account-card{width:min(400px,calc(100vw - 32px));display:grid;gap:12px;padding:30px;border-radius:var(--ui-radius-dialog);background:#101614;border:1px solid #1f2a26}
+.account-card h2{margin:4px 0 6px;font-size:22px}
+.account-logo{height:38px;justify-self:start}
+.account-card label{display:grid;gap:6px;font-size:13px;color:#97a8a0}
+.account-card input{padding:11px 13px;border-radius:var(--ui-radius-field);border:1px solid #2b3833;background:#0b100e;color:#eef3f0;font:inherit;outline:none}
+.account-card input:focus{border-color:#6bf2ae}
+.account-card .primary{margin-top:6px}
+.account-actions{display:flex;gap:10px;flex-wrap:wrap}
+.account-link{display:inline-flex;align-items:center;justify-content:center;padding:9px 18px;border-radius:999px;text-decoration:none}
+.account-text{margin:0;font-size:13px;color:#97a8a0;line-height:1.5}.account-text a{color:#6bf2ae}
+.account-note{margin:0;min-height:18px;font-size:13px;color:#ff8a7a}
+.account-switch{justify-self:start;background:none;border:0;padding:0;color:#97a8a0;font-size:13px;cursor:pointer;text-decoration:underline}

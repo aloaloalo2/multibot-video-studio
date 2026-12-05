@@ -24,18 +24,31 @@ class Updater:
 
     def git(self, *arguments, check=True, timeout=30):
         env = dict(os.environ, GIT_TERMINAL_PROMPT='0', GCM_INTERACTIVE='never')
+        if arguments and arguments[0] in ('fetch', 'ls-remote', 'pull'):
+            env.update(self.account_env())
         try:
             result = subprocess.run(['git', *arguments], cwd=str(self.root), env=env,
                                     capture_output=True, timeout=timeout, check=False)
         except (OSError, subprocess.TimeoutExpired) as exc:
             raise UpdateError('Не вдалося перевірити оновлення.') from exc
         if check and result.returncode:
-            error = UpdateError('Не вдалося отримати оновлення. Перевірте доступ до GitHub.')
+            error = UpdateError('Не вдалося отримати оновлення. Перевірте інтернет і вхід у акаунт VideoKey.')
             # git's own words, shown in the settings' «Оновлення студії» (user, 18 November 2026: the button did not
             # appear on another Mac and nothing said why)
             error.detail = result.stderr.decode('utf-8', 'replace').strip()[-300:]
             raise error
         return result
+
+    def account_env(self) -> dict:
+        """The closed repository on the VideoKey server lets in a signed-in studio with a subscription
+        (account.git_env); an install that still fetches from GitHub needs nothing."""
+        try:
+            origin = subprocess.run(['git', 'remote', 'get-url', 'origin'], cwd=str(self.root), capture_output=True,
+                                    text=True, timeout=10).stdout.strip()
+            import account
+            return account.git_env(origin)
+        except Exception:
+            return {}
 
     def text(self, *arguments):
         return self.git(*arguments).stdout.decode('utf-8', 'replace').strip()

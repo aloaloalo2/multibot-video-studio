@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/static/site.css"><title>Реєстрація · VideoKey Studio</title><meta name="robots" content="noindex"></head>
+<body><div class="wrap">
+<header class="top"><a href="/"><img src="/static/videokey-logo.svg" alt="VideoKey Studio"></a></header>
+<form class="form" id="form" novalidate>
+<h1>Реєстрація</h1>
+<label for="email">Пошта</label><input id="email" name="email" type="email" autocomplete="email" required>
+<label for="password">Пароль</label><input id="password" name="password" type="password" autocomplete="new-password" minlength="8" required>
+<button class="btn primary" type="submit">Створити акаунт</button>
+<div class="note" role="alert"></div>
+<div class="alt">Уже є акаунт? <a href="/login">Увійдіть</a></div>
+</form></div>
+<script src="/static/site.js"></script><script>bindForm('form','/api/register')</script>
+</body></html>

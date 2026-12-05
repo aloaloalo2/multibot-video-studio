@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/static/site.css"><title>Кабінет · VideoKey Studio</title><meta name="robots" content="noindex"></head>
+<body><div class="wrap">
+<header class="top"><a href="/"><img src="/static/videokey-logo.svg" alt="VideoKey Studio"></a>
+<nav class="links"><button class="btn" id="logout" type="button">Вийти</button></nav></header>
+<div class="form" style="max-width:560px">
+<h1>Кабінет</h1>
+<p class="muted" id="email"></p>
+<span class="status" id="status">Перевіряємо підписку…</span>
+<p class="muted" id="plan"></p>
+<div class="downloads">
+<a class="btn primary" id="mac" href="/download/mac" aria-disabled="true">Завантажити для Mac</a>
+<a class="btn" id="windows" href="/download/windows" aria-disabled="true">Windows: готується</a>
+</div>
+<p class="muted" style="margin-top:22px;font-size:14px">Після встановлення відкрийте студію й увійдіть тією самою поштою і паролем.</p>
+</div></div>
+<script src="/static/site.js"></script>
+<script>
+api('/api/me').then(me => {
+  document.getElementById('email').textContent = me.email;
+  const status = document.getElementById('status'), plan = document.getElementById('plan');
+  if (me.active) {
+    status.textContent = 'Підписка активна'; status.classList.add('on');
+    plan.textContent = me.lifetime ? 'Безстроковий доступ.' : 'Діє до ' + new Date(me.until).toLocaleDateString('uk-UA') + '.';
+  } else {
+    status.textContent = 'Підписки немає';
+    plan.textContent = 'Оплата підписки на сайті відкриється найближчим часом. Поки доступ відкриває адміністратор.';
+  }
+  const mac = document.getElementById('mac'), win = document.getElementById('windows');
+  if (me.active && me.downloads.mac) mac.removeAttribute('aria-disabled');
+  if (me.active && me.downloads.windows) { win.removeAttribute('aria-disabled'); win.textContent = 'Завантажити для Windows'; }
+}).catch(error => { if (error.status === 401) location.href = '/login?next=/account'; });
+document.getElementById('logout').addEventListener('click', () => api('/api/logout', {}).finally(() => location.href = '/'));
+</script>
+</body></html>
