@@ -27,8 +27,8 @@ api('/api/me').then(me => {
     plan.textContent = 'Оплата підписки на сайті відкриється найближчим часом. Поки доступ відкриває адміністратор.';
   }
   const mac = document.getElementById('mac'), win = document.getElementById('windows');
-  if (me.active && me.downloads.mac) mac.removeAttribute('aria-disabled');
-  if (me.active && me.downloads.windows) { win.removeAttribute('aria-disabled'); win.textContent = 'Завантажити для Windows'; }
+  if (me.downloads.mac) mac.removeAttribute('aria-disabled');
+  if (me.downloads.windows) { win.removeAttribute('aria-disabled'); win.textContent = 'Завантажити для Windows'; }
 }).catch(error => { if (error.status === 401) location.href = '/login?next=/account'; });
 document.getElementById('logout').addEventListener('click', () => api('/api/logout', {}).finally(() => location.href = '/'));
 </script>

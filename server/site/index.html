@@ -8,7 +8,7 @@
 <div class="hero">
 <h1>Ваша озвучка стає <em>готовим роликом</em> на вашому Mac</h1>
 <p>Ви кладете в студію голос і сценарій. Студія розпізнає мову, режисер Claude ділить текст на кадри за пропорціями вашого каналу, а агент створює кадри й ставить їх на таймлайн. Готовий MP4 ви експортуєте однією кнопкою.</p>
-<div class="actions"><a class="btn primary" href="/register">Створити акаунт</a><a class="btn" href="#how">Як почати</a></div>
+<div class="actions"><a class="btn primary" id="dl-mac" href="/download/mac">Завантажити для Mac</a><a class="btn" id="dl-win" href="/download/windows" aria-disabled="true">Windows: готується</a><a class="btn" href="/register">Створити акаунт</a></div>
 </div>
 
 <section><h2>Що робить студія</h2><div class="grid">
@@ -27,13 +27,14 @@
 </div></section>
 
 <section id="how"><h2>Як почати</h2><ol class="steps">
-<li><b>Створіть акаунт</b> на цьому сайті.</li>
-<li><b>Оформіть підписку</b> у кабінеті.</li>
-<li><b>Завантажте інсталятор</b> у кабінеті й увійдіть у студії тією самою поштою.</li>
+<li><b>Завантажте студію</b> для свого комп'ютера.</li>
+<li><b>Створіть акаунт</b> на цьому сайті й оформіть підписку в кабінеті.</li>
+<li><b>Увійдіть у студії</b> тією самою поштою і паролем.</li>
 </ol></section>
 
 <footer>VideoKey Studio</footer>
 </div>
 <script src="/static/site.js"></script>
-<script>api('/api/me').then(()=>{document.getElementById('nav').innerHTML='<a class="btn primary" href="/account">Кабінет</a>'}).catch(()=>{});</script>
+<script>api('/api/downloads').then(d=>{const m=document.getElementById('dl-mac'),w=document.getElementById('dl-win');if(!d.mac){m.setAttribute('aria-disabled','true');m.textContent='Mac: готується';}if(d.windows){w.removeAttribute('aria-disabled');w.textContent='Завантажити для Windows';}}).catch(()=>{});
+api('/api/me').then(()=>{document.getElementById('nav').innerHTML='<a class="btn primary" href="/account">Кабінет</a>'}).catch(()=>{});</script>
 </body></html>

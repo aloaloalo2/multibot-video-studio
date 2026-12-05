@@ -1,5 +1,5 @@
 """VideoKey account server: the website, sign-up and sign-in, the subscription check for the studio, the closed code
-for updates and the installers (user, 5 December 2026: «логінитись… код для оновлень… щоб код закритий був… сайт…
+for updates and the installers (free to download; the studio asks for the account) (user, 5 December 2026: «логінитись… код для оновлень… щоб код закритий був… сайт…
 щоб скачати можна було інсталятор»).
 
 Standard library only, one SQLite file. It listens on 127.0.0.1 behind nginx, which serves TLS, guards the Git
@@ -236,13 +236,12 @@ class Handler(BaseHTTPRequestHandler):
             answer["downloads"] = {name: bool(installer(name)) for name in PLATFORMS}
             answer["checked_at"] = now().isoformat()
             return self.send(200, answer)
+        if path == "/api/downloads":
+            return self.send(200, {name: bool(installer(name)) for name in PLATFORMS})
         match = re.fullmatch(r"/download/(mac|windows)", path)
         if match:
-            user = session_user(self.token())
-            if not user:
-                return self.send(303, b"", headers={"Location": "/login?next=/account"})
-            if not active(user):
-                return self.send(303, b"", headers={"Location": "/account"})
+            # anyone may download (user, 5 December 2026: «скачати можна людям і без реєстрації»): the studio itself
+            # asks for a signed-in account with a subscription
             found = installer(match.group(1))
             if not found:
                 return self.error(404, "Інсталятор для цієї системи ще готується.")

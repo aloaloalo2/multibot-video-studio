@@ -76,16 +76,12 @@ class ServerTest(unittest.TestCase):
         vk.revoke("a@x.io")
         self.assertEqual(self.call("/api/me", headers={"Cookie": cookie})[0], 200)
 
-    def test_downloads_need_an_active_subscription(self):
-        _, headers, _ = self.call("/api/register", {"email": "b@x.io", "password": "secret-123"})
-        cookie = {"Cookie": headers["Set-Cookie"].split(";")[0]}
+    def test_anyone_can_download_an_installer(self):
         (vk.DOWNLOADS / "VideoKey Studio-1.0.0-arm64.dmg").write_bytes(b"dmg")
-        self.assertEqual(self.call("/download/mac")[1].get("Location"), "/login?next=/account")
-        self.assertEqual(self.call("/download/mac", headers=cookie)[1].get("Location"), "/account")
-        vk.grant("b@x.io", None, True)
-        status, headers, _ = self.call("/download/mac", headers=cookie)
+        status, headers, _ = self.call("/download/mac")
         self.assertEqual((status, headers["X-Accel-Redirect"]), (200, "/_videokey_downloads/VideoKey Studio-1.0.0-arm64.dmg"))
-        self.assertEqual(self.call("/download/windows", headers=cookie)[0], 404)
+        self.assertEqual(self.call("/download/windows")[0], 404)
+        self.assertEqual(json.loads(self.call("/api/downloads")[2]), {"mac": True, "windows": False})
 
     def test_wrong_passwords_are_throttled_and_forms_from_other_sites_refused(self):
         self.call("/api/register", {"email": "c@x.io", "password": "secret-123"})
