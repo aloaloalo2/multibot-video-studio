@@ -278,7 +278,7 @@ def channel_style(config: dict, animation: dict, override: str | None = None, st
                            'serif': typography.get('extra_font_family') or main}
     if animation.get('accent'):
         result['ui'] = {**result.get('ui', {}), 'accent': animation['accent']}
-    result['assets'] = animation.get('assets', True) is not False
+    result['assets'] = True  # PNG props are always on; a channel's old «assets»: false no longer counts (5 December 2026)
     return result
 
 
@@ -296,7 +296,7 @@ def prepare(args) -> None:
     duration = float(audio["duration"])
     other = sorted({frame["format"] for frame in plan["frames"] if frame["format"] != "razgon_2d"})
     if other:
-        print("У плані є кадри інших форматів (" + ", ".join(other) + "): Razgon малює лише кадри «2D-анімація Razgon», "
+        print("У плані є кадри інших форматів (" + ", ".join(other) + "): VideoKey Motion малює лише кадри «2D-анімація VideoKey Motion», "
               "шоти проєкту все одно покривають усю озвучку.")
 
     if estimated:

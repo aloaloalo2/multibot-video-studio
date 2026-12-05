@@ -131,7 +131,7 @@ class FinalLookTest(ScopedProductionTest):
             frames = request.get('review_frames') or []
             checks.append(len(frames))
             waiting = frames if not looks else []
-            return {'passed': not waiting, 'errors': ['Перевірка кадрів Razgon не підтверджена: not reviewed'] if waiting else [],
+            return {'passed': not waiting, 'errors': ['Перевірка кадрів VideoKey Motion не підтверджена: not reviewed'] if waiting else [],
                     'pending_review': waiting, 'frames': frames}
         bugs = iter([{7: 'рука крізь стіл'}, {}])
         with patch.object(production.director, 'claude', side_effect=author), \

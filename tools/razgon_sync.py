@@ -231,7 +231,7 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
     targets = copies()
     if not targets:
-        print("Папку Razgon-студії не знайдено: її створить Claude під час першої анімації.")
+        print("Папку VideoKey Motion не знайдено: її створить Claude під час першої анімації.")
         return 0
     for target in targets:
         report = sync(target, dry=args.dry_run)

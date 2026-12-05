@@ -61,8 +61,10 @@ class AnimationPreferencesTest(unittest.TestCase):
             self.assertIn('animation',text);self.assertIn('razgon_2d',text)
             self.assertIn('лише запиши',text)
             self.assertIn('kind=image',production.mixed_assets_step(project))
+        # the switch is gone: an old saved false still gets PNG props
         with patch.object(pref.store,'get_channel_folder',return_value=Path('/tmp/channel')),patch.object(pref.store,'read_json',return_value={'animation':{'assets':False}}):
-            self.assertIn('вимкнені',production.mixed_assets_step(project))
+            self.assertNotIn('вимкнені',production.mixed_assets_step(project))
+            self.assertIn('обов’язкова',pref.instructions(project))
 
     def test_stable_readable_text_rules_reach_both_asset_modes(self):
         for enabled in [True,False]:

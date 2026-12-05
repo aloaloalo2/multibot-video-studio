@@ -127,7 +127,7 @@ def start(pid: str, restart: bool = False) -> dict:
 def _start(pid: str, restart: bool) -> dict:
     info = link(store.load_project(pid))
     if not info:
-        raise store.StudioError("Для цього випуску немає проєкту Razgon", 404)
+        raise store.StudioError("Для цього випуску немає проєкту VideoKey Motion", 404)
     patch_mixed_player(info["root"])
     url = f"http://127.0.0.1:{info['port']}/live.html"
     if restart:
@@ -178,7 +178,7 @@ def _start(pid: str, restart: bool) -> dict:
         break
     tail = _log_tail(info["project"])
     raise store.StudioError("Живий перегляд не запустився." + (f" Останній рядок журналу: {tail}" if tail else
-                            " Перевірте build/live.log у проєкті Razgon"), 500)
+                            " Перевірте build/live.log у проєкті VideoKey Motion"), 500)
 
 
 def clean_build(project: dict) -> None:

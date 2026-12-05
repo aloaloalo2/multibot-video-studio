@@ -636,7 +636,7 @@ function renameIdea(project){
 
 function deleteProject(project){
   // the bin deletes the project from the studio's disk; the episode folder in the channel stays (user, 31 October 2026)
-  modal('Видалити випуск?',`<p>Випуск «${esc(project.name)}» буде видалено з диска студії разом із монтажем, матеріалами, рендерами та прев’ю. Повернути його не вийде. Папка випуску в каналі залишиться з вашими файлами, з неї зникне лише тека «VideoKey» з картинками й відео, які принесла студія. Проєкт анімації Razgon із кодом сцен теж залишиться.</p><p class="space-note" id="delete-size">Рахуємо, скільки місця звільниться…</p>`,[{label:'Видалити випуск',icon:'trash',danger:true,run:async()=>{
+  modal('Видалити випуск?',`<p>Випуск «${esc(project.name)}» буде видалено з диска студії разом із монтажем, матеріалами, рендерами та прев’ю. Повернути його не вийде. Папка випуску в каналі залишиться з вашими файлами, з неї зникне лише тека «VideoKey» з картинками й відео, які принесла студія. Проєкт анімації VideoKey Motion із кодом сцен теж залишиться.</p><p class="space-note" id="delete-size">Рахуємо, скільки місця звільниться…</p>`,[{label:'Видалити випуск',icon:'trash',danger:true,run:async()=>{
     const button=$('modal-actions').querySelector('.danger');button.disabled=true;
     try{
       const result=await api(`/api/projects/${encodeURIComponent(project.id)}`,'DELETE');
@@ -1804,7 +1804,7 @@ function renderInspector() {
   const scene=selectedScene();const track=allTracks().find(item=>item.id===state.selectedTrack);const clip=scene || track?.clips?.find(item=>item.id===state.selected);
   $('inspector-empty').hidden=!!clip;$('inspector-fields').hidden=!clip;
   if(!clip)return;
-  $('selected-name').textContent=clip.title || clip.text || clip.name || assetById(clip.asset_id)?.name || 'Фрагмент';
+  $('selected-name').textContent=(typeof brandText==='function'?brandText(clip.title):clip.title) || clip.text || clip.name || assetById(clip.asset_id)?.name || 'Фрагмент';
   $('selected-kind').textContent=scene?'Основний кадр':(track?.name || 'Доріжка');
   $('scene-start').value=seconds(clip.trim_start).toFixed(1);$('scene-duration').value=seconds(clip.duration).toFixed(1);
   $('scene-start').disabled=!scene;$('scene-duration').disabled=!scene;$('apply-trim').disabled=!scene;
@@ -1839,7 +1839,7 @@ async function action(type,payload,message,options={}) {
 function openChannelSettings(channel) {
   let original=channel.settings || {};const weights=original.weights || {};
   const allKeys=['generated_video','generated_photo','animation','razgon_2d','host','text'];
-  const names={'stock_video':'Стокове відео','generated_video':'Створене відео','stock_photo':'Стокове фото','generated_photo':'Створені зображення','animation':'Кодова анімація','razgon_2d':'2D-анімація Razgon','host':'HeyGen відео','text':'Текстові тези'};
+  const names={'stock_video':'Стокове відео','generated_video':'Створене відео','stock_photo':'Стокове фото','generated_photo':'Створені зображення','animation':'Кодова анімація','razgon_2d':'2D-анімація VideoKey Motion','host':'HeyGen відео','text':'Текстові тези'};
   const allColors=['#00c8f8','#ff77b7','#9bdf24','#ff4fd8','#ff8845','#56e3c2'];
   const shown=allKeys.map((key,index)=>index);
   const keys=shown.map(index=>allKeys[index]),colors=shown.map(index=>allColors[index]);
@@ -2370,7 +2370,7 @@ async function pollJob(){
     const target=$('render-state'),ownsTarget=target&&state.project?.id===state.job.project_id;
     if(ownsTarget){
       progressTo(jobId,complete?100:state.job.progress);
-      const label=cancelled?'Експорт скасовано':jobStatus==='cancelling'?'Зупиняємо експорт':failed?'Експорт не завершився':complete?'Експорт завершено':jobStatus==='queued'?exportQueueLabel(state.job):state.job.stage==='optimizing'?'Готуємо H.265 для Stream Studio':state.job.stage==='preparing_cloud'?'Завантажуємо матеріали з хмари':state.job.stage==='razgon_frames'?'Малюємо кадри Razgon':state.job.stage==='razgon_sound'?'Зводимо звук':state.job.stage==='verifying'?'Перевіряємо готовий файл':'Експорт триває';
+      const label=cancelled?'Експорт скасовано':jobStatus==='cancelling'?'Зупиняємо експорт':failed?'Експорт не завершився':complete?'Експорт завершено':jobStatus==='queued'?exportQueueLabel(state.job):state.job.stage==='optimizing'?'Готуємо H.265 для Stream Studio':state.job.stage==='preparing_cloud'?'Завантажуємо матеріали з хмари':state.job.stage==='razgon_frames'?'Малюємо кадри VideoKey Motion':state.job.stage==='razgon_sound'?'Зводимо звук':state.job.stage==='verifying'?'Перевіряємо готовий файл':'Експорт триває';
       const detail=cancelled?'Випуск знову доступний для редагування.':jobStatus==='cancelling'?'Зачекайте, доки студія завершить зупинку.':failed?'Перевірте повідомлення нижче.':complete?'Готовий файл збережено у папці випуску.':jobStatus==='queued'?'Студія запустить цей експорт автоматично, коли надійде його черга.':state.job.stage==='razgon_frames'?`Готово ${Number(state.job.razgon_completed)||0} із ${Number(state.job.razgon_total)||0} кадрів.`:state.job.stage==='preparing_cloud'?`Завантажено ${Number(state.job.cloud_completed)||0} із ${Number(state.job.cloud_total)||0} матеріалів.`:state.job.gpu_fallback?'Швидкий режим недоступний, студія продовжує звичайний експорт.':progress===0?'Студія готує матеріали. На початку це може зайняти деякий час.':'';
       const remaining=exportTimeRemaining(state.job.remaining_seconds);
       const estimate=remaining&&!complete&&!failed&&!cancelled&&!['cancelling','queued'].includes(jobStatus)?`<p>${remaining}</p>`:'';

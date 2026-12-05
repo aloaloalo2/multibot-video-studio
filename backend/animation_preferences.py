@@ -56,10 +56,9 @@ def instructions(project, *, planning=False):
         settings=store.read_channel_settings(store.get_channel_folder(project['channel_id'],include_disabled=True),{}) or {}
     except (store.StudioError, KeyError, OSError):
         settings={}
-    enabled=(settings.get('animation') or {}).get('assets',True) is not False
+    # PNG props are always on: the channel switch is gone and an old «assets»: false no longer counts
+    # (user, 5 December 2026: «асети викл перемикач теж видали він завжди має бути по дефолту вкл»)
     rules=QUALITY_RULES+('' if planning else CHECK_RULES)+TEXT_RULES+people_rules(project,settings)
-    if not enabled:
-        return rules+'\nPNG асети вимкнені для animation та razgon_2d. Предмети нових анімацій малюй кодом; не підмінюй це PNG-предметами. Повнокадрові фото мають окремий формат. Наявні прийняті кадри зберігай.\n'
     # a person cut out as a bust ends in a straight line along the shoulders (user, 25 November 2026: «чому обрізаються картинки
     # PNG… рівно, обрізанням», Walter Baade in the middle of the frame)
     cut_rule=('\nПортрет людини PNG (погруддя, голова й плечі) знизу обрізаний рівною лінією: цей зріз ніколи не видно в кадрі. '

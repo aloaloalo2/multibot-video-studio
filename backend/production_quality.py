@@ -107,14 +107,14 @@ def _check(project, request):
         root = store.YOUTUBE_ROOT / store.razgon_rel()
         linked = frame_progress.razgon_project(project)
         if linked is None:
-            errors.append('Не знайдено сцени Razgon для перевірки.')
+            errors.append('Не знайдено сцени VideoKey Motion для перевірки.')
         else:
             # a status that cannot be read (a timeout on a loaded Mac) raises: check() reports it as «could not check»
             result = subprocess.run([sys.executable, str(root / 'tools/frame_review.py'), '--project', str(linked),
                 'status', '--frames', ','.join(map(str, razgon_numbers))], cwd=root,
                 capture_output=True, text=True, timeout=90)
             if result.returncode:
-                errors.append('Перевірка кадрів Razgon не підтверджена: ' + (result.stdout + result.stderr).strip()[-1200:])
+                errors.append('Перевірка кадрів VideoKey Motion не підтверджена: ' + (result.stdout + result.stderr).strip()[-1200:])
                 lines=(result.stdout+result.stderr).strip().splitlines()
                 pending_lines=[line.strip() for line in lines if line.strip().startswith((
                     'changed frames needing fresh stills:','not reviewed:','missing cached stills:'))]
@@ -128,7 +128,7 @@ def _check(project, request):
                     else:review_only=False
                 else:review_only=False
 
-    retryable=bool(pending_review) and review_only and all(error.startswith(('Перевірка кадрів Razgon не підтверджена:', 'Потрібен огляд готової композиції кадрів Studio:')) for error in errors)
+    retryable=bool(pending_review) and review_only and all(error.startswith(('Перевірка кадрів VideoKey Motion не підтверджена:', 'Потрібен огляд готової композиції кадрів Studio:')) for error in errors)
     return {'passed': not errors, 'frames': sorted(wanted), 'errors': errors,
             'pending_review':sorted(pending_review) if retryable else [],
             'native_labels': len(native), 'visual_review': razgon_numbers}

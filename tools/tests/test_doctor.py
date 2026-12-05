@@ -25,7 +25,7 @@ class DoctorTest(unittest.TestCase):
              patch.dict(sys.modules, {"updater": updater}), patch.object(doctor, "run", return_value=started), redirect_stdout(out):
             code = doctor.main([])
         text = out.getvalue()
-        for part in ("Python і пакети", "Програми", "Розпізнавання озвучки", "Агенти", "2D-анімація Razgon", "Оновлення", "Перевірка запуску"):
+        for part in ("Python і пакети", "Програми", "Розпізнавання озвучки", "Агенти", "2D-анімація VideoKey Motion", "Оновлення", "Перевірка запуску"):
             self.assertIn(part, text)
         self.assertIn("✗ ffprobe", text)
         self.assertIn("brew install ffmpeg", text)

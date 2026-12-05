@@ -205,7 +205,7 @@ class ProductionTest(unittest.TestCase):
     def test_bugs_the_second_look_still_finds_are_fixed_once_more_and_the_film_is_done(self):
         # 17 November 2026: «я взагалі не хочу нічого переглядати мені треба просто результат готове відео»
         plan = {'frames': [{'number': n, 'start': (n-1)*2, 'end': n*2, 'format': 'razgon_2d'} for n in (1, 2, 3)]}
-        unconfirmed = {'passed': False, 'errors': ['Перевірка кадрів Razgon не підтверджена: 2'], 'pending_review': [2]}
+        unconfirmed = {'passed': False, 'errors': ['Перевірка кадрів VideoKey Motion не підтверджена: 2'], 'pending_review': [2]}
         with patch.object(store,'made_frames',return_value=[1,2,3]), patch.object(store,'load_project_plan',return_value=plan), \
              patch.object(production,'drawn',return_value=True), \
              patch.object(production.logo_layer,'place'),patch.object(production.razgon_sound,'start'), \
@@ -224,7 +224,7 @@ class ProductionTest(unittest.TestCase):
 
     def test_a_run_failed_only_by_the_last_look_is_done_after_an_update(self):
         # 17 November 2026: on another Mac «Кадри не вдалися» stayed on a film whose frames were all made
-        failed = {'passed': False, 'errors': ['Перевірка кадрів Razgon не підтверджена: Frames reviewed ok: 0/2'], 'pending_review': [1, 2]}
+        failed = {'passed': False, 'errors': ['Перевірка кадрів VideoKey Motion не підтверджена: Frames reviewed ok: 0/2'], 'pending_review': [1, 2]}
         self.project['production_request'].update(status='failed', error='Перевірка…', quality=failed)
         with patch.object(production,'drawn',return_value=True), patch.object(production.razgon_sound,'start') as sound, \
              patch.object(production.production_quality,'check',return_value=failed) as check:
@@ -237,7 +237,7 @@ class ProductionTest(unittest.TestCase):
         sound.assert_called_once()
 
     def test_a_run_with_frames_missing_stays_failed_and_is_not_checked_again(self):
-        failed = {'passed': False, 'errors': ['Перевірка кадрів Razgon не підтверджена: x'], 'pending_review': [3]}
+        failed = {'passed': False, 'errors': ['Перевірка кадрів VideoKey Motion не підтверджена: x'], 'pending_review': [3]}
         self.project['production_request'].update(status='failed', quality=failed)
         with patch.object(production,'drawn',return_value=False) as drawn, \
              patch.object(production.production_quality,'check') as check:

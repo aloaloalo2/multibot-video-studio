@@ -116,10 +116,10 @@ def run(pid: str, frames=None) -> str:
     import montage_ops
     project = store.load_project(pid)
     if store.project_animated(project):
-        return "анімаційний фільм: звук кладе сам Razgon"
+        return "анімаційний фільм: звук кладе сам VideoKey Motion"
     found = scan(project, frames)
     if found is None:
-        return "у ролику немає кадрів Razgon"
+        return "у ролику немає кадрів VideoKey Motion"
     op = {"op": "appear_sounds", "events": mark_hands(project, found.get("events", [])), "prune_guessed": True}
     if frames is not None:
         op["frames"] = sorted(frames)

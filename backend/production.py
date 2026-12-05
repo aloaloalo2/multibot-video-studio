@@ -999,7 +999,7 @@ def _run(pid: str, cli: Path, notes: str = "") -> None:
                               session_id=answer.get('session_id'), **director.spent(answer,started))
                 review = production_quality.check(store.load_project(pid), final_request)
                 left = production_quality.bugs(store.load_project(pid), final_request['review_frames'])
-                if left and not review['passed'] and all(e.startswith('Перевірка кадрів Razgon не підтверджена:') for e in review['errors']):
+                if left and not review['passed'] and all(e.startswith(REVIEW_ONLY[:2]) for e in review['errors']):
                     # what the second look still dislikes goes to the author to look at, it never stops the film
                     review = {**review, 'pending_review': sorted(set(review.get('pending_review') or []) | set(left))}
                 if director.limit_stop(review_answer):
@@ -1317,7 +1317,9 @@ def start(pid: str, notes: str = "") -> None:
 START_GRACE = 30
 
 
-REVIEW_ONLY = ('Перевірка кадрів Razgon не підтверджена:', 'Потрібен огляд готової композиції кадрів Studio:')
+# the first two: the same review under the tool's new and old name (a report saved before 5 December 2026)
+REVIEW_ONLY = ('Перевірка кадрів VideoKey Motion не підтверджена:', 'Перевірка кадрів Razgon не підтверджена:',
+               'Потрібен огляд готової композиції кадрів Studio:')
 # a drawn animation frame whose label the preflight finds a little off (native_animation.validate_label) is a bug to
 # fix, not a failed film (user, 28 November 2026: «Кадри 1–82 не вдалися. Кадр 63: текст виходить за екран на 0.36 с»)
 LABEL_BUG = re.compile(r'Кадр (\d+): (текст виходить за екран|слово не вміщується|текст не вміщується по висоті)')
@@ -1346,7 +1348,7 @@ def bugs_to_fix(project: dict, request: dict, review: dict) -> dict | None:
             found[number] = '; '.join(filter(None, [found.get(number), str(error).split(': ', 1)[1]]))
     waiting = sorted({int(n) for error in review['errors'] for line in str(error).splitlines()
                       if line.strip().startswith(('not reviewed:', 'changed frames needing fresh stills:', 'missing cached stills:'))
-                      or line.startswith(REVIEW_ONLY[1]) for n in re.findall(r'\d+', line.split(':', 1)[1])})
+                      or line.startswith(REVIEW_ONLY[2]) for n in re.findall(r'\d+', line.split(':', 1)[1])})
     return {**review, 'passed': True, 'look_later': sorted(set(review.get('pending_review') or []) | set(waiting)),
             'fix_later': {str(n): note for n, note in sorted(found.items())}}
 

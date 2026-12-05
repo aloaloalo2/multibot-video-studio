@@ -419,7 +419,7 @@ def spent(answer: dict, started: float | None = None) -> dict:
 # Each line also names who does it: Opus directs, writes and picks props from the library, Codex draws new props,
 # Razgon renders, and helpers are the agents Opus sends off in parallel. Steps that write into the Studio are the
 # director's too: the Studio itself only receives them.
-COMMANDS = [("razgon_bridge.py prepare", "opus", "Готує проєкт Razgon зі студії"), ("gen_shots.py", "opus", "Розбиває озвучку на шоти"),
+COMMANDS = [("razgon_bridge.py prepare", "opus", "Готує проєкт VideoKey Motion зі студії"), ("gen_shots.py", "opus", "Розбиває озвучку на шоти"),
             ("gen_sound.py", "opus", "Розставляє звукові ефекти й атмосферу"),
             ("direction_check", "opus", "Перевіряє режисуру"), ("razgon_bridge.py check", "opus", "Перевіряє, що шоти покривають озвучку"),
             ("razgon_bridge.py plan", "opus", "Записує план кадрів у студію"), ("razgon_bridge.py slots", "opus", "Ставить кадри кодом на таймлайн"),
@@ -1111,7 +1111,7 @@ def retime_soon(pid: str, create_video: bool = False) -> bool:
                 if moved() and done:
                     frames()
                 elif not done:
-                    failed(pid, "Не вдалося перенести робочу папку Razgon на справжню озвучку. Натисніть «Продовжити створення», щоб спробувати ще раз.")
+                    failed(pid, "Не вдалося перенести робочу папку VideoKey Motion на справжню озвучку. Натисніть «Продовжити створення», щоб спробувати ще раз.")
             elif retime(pid):
                 if moved():
                     frames()

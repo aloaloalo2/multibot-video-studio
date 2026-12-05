@@ -71,7 +71,6 @@ function brandingSections(channel,projectDefaults=''){
         <div id="style-strip" class="style-strip" role="radiogroup" aria-label="Стиль анімації"></div><input id="style-copy-file" type="file" accept="image/png,image/jpeg,image/webp" hidden>
         <details class="style-fine look-row"><summary><span class="look-row-thumb look-row-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></span><strong>Налаштування стилю</strong><small id="style-fine-summary"></small><svg class="channel-settings-chevron" viewBox="0 0 20 20" aria-hidden="true"><path d="m7 4 6 6-6 6"/></svg></summary>
         <div class="style-toolbar">
-          <label class="logo-toggle" title="PNG предмети для кодової анімації та Razgon, в універсальних і анімаційних проєктах. З бібліотеки або Codex; вимкнено: малювання кодом."><input id="style-assets" type="checkbox" ${animation.assets!==false?'checked':''}> PNG асети</label>
           <label class="logo-toggle animated-only" title="Дозволяти стікменів у нових анімаційних кадрах."><input id="style-stickmen" type="checkbox" ${animation.allow_stickmen!==false?'checked':''}> Стікмени</label>
           <button id="style-film-toggle" class="secondary animated-only" type="button" aria-expanded="false">Показати на кадрах ролика</button></div>
         <div id="style-tweaks" class="style-tweaks" hidden></div></details>
@@ -130,7 +129,7 @@ function bindBranding(channel){
   let cardLabels={};
   const paintCardText=()=>{
     const font=$('style-title-font').value;
-    const labels=cardLabels[$('style-assets').checked?'1':'0']?.[chosen];
+    const labels=cardLabels['1']?.[chosen];
     cardCanvas.hidden=!labels?.length;
     cardDrawing.clearRect(0,0,cardCanvas.width,cardCanvas.height);
     for(const {str,x,y,options:o,matrix,opacity} of labels||[]){
@@ -242,7 +241,7 @@ function bindBranding(channel){
   let busy=false;
   const card=id=>{
     const font=$('style-title-font').value;
-    const variant=$('style-assets').checked?'1':'0';
+    const variant='1';
     return cards?.[font]?.[variant]?.[id] || cards?.[animation.title_font]?.[variant]?.[id] ||
       Object.values(cards||{}).find(entry=>entry?.[variant]?.[id])?.[variant]?.[id] || '';
   };
@@ -262,7 +261,7 @@ function bindBranding(channel){
     if(style){const [title,text]=named(style);$('style-caption').innerHTML=`<strong>${esc(title)}</strong>${style.id===filmStyle?'<span class="style-badge">Зараз у роликах</span>':''}<details class="settings-inline-help"><summary aria-label="Про вибраний стиль">ⓘ</summary><span>${esc(text)}</span></details>`;}
     else if(!styles)$('style-caption').innerHTML='<strong>Завантажуємо стилі…</strong>';
     tweakBar(style);
-    {const fine=$('style-fine-summary');if(fine)fine.textContent=$('style-assets').checked?'PNG-асети':'';}
+    {const fine=$('style-fine-summary');if(fine)fine.textContent='';}
   };
   // A copied style's switches: what DeepSeek kept or dropped can be turned on or off (user, 20 November 2026: «glow…
   // прибрав… можливо, я хочу його додати», «градієнти… прибрав»); each change redraws the style's cards
@@ -408,7 +407,7 @@ function bindBranding(channel){
     fontRows[index].focus();
   });
   showFont();
-  const textStyle=()=>({title_font:$('style-title-font').value,assets:$('style-assets').checked});
+  const textStyle=()=>({title_font:$('style-title-font').value,assets:true});
   const swap=()=>{for(const thumb of strip.querySelectorAll('.style-thumb[data-style]'))thumb.querySelector('img').src=card(thumb.dataset.style);backdrop();};
   const loadStyles=async(announce=true)=>{
     const mine=++request;if(announce)stage.textContent='Готуємо стилі. Студія малює їх один раз, далі вони відкриваються одразу...';
@@ -440,7 +439,7 @@ function bindBranding(channel){
     if(!chosen)return;
     const mine=++filmRequest;film.innerHTML='<p class="style-loading">Малюємо кадри ролика в цьому стилі...</p>';
     try{
-      const data=await api(`/api/channels/${encodeURIComponent(channel.id)}/style-previews`,'POST',{style:chosen,assets:$('style-assets').checked,animation:textStyle()});
+      const data=await api(`/api/channels/${encodeURIComponent(channel.id)}/style-previews`,'POST',{style:chosen,assets:true,animation:textStyle()});
       if(mine!==filmRequest||!film.isConnected)return;
       const style=data.styles[0];
       film.innerHTML=style.frames.map(url=>`<span class="style-frame"><img src="${esc(url)}" alt="" loading="lazy"><img class="logo-mark" alt=""></span>`).join('');
@@ -459,7 +458,6 @@ function bindBranding(channel){
     else swap();
     if(!film.hidden)loadFilm();
   });
-  $('style-assets').addEventListener('change',()=>{swap();if(!film.hidden)loadFilm();});
   for(const button of document.querySelectorAll('.logo-position'))button.addEventListener('click',()=>{logo.position=button.dataset.position;document.querySelectorAll('.logo-position').forEach(item=>item.setAttribute('aria-pressed',String(item===button)));draw();});
   for(const id of ['logo-size','logo-margin','logo-opacity','logo-enabled','thumbnail-logo-enabled','thumbnail-logo-size'])$(id).addEventListener('input',draw);
   const upload=async file=>{

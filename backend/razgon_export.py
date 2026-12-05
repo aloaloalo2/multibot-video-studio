@@ -60,12 +60,12 @@ def _film(project: dict, info: dict, link: dict | None = None) -> dict:
     """Which rendered clip the timeline holds for every frame of the Razgon film (None for a code block), and the plate."""
     link = _frames_link(info) if link is None else link
     if link.get("project_id") != project["id"]:
-        raise NotTheFilm("проєкт Razgon прив'язано до іншого випуску студії")
+        raise NotTheFilm("проєкт VideoKey Motion прив'язано до іншого випуску студії")
     plan = store.load_project_plan(project["id"]) or {}
     audio = (plan.get("timing") or {}).get("audio") or {}
     fps = int(link["fps"])
     if int(project.get("fps", 30)) != fps:
-        raise NotTheFilm("частота кадрів студії не збігається з Razgon")
+        raise NotTheFilm("частота кадрів студії не збігається з VideoKey Motion")
     if project.get("join_transitions"):
         raise NotTheFilm("на стиках кадрів є переходи студії")
     voices = {link.get("voice_asset_id"), audio.get("asset_id")} - {None}
@@ -163,7 +163,7 @@ def export_job(project: dict) -> dict | None:
         canonicalize_legacy_blocks(project, info, link)
     try:
         if not info or not BRIDGE.is_file():
-            raise NotTheFilm("не знайдено проєкт Razgon або razgon_bridge.py")
+            raise NotTheFilm("не знайдено проєкт VideoKey Motion або razgon_bridge.py")
         spec = _film(project, info, link)
     except NotTheFilm as reason:
         if blocks and info and BRIDGE.is_file():
@@ -183,7 +183,7 @@ def _mixed(project: dict, info: dict, blocks: list[dict], link: dict | None = No
     exports the whole timeline with each block drawn from its rendered clip. {clip id: frame number} of the blocks."""
     link = _frames_link(info) if link is None else link
     if link.get("project_id") != project["id"]:
-        raise store.StudioError("Проєкт Razgon прив'язано до іншого випуску студії.", 409)
+        raise store.StudioError("Проєкт VideoKey Motion прив'язано до іншого випуску студії.", 409)
     fps = int(link["fps"])
     slots = {f["number"]: _slot(f["start"], f["end"], fps) for f in link["frames"]}
     numbers = {}

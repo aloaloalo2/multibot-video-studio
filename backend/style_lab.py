@@ -135,7 +135,7 @@ def render_stills(root: Path, folder: Path, ids: list[str], times: list[float]) 
                             cwd=root, capture_output=True, text=True, timeout=600)
     out = folder / "build" / "styles"
     if result.returncode or not out.is_dir():
-        raise StyleLabError("Razgon не зміг намалювати кадри стилю: " + (result.stderr or result.stdout)[-300:])
+        raise StyleLabError("VideoKey Motion не зміг намалювати кадри стилю: " + (result.stderr or result.stdout)[-300:])
     return out
 
 
@@ -279,7 +279,7 @@ def cards(root: Path, own: list[dict] | None = None, keep=(), kind: str = "anima
     switching a font or the assets in the settings only swaps pictures."""
     scene = card_scene(root, kind)[0]
     if not (scene / "scenes").is_dir():
-        raise StyleLabError("Немає сцени-візитки Razgon")
+        raise StyleLabError("Немає сцени-візитки VideoKey Motion")
     known = {style["id"]: style for style in presets(root)}
     ids = [sid for sid in GALLERY if sid in known]
     # a retired style a channel still uses gets its own small set, so the shared set (and its cache) stays the same
@@ -373,7 +373,7 @@ def showcase(cid: str, kind: str | None = None, fonts=None) -> dict:
     else:
         root = razgon_root()
         if root is None:
-            raise StyleLabError("Немає сцени-візитки Razgon")
+            raise StyleLabError("Немає сцени-візитки VideoKey Motion")
         current = saved
     # the kind the settings page shows now (a switch not saved yet), otherwise the channel's saved one
     kind = kind if kind in {"regular", "animated"} else channel_kind(channel)
@@ -451,7 +451,7 @@ def previews(cid: str, assets: bool = True, animation: dict | None = None, only:
     channel = store.get_channel_folder(cid)
     choices = films(channel)
     if not choices:
-        raise StyleLabError("У каналу ще немає роликів Razgon, з яких можна показати стиль")
+        raise StyleLabError("У каналу ще немає роликів VideoKey Motion, з яких можна показати стиль")
     root, project = choices[0]
     styles, times, text = presets(root), sample_times(project), razgon_text(animation)
     own = style_copy.find(cid, only) if only else None

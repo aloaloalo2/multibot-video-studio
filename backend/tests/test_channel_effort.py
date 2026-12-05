@@ -51,11 +51,12 @@ class ChannelEffortTest(unittest.TestCase):
                 with self.assertRaises(store.StudioError):
                     store.validate_settings({'weights':{'stock_photo':100},'claude_effort':value})
 
-    def test_universal_brief_exposes_both_asset_modes(self):
+    def test_universal_brief_always_asks_for_png_assets(self):
+        # the channel switch is gone (5 December 2026): an old saved false still gets PNG props
         with patch.object(store,'get_channel_folder',return_value=Path('/tmp')):
-            for enabled,expected in [(True,'PNG асети'),(False,'малюй кодом')]:
+            for enabled in [True,False]:
                 with patch.object(store,'read_json',return_value={'animation':{'assets':enabled}}):
-                    self.assertIn(expected,production.mixed_assets_step({'channel_id':'channel'}))
+                    self.assertIn('PNG асети увімкнені',production.mixed_assets_step({'channel_id':'channel'}))
 
     def test_active_recognition_and_direction_are_reported_to_sidebar(self):
         with patch.object(store,'project_dir',return_value=Path('/tmp')),patch.object(store,'listed_project',return_value={'id':'project','name':'Project','channel_id':'channel'}),patch.object(store,'list_channels',return_value=[{'id':'channel','name':'Channel'}]):

@@ -115,7 +115,7 @@ def main(argv=None) -> int:
         os.environ["PATH"] = f"{Path(brew).parent}:{os.environ.get('PATH', '')}"
     for name, why, fix in (("ffmpeg", "відео й звук", "brew install ffmpeg"), ("ffprobe", "тривалість медіа", "brew install ffmpeg"),
                            ("git", "оновлення студії", "xcode-select --install"),
-                           ("node", "2D-анімація Razgon", "brew install node")):
+                           ("node", "2D-анімація VideoKey Motion", "brew install node")):
         report.line(bool(shutil.which(name)), f"{name} ({why})", fix)
 
     print("\nРозпізнавання озвучки")
@@ -148,7 +148,7 @@ def main(argv=None) -> int:
     report.line(CODEX.is_file(), "Codex у застосунку ChatGPT (картинки для кадрів)",
                 "встановіть застосунок ChatGPT для Mac і увійдіть у свою підписку", needed=False)
 
-    print("\n2D-анімація Razgon")
+    print("\n2D-анімація VideoKey Motion")
     try:
         import razgon_sync
         copies = razgon_sync.copies()
@@ -162,7 +162,7 @@ def main(argv=None) -> int:
             copies = []
     if not copies:
         # the studio's motion code renders with Razgon's Playwright, so this is needed on every Mac (2 December 2026)
-        report.line(False, "Razgon-студія (рендер моушн-коду й анімацій)", "python3 tools/doctor.py --install створить її зі студії")
+        report.line(False, "VideoKey Motion (рендер моушн-коду й анімацій)", "python3 tools/doctor.py --install створить її зі студії")
 
     for copy in copies:
         modules = (copy / "node_modules").is_dir()

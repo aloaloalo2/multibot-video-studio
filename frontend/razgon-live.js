@@ -13,13 +13,13 @@
     return String([.5, .75, 1].find((step) => step >= shown - .02) ?? 1);
   };
   const frame = document.createElement('iframe');
-  frame.id = 'razgon-live-frame'; frame.title = 'Razgon наживо'; frame.hidden = true;
+  frame.id = 'razgon-live-frame'; frame.title = 'VideoKey Motion наживо'; frame.hidden = true;
   $('preview-content').append(frame);
   // A seam between two Razgon frames: the outgoing frame's last moment in a second player over the incoming one, both
   // moved by the seam's transition the way the preview moves any clip (user, 21 November 2026: «переходи… хотів би бачити
   // все-таки онлайн, щоб було видно, що це за перехід»); one player alone shows only one moment, so the seam read as a cut
   const frameOut = document.createElement('iframe');
-  frameOut.id = 'razgon-live-frame-out'; frameOut.title = 'Razgon наживо, попередній кадр'; frameOut.hidden = true;
+  frameOut.id = 'razgon-live-frame-out'; frameOut.title = 'VideoKey Motion наживо, попередній кадр'; frameOut.hidden = true;
   frameOut.setAttribute('aria-hidden', 'true'); frameOut.tabIndex = -1;
   $('preview-content').append(frameOut);
   // what went wrong, over the preview, instead of an empty frame (user, 2 November 2026: «всеодно сіре, хоча код є»)
@@ -70,7 +70,7 @@
     ready = false; clearTimeout(watch);
     watch = setTimeout(() => {
       if (ready || state.project?.id !== id || !active()) return;
-      if (retried.has(id)) { showNote('Живий перегляд не відповідає. Натисніть «Перезапустити перегляд». Якщо не допоможе, причина в журналі build/live.log проєкту Razgon.'); return; }
+      if (retried.has(id)) { showNote('Живий перегляд не відповідає. Натисніть «Перезапустити перегляд». Якщо не допоможе, причина в журналі build/live.log проєкту VideoKey Motion.'); return; }
       retried.add(id);
       delete live[id]; frame.removeAttribute('src'); delete frame.dataset.src;
       // the server says whether its live view runs; a stale one is started again

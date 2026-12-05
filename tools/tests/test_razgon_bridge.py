@@ -50,7 +50,7 @@ class FrameSlotsTest(unittest.TestCase):
         self.assertEqual(result['style'],'care')
         self.assertNotIn('styleDef',result)
         self.assertEqual(set(result['fonts'].values()),{'Noto Serif'})
-        self.assertFalse(result['assets'])
+        self.assertTrue(result['assets'])  # always on, an old saved false included
         self.assertEqual(result['music'],old['music'])
         self.assertEqual(old['style'],'neon')
 

@@ -35,7 +35,7 @@ LABELS = {
     "generated_photo": "Створені зображення",
     "stock_photo": "Стокове фото",
     "animation": "Кодова анімація",
-    "razgon_2d": "2D-анімація Razgon",
+    "razgon_2d": "2D-анімація VideoKey Motion",
     "text": "Текстова сцена",
     "host": "Ведучий",
 }

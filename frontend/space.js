@@ -49,7 +49,7 @@ async function openSpace(project){
   catch(error){if(current())$('modal-body').innerHTML=`<p class="space-note">${esc(error.message)}</p>`;return;}
   if(!current())return;
   if(!data.total){modal('Звільнити місце','<p class="space-note">У цього випуску немає кешу, який можна звільнити.</p>',[]);return;}
-  const rows=[data.build?`<li><b>${spaceSize(data.build)}</b><span>Робочі файли рендеру Razgon: кожен кадр окремим відео, звук без стиснення, ролик без звуку, смуги перевірки стиків.</span></li>`:'',
+  const rows=[data.build?`<li><b>${spaceSize(data.build)}</b><span>Робочі файли рендеру VideoKey Motion: кожен кадр окремим відео, звук без стиснення, ролик без звуку, смуги перевірки стиків.</span></li>`:'',
     data.cache?`<li><b>${spaceSize(data.cache)}</b><span>Кеш студії: рендери експорту, стоп-кадри й аркуші стоку. Студія зробить їх знову, коли знадобляться.</span></li>`:'',
     data.history?`<li><b>${spaceSize(data.history)}</b><span>Старі версії озвучки й міксів у мовах, проміжні WAV склеювання та довгі журнали. Оплачені фрази озвучки лишаються.</span></li>`:'',
     data.old_renders?`<li><b>${spaceSize(data.old_renders)}</b><span>Старі версії кадрів (${data.old_count}), які лишались тільки для кнопки «Скасувати». Ці кроки скасування зникнуть разом із ними.</span></li>`:''].join('');

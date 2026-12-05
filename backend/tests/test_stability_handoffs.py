@@ -230,7 +230,7 @@ class ClaudeLoginTest(unittest.TestCase):
 
 class BugsToFixTest(unittest.TestCase):
     def test_a_film_with_only_review_bugs_is_done_with_its_frames_to_fix(self):
-        review = {"passed": False, "errors": ["Перевірка кадрів Razgon не підтверджена: BUG кадр 31: стрілка"], "frames": [1, 2]}
+        review = {"passed": False, "errors": ["Перевірка кадрів VideoKey Motion не підтверджена: BUG кадр 31: стрілка"], "frames": [1, 2]}
         with patch.object(production.production_quality, "bugs", return_value={31: "стрілка всередину", 49: "зникли стовпчики"}):
             done = production.bugs_to_fix({}, {"frames": 131}, review)
         self.assertTrue(done["passed"])
@@ -244,7 +244,7 @@ class BugsToFixTest(unittest.TestCase):
     def test_drawn_frames_only_waiting_for_a_look_are_done(self):
         """The Jupiter film, 21 November 2026: a parallel session's change undid the look at frames 46-60 and a stale
         render line hid them from pending_review; the film read «Кадри 1–71 не вдалися» though every frame was made."""
-        error = ("Перевірка кадрів Razgon не підтверджена: Frames reviewed ok: 0/13\n  not reviewed: 46, 47, 49\n"
+        error = ("Перевірка кадрів VideoKey Motion не підтверджена: Frames reviewed ok: 0/13\n  not reviewed: 46, 47, 49\n"
                  "  changed frames needing fresh stills: 46,47\n  RENDER ERROR  shot error: pin is not defined")
         with patch.object(production.production_quality, "bugs", return_value={}):
             done = production.bugs_to_fix({}, {"frames": 71}, {"passed": False, "errors": [error, "Потрібен огляд готової композиції кадрів Studio: 1, 5"]})

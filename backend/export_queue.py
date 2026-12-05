@@ -252,7 +252,7 @@ def _render_razgon_blocks(job: dict, entry: dict, mixed: dict, render_manifest: 
     if entry['cancel']:
         return
     if returncode or clips is None:
-        raise RuntimeError('Кадри Razgon: ' + (error or f'код {returncode}'))
+        raise RuntimeError('Кадри VideoKey Motion: ' + (error or f'код {returncode}'))
     manifest = store.read_json(render_manifest)
     razgon_export.point_blocks_at_clips(manifest, mixed, clips, heads)
     store.atomic_json(render_manifest, manifest)

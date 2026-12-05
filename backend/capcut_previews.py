@@ -81,7 +81,7 @@ def razgon_windows(project: dict, join: dict, manifest: dict, width: int) -> Non
     import hashlib
     link = store.razgon_link(project)
     if not link:
-        raise store.StudioError("Немає проєкту Razgon", 404)
+        raise store.StudioError("Немає проєкту VideoKey Motion", 404)
     razgon = Path(link["project"])
     fps = int(manifest.get("fps") or project.get("fps") or 25)
     begin, end = joins.window(join)

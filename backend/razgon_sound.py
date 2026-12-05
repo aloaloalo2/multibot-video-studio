@@ -140,7 +140,7 @@ def _run(pid: str, reason: str) -> None:
     try:
         link = due(store.load_project(pid))
         if not link:
-            data.update(status="skipped", summary="Це не анімаційний ролик Razgon")
+            data.update(status="skipped", summary="Це не анімаційний ролик VideoKey Motion")
             return
         with LOCK:
             if pid in STOPPED:

@@ -112,7 +112,7 @@ def batch(project, numbers, ticket=None):
         wanted = set(numbers)
         frames = [f for f in plan.get('frames',[]) if f['number'] in wanted]
         if len(frames) != len(numbers) or any(f.get('format')=='razgon_2d' for f in frames) or store.project_animated(project):
-            raise store.StudioError('Оберіть кадри таймлайна Studio. Для кадрів Razgon відкрийте аркуш Razgon.')
+            raise store.StudioError('Оберіть кадри таймлайна Studio. Для кадрів VideoKey Motion відкрийте аркуш VideoKey Motion.')
         if not wanted <= set(store.made_frames(project,plan)):
             raise store.StudioError('Спершу поставте готові кадри на таймлайн.',409)
         root = folder(project)
