@@ -281,6 +281,8 @@ and `store.razgon_rel()` (the agents' briefs) find it in either place. Test: `to
 
 ## The browser button (1 November 2026)
 
+Since 5 December 2026 the extension is named «VideoKey Extension», with the studio's icon, and has no «VideoKey Studio» item: the studio is a Mac program (user: «брендовано… відео кей Екстеншн», «удали там кнопку відкрити студію… бо є типу програма»). `backend/extension.py` finds it by either name (`NAMES`) and only fast-forwards it; `browser-helper/multibot` is gone. The native helper and `install.py` stay: the Mac app's launcher reads the studio's folder from their `config.json`. The rest of this section is history.
+
 The Multi Bot extension (its own repositories, multibot-extension and multibot-extension-public) has a fifth item,
 «VideoKey Studio»: it opens the studio or brings its open tab forward; only when the studio does not answer it asks the
 native messaging helper to start it. `install.py` copies `browser-helper/host/videokey_host.py` with a `config.json`

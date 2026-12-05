@@ -34,7 +34,7 @@ def extension_ids(base: Path) -> set:
             continue
         for ident, entry in settings.items():
             manifest = (entry or {}).get("manifest") or {}
-            if manifest.get("name") == "Multi Bot":
+            if manifest.get("name") in ("VideoKey Extension", "Multi Bot"):
                 ids.add(ident)
     return ids
 
@@ -52,7 +52,7 @@ def multibot_folders(given: list) -> list:
     if not found:
         for manifest in [*(Path.home() / "flow-bot").glob("manifest.json"), *(Path.home() / "flow-bot").glob("*/manifest.json")]:
             try:
-                if json.loads(manifest.read_text(encoding="utf-8")).get("name") == "Multi Bot":
+                if json.loads(manifest.read_text(encoding="utf-8")).get("name") in ("VideoKey Extension", "Multi Bot"):
                     found.append(manifest.parent)
             except (OSError, ValueError):
                 continue

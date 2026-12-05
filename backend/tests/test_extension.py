@@ -35,28 +35,30 @@ class ExtensionTest(unittest.TestCase):
             profile.mkdir(parents=True)
             (profile / "Preferences").write_text(json.dumps({"extensions": {"settings": {
                 "abc": {"manifest": {"name": "Multi Bot"}, "path": str(folder)}, "xyz": {"manifest": {"name": "Other"}, "path": str(tmp)}}}}))
-            helper = tmp / "helper.py"
-            helper.write_text("import pathlib; pathlib.Path(%r).write_text('ok')\n" % str(tmp / "helper-ran"))
-            with mock.patch.object(extension, "SUPPORT", tmp / "support"), mock.patch.object(extension, "HELPER", helper):
+            with mock.patch.object(extension, "SUPPORT", tmp / "support"):
                 found = extension.state()
                 self.assertEqual((found["path"], found["version"], found["behind"], found["dirty"]), (str(folder), "2.88", 1, []))
                 (folder / "notes.txt").write_text("my own file")
-                with mock.patch.object(extension, "add_item") as add:
-                    unsaved = extension.update()                 # unsaved work: the item only, no pull, no commit
-                    add.assert_called_once_with(folder, in_git=False)
-                self.assertEqual((unsaved["version"], unsaved["behind"]), ("2.88", 1))
+                with self.assertRaises(store.StudioError):
+                    extension.update()                           # never over the author's unsaved work
+                self.assertEqual(extension.version(folder), "2.88")
                 (folder / "notes.txt").unlink()
                 done = extension.update()
-                # the newer version came in, then the «VideoKey Studio» item went on top of it, one step up
-                self.assertEqual((done["version"], done["behind"], done["item"], done["ahead"]), ("2.90", 0, True, 0))
-                self.assertTrue((tmp / "helper-ran").is_file())
-                html = (folder / "popup.html").read_text()
-                self.assertIn("Meet", html)                          # the private version's own features stay
-                self.assertLess(html.index('id="studioOpen"'), html.index('<script src="popup.js">'))
-                self.assertIn("nativeMessaging", json.loads((folder / "manifest.json").read_text())["permissions"])
-                self.assertIn("VideoKey Studio item", subprocess.run(["git", "log", "-1", "--format=%s"], cwd=origin, capture_output=True, text=True).stdout)
-                self.assertIsNone(extension.add_item(folder, True))  # once only
+                self.assertEqual((done["version"], done["behind"], done["ahead"]), ("2.89", 0, 0))
+                self.assertNotIn("studioOpen", (folder / "popup.html").read_text())   # no studio button is put in any more
 
+    def test_the_renamed_extension_is_found_too(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            folder = tmp / "ext"
+            folder.mkdir()
+            (folder / "manifest.json").write_text(json.dumps({"name": "VideoKey Extension", "version": "5.5"}))
+            profile = tmp / "support" / "Google" / "Chrome" / "Default"
+            profile.mkdir(parents=True)
+            (profile / "Preferences").write_text(json.dumps({"extensions": {"settings": {
+                "abc": {"manifest": {"name": "VideoKey Extension"}, "path": str(folder)}}}}))
+            with mock.patch.object(extension, "SUPPORT", tmp / "support"):
+                self.assertEqual(extension.find(), folder)
 
 if __name__ == "__main__":
     unittest.main()
