@@ -44,6 +44,25 @@ class ScopedProductionTest(unittest.TestCase):
         request=self.project['production_request'];self.assertEqual(request['status'],'done')
         self.assertEqual(request['session_checkpoint']['remaining_frames'],[]);self.assertAlmostEqual(request['cost_usd'],.05)
 
+    def test_text_and_photo_frames_go_to_one_haiku_session_and_animation_to_the_channels_model(self):
+        for frame in self.frames[:12]:
+            frame['format']='text' if frame['number']%2 else 'generated_photo'
+        calls=[]
+        def author(cli,prompt,log,*args,**kwargs):
+            packet=json.loads(Path(re.search(r'Єдина карта роботи: (.+?\.txt)',prompt).group(1)).with_suffix('.json').read_text())
+            calls.append((packet['pending_frames'],kwargs['model'],kwargs['effort']))
+            with self.lock:self.made.update(packet['pending_frames'])
+            self.project['tracks']=[{'clips':[{'kind':'animation','title':f'Razgon · кадр {n:03d}'} for n in self.made]}]
+            return 0,{'result':'saved','total_cost_usd':.01}
+        with patch.object(production.director,'claude',side_effect=author):
+            production.run(self.project['id'],Path('mock-cli'))
+        light=[c for c in calls if c[1]=='claude-haiku-5-5']
+        self.assertEqual(len(light),1)
+        self.assertEqual(sorted(light[0][0]),list(range(1,13)));self.assertEqual(light[0][2],'high')
+        for frames,model,_ in calls:
+            if model!='claude-haiku-5-5':
+                self.assertEqual(model,'claude-fable-5-2');self.assertFalse(set(frames)&set(range(1,13)))
+
     def test_pause_during_handoff_preparation_starts_no_paid_session(self):
         def pause(*args,**kwargs):
             self.project['production_request']['paused']=True

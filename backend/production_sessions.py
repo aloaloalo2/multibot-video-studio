@@ -4,6 +4,7 @@ import threading
 
 import job_timing
 
+LIGHT_FRAMES = 40   # the light frames of a film go to one Haiku session (production.LIGHT_FORMATS); a longer film splits
 SESSION_FRAMES = 15  # fewer sessions re-reading the same brief: about a third cheaper (user, 16 November 2026: «15 кадрів зроби краще в 1 сесії»)
 
 
@@ -27,7 +28,7 @@ STUDIO_SESSIONS = threading.BoundedSemaphore(30)
 STAGGER = .5   # seconds between the starts of an episode's sessions
 
 
-def run(targets, launch, verify, checkpoint, cancelled, stop, *, previous=None, pending_review=None, parallel=None, continuation=False, made=None):
+def run(targets, launch, verify, checkpoint, cancelled, stop, *, previous=None, pending_review=None, parallel=None, continuation=False, made=None, light=()):
     from concurrent.futures import ThreadPoolExecutor, FIRST_COMPLETED, wait
     targets = sorted(set(targets))
     previous = previous or {}
@@ -37,8 +38,14 @@ def run(targets, launch, verify, checkpoint, cancelled, stop, *, previous=None, 
     answer = {'result': totals['summary'], 'session_id': previous.get('session_id')}
     lock = threading.Lock()
     failure = []
-    chunks = [(index, targets[start:start + SESSION_FRAMES]) for index, start in enumerate(range(0, len(targets), SESSION_FRAMES), 1)]
-    numbered = len(targets) > SESSION_FRAMES
+    # light frames (text, photos) in sessions of their own, first, so they run beside the animation; the launch picks
+    # their cheaper model by the frames it gets
+    easy = [n for n in targets if n in set(light)]
+    hard = [n for n in targets if n not in set(light)]
+    parts = [easy[start:start + LIGHT_FRAMES] for start in range(0, len(easy), LIGHT_FRAMES)]
+    parts += [hard[start:start + SESSION_FRAMES] for start in range(0, len(hard), SESSION_FRAMES)]
+    chunks = list(enumerate(parts, 1))
+    numbered = len(chunks) > 1
     side_by_side = max(1, int(parallel or PARALLEL)) > 1 and len(chunks) > 1
 
     def account(raw):

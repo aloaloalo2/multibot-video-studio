@@ -28,6 +28,10 @@ import work_guard
 import montage_context
 
 MODEL = store.DEFAULT_DIRECTOR_MODEL
+# the light frames of a film (text, photos, the author's videos) are made by one Claude Haiku session, the animation by
+# the channel's director model (user, 5 December 2026: «економію токенів… легкі кадри… текстові… фото… хаіку… анімацію»)
+LIGHT_MODEL = "claude-haiku-5-5"
+LIGHT_EFFORT = "high"   # the user, the same day: «зусилля високі постав»
 EFFORT = "high"
 TIMEOUT = 3 * 3600
 RESULT_EXIT_GRACE = 3
@@ -534,7 +538,7 @@ def _claude_once(cli: Path, prompt: str, log: Path, activity: Path, timeout: int
                  brief: Path | None = None) -> tuple[int, dict]:
     """Run Claude Code on a brief, streaming its events: the log keeps them all, the activity feed the readable ones.
     Returns the exit code and the final result event (cost, usage, the agent's last message)."""
-    if model not in store.DIRECTOR_MODELS:
+    if model not in store.DIRECTOR_MODELS and model != LIGHT_MODEL:
         raise store.StudioError("Невідома модель режисера")
     command = [str(cli), "--model", model, "--effort", effort, "--strict-mcp-config", "--safe-mode", "--setting-sources", "", "--permission-mode", "acceptEdits",
                # only the six tools the agents use, and no skills or slash commands: Claude Code sent the descriptions of

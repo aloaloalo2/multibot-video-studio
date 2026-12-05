@@ -34,6 +34,8 @@ import production_quality
 import montage_context
 
 TIMEOUT = 6 * 3600
+# frames whose making is placing pictures and words, not writing animation code: one Haiku session makes them
+LIGHT_FORMATS = {'text', 'generated_photo', 'stock_photo', 'stock_video', 'generated_video', 'host'}
 # New frame runs use the author-selected channel effort; high is only the CLI fallback.
 EFFORT = "high"
 ACTIVE: set[str] = set()
@@ -833,7 +835,9 @@ def _run(pid: str, cli: Path, notes: str = "") -> None:
             if cancelled():raise InterruptedError('Створення кадрів зупинено')
             remaining = deadline - time.monotonic()
             if remaining <= 0:raise subprocess.TimeoutExpired(str(cli), TIMEOUT)
-            return director.claude(cli,text,session_log,director.activity_path(pid,'production'),max(1,int(remaining)),resume=None,effort=effort,model=model,
+            easy = bool(light_numbers and numbers and set(numbers) <= light_numbers)
+            return director.claude(cli,text,session_log,director.activity_path(pid,'production'),max(1,int(remaining)),resume=None,
+                                  effort=director.LIGHT_EFFORT if easy else effort, model=director.LIGHT_MODEL if easy else model,
                                   env={'VIDEOKEY_PROJECT_ID':pid,'VIDEOKEY_STUDIO_URL':'http://127.0.0.1:8770'})
         previous=request.get('session_checkpoint') or {}
         if previous.get('signature') != signature or request.get('continuation_mode') != 'handoff':
@@ -858,6 +862,9 @@ def _run(pid: str, cli: Path, notes: str = "") -> None:
             if recovered:
                 previous = {**previous,'completed_frames':sorted(recovered | set(previous.get('completed_frames') or []))}
         targets = [n for n in (request.get('repair_frames') or request.get('review_frames') or []) if n not in heygen_numbers]
+        # the author's own edits stay with the channel's model; the light frames of a film go to one Haiku session
+        light_numbers = set() if request.get('repair_frames') or request.get('repair_film') or request.get('task_notes') else \
+            {f['number'] for f in (store.load_project_plan(pid) or {}).get('frames', []) if f.get('format') in LIGHT_FORMATS}
         kit_answer = None
         import production_kit
         if not request.get('repair_frames') and not request.get('repair_film') and production_kit.needed(store.load_project(pid), targets):
@@ -896,7 +903,8 @@ def _run(pid: str, cli: Path, notes: str = "") -> None:
                     code, answer = launch([], '', 0)
             else:
                 code, answer = production_sessions.run(targets,launch,verify,checkpoint,cancelled,director.limit_stop,previous=previous, pending_review=lambda:getattr(reviews,'last',{}).get('pending_review',[]),
-                                                           continuation=request.get('continuation_mode') == 'handoff' and not request.get('repair_frames') and not request.get('repair_film'), made=verify)
+                                                           continuation=request.get('continuation_mode') == 'handoff' and not request.get('repair_frames') and not request.get('repair_film'), made=verify,
+                                                           light=light_numbers)
         finally:
             if locked:
                 production_kit.unlock(store.load_project(pid))

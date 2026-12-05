@@ -24,6 +24,16 @@ class ProductionSessionsTest(unittest.TestCase):
         self.assertEqual(answer['usage']['input_tokens'],50);self.assertAlmostEqual(answer['total_cost_usd'],.5)
         self.assertEqual(self.receipt.call_args.args[0]['remaining_frames'],[])
 
+    def test_light_frames_go_to_one_session_of_their_own_first(self):
+        launch=Mock(side_effect=lambda frames,summary,index:(0,{'result':'ok'}))
+        light={1,2,5,9,12,20,21,22,23,24,25,26,27}
+        code,_=sessions.run(range(1,31),launch,lambda _:True,Mock(),lambda:False,lambda _:False,parallel=1,light=light)
+        self.assertEqual(code,0)
+        batches=[call.args[0] for call in launch.call_args_list]
+        self.assertEqual(batches[0],sorted(light))                     # one session, all the light frames
+        self.assertEqual([n for b in batches[1:] for n in b],sorted(set(range(1,31))-light))
+        self.assertTrue(all(not set(b)&light for b in batches[1:]))    # no animation frame mixed into it
+
     def test_short_work_keeps_the_existing_single_session(self):
         launch=Mock(return_value=(0,{'result':'done'}))
         sessions.run([41,42,43],launch,lambda _:True,Mock(),lambda:False,lambda _:False)
