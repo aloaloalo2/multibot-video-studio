@@ -5,8 +5,13 @@
 (() => {
   const live = {};
   // the switch and the quality left the preview with its settings (user, 25 November 2026: «настройки оці прибрав»): the
-  // live view is always on, at the quality chosen before (or the middle one)
-  const scale = (() => { try { const saved = localStorage.getItem('razgonLiveScale'); return ['0.33', '0.5', '0.75'].includes(saved) ? saved : '0.5'; } catch { return '0.5'; } })();
+  // live view is always on. It draws as many pixels as the preview shows, up to the film's own 1080p: drawn at half size
+  // and stretched over a Retina preview, letters came out jagged (user, 5 December 2026: «тексти рвані», «1,3 с» of
+  // «Луна или Марс» frame 3)
+  const scale = () => {
+    const shown = ($('preview-content')?.clientWidth || 960) * (window.devicePixelRatio || 1) / 1920;
+    return String([.5, .75, 1].find((step) => step >= shown - .02) ?? 1);
+  };
   const frame = document.createElement('iframe');
   frame.id = 'razgon-live-frame'; frame.title = 'Razgon наживо'; frame.hidden = true;
   $('preview-content').append(frame);
@@ -37,7 +42,7 @@
 
   const info = () => state.project && live[state.project.id];
   const active = () => !!info()?.url;
-  const source = () => `${info().url}?embed=1&scale=${scale}`;
+  const source = () => `${info().url}?embed=1&scale=${scale()}`;
   // the live frame comes into view only with its own moment on the canvas (user, 25 November 2026: «з другого на третій
   // кадр… пригає на якийсь… кадр посередині… а потім… початок»): after a jump of time it waits for the page's «drawn»
   let drawnAt = null, waitingFor = null, waitTimer = null, wasOn = false, lastT = null, lastFrame = null;
