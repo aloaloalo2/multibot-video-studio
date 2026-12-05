@@ -184,7 +184,7 @@ function modal(title, body, actions=[]) {
   else if(document.activeElement instanceof HTMLElement)document.activeElement.blur();
 }
 function stopModalMedia() {$('modal-body').querySelectorAll('audio,video').forEach(media=>media.pause());}
-function closeModal() {state.modalGeneration=(state.modalGeneration||0)+1;disposeModalEditors();stopModalMedia();$('modal-backdrop').hidden=true;$('modal-backdrop').classList.remove('rename-modal-open','settings-modal-open','thumb-modal-open','channel-settings-open','episode-ideas-open');}
+function closeModal() {if(studioAutosave.timer&&$('studio-folder')?.isConnected)saveStudioSettingsNow();state.modalGeneration=(state.modalGeneration||0)+1;disposeModalEditors();stopModalMedia();$('modal-backdrop').hidden=true;$('modal-backdrop').classList.remove('rename-modal-open','settings-modal-open','thumb-modal-open','channel-settings-open','episode-ideas-open');}
 $('modal-close').addEventListener('click',closeModal);
 $('modal-backdrop').addEventListener('click', event => {if (event.target === $('modal-backdrop')) closeModal();});
 document.addEventListener('keydown', event => {if (event.key==='Escape' && !$('modal-backdrop').hidden) closeModal();});
@@ -2002,41 +2002,42 @@ function capCodeAnimation(values,keys,auto=new Set()){
 }
 function normalizeWeights(values,keys){if(keys.some(key=>!Number.isInteger(values[key])||values[key]<0||values[key]>100))throw new Error('Укажіть цілі числа від 0 до 100.');const total=keys.reduce((sum,key)=>sum+values[key],0);if(total===0)throw new Error('Сума 0%. Спочатку задайте хоча б одну частку.');const exact=keys.map(key=>values[key]/total*100),floors=exact.map(Math.floor),remain=100-floors.reduce((sum,value)=>sum+value,0);exact.map((value,index)=>[value-floors[index],index]).sort((a,b)=>b[0]-a[0]||a[1]-b[1]).slice(0,remain).forEach(([,index])=>floors[index]++);return Object.fromEntries(keys.map((key,index)=>[key,floors[index]]));}
 
-// «Зберегти» of the studio's settings lights up only once something was changed (user, 5 December 2026: «кнопка…
-// зберегти… біла. Навіть коли нічого немає зберігати»). Each field's value is taken the first time the author reaches
-// it (the fields fill in by themselves a moment after the window opens), and the button compares the fields with those
-// values; changing a field back puts the button out again.
-const studioSettingsBaseline=new Map();
-const studioControlValue=control=>control.type==='checkbox'||control.type==='radio'?String(control.checked):control.value;
-function studioSettingsDirty(){
-  for(const [control,value] of studioSettingsBaseline)if(control.isConnected&&studioControlValue(control)!==value)return true;
-  const folder=$('studio-folder-path');return !!folder&&folder.dataset.saved!==undefined&&folder.value.trim()!==folder.dataset.saved;
+// The studio's settings save themselves (user, 5 December 2026: «прибери кнопку зберегти… я перемкнув перемикач… все
+// автоматично має примінятися»): a switch or a picked folder is saved at once, a typed field when the author leaves it
+// (its 'change'), and anything still waiting when the window closes. Each save sends only what differs from what is
+// saved; a failure is said in the window's footer and tried again with the next change.
+var studioAutosave={timer:0,running:null,again:false,note:null};
+function studioSaveNote(text,warn=false){const note=studioAutosave.note;if(!note?.isConnected)return;note.textContent=text;note.classList.toggle('warning',warn);note.hidden=!text;const box=note.parentElement;if(box)box.hidden=!text;}
+async function saveStudioSettingsNow(){
+  clearTimeout(studioAutosave.timer);studioAutosave.timer=0;
+  if(studioAutosave.running){studioAutosave.again=true;return studioAutosave.running;}
+  if(!$('studio-folder')?.isConnected)return;
+  studioAutosave.running=(async()=>{
+    studioSaveNote('Зберігаємо…');
+    try{
+      if(await saveStudioFolder())await loadChannels();
+      await saveStudioWordBlacklist();await saveStudioRunway();
+      if(typeof saveTypedServiceKeys==='function')await saveTypedServiceKeys();
+      studioSaveNote('');
+    }catch(error){studioSaveNote(error.message||'Не збережено',true);}
+    finally{studioAutosave.running=null;}
+    if(studioAutosave.again){studioAutosave.again=false;await saveStudioSettingsNow();}
+  })();
+  return studioAutosave.running;
 }
-function refreshStudioSave(){const button=$('modal-actions')?.querySelector('button.primary');if(button&&button.getAttribute('aria-busy')!=='true')button.disabled=!studioSettingsDirty();}
+function scheduleStudioSave(delay=300){clearTimeout(studioAutosave.timer);studioAutosave.timer=setTimeout(saveStudioSettingsNow,delay);}
+function refreshStudioSave(){scheduleStudioSave(0);}   // the folder picker calls it after a choice
 function watchStudioSettings(){
-  studioSettingsBaseline.clear();
   const body=$('modal-body');
-  const remember=event=>{const control=event.target.closest?.('input,textarea,select');if(control&&!studioSettingsBaseline.has(control))studioSettingsBaseline.set(control,studioControlValue(control));};
-  // the value before the author's change: taken as the field is reached, before it changes
-  body.addEventListener('pointerdown',remember,true);body.addEventListener('focusin',remember,true);body.addEventListener('keydown',remember,true);
-  body.addEventListener('input',refreshStudioSave);body.addEventListener('change',refreshStudioSave);
-  refreshStudioSave();
+  // a switch or a choice applies at once; a typed field on leaving it
+  body.addEventListener('change',event=>{if(event.target.closest?.('input,textarea,select'))scheduleStudioSave();});
+  const note=document.createElement('p');note.className='studio-save-note';note.setAttribute('role','status');note.hidden=true;
+  const box=$('modal-actions');box.replaceChildren(note);box.hidden=true;studioAutosave.note=note;
 }
 
 async function openStudioSettings(){
   try{
-    modal('Загальні налаштування студії',`${studioFolderMarkup()}${studioWordBlacklistMarkup()}${studioRunwayMarkup()}${studioAvatarUniqueMarkup()}${studioSpaceMarkup()}${serviceKeyMarkup()}${claudeLoginMarkup()}${studioUpdateMarkup()}<section class="settings-section" id="extension-section"><h3>VideoKey Extension</h3><p id="extension-state" class="extension-state">Шукаю розширення в Chrome…</p><button id="extension-update" class="secondary" type="button" hidden>Оновити розширення</button></section>`, [{label:'Зберегти',primary:true,run:async()=>{
-      const generation=state.modalGeneration,section=$('studio-folder');
-      try{
-        if(await saveStudioFolder())await loadChannels();
-        if(!section.isConnected || state.modalGeneration!==generation)return;
-        await saveStudioWordBlacklist();await saveStudioRunway();
-        if(!section.isConnected || state.modalGeneration!==generation)return;
-        if(typeof saveTypedServiceKeys==='function')await saveTypedServiceKeys();
-        if(state.modalGeneration===generation)closeModal();
-        status('Загальні налаштування студії збережено.');
-      }catch(error){status(error.message,true);}
-    },enabled:()=>studioSettingsDirty()}]);
+    modal('Загальні налаштування студії',`${studioFolderMarkup()}${studioWordBlacklistMarkup()}${studioRunwayMarkup()}${studioAvatarUniqueMarkup()}${studioSpaceMarkup()}${serviceKeyMarkup()}${claudeLoginMarkup()}${studioUpdateMarkup()}<section class="settings-section" id="extension-section"><h3>VideoKey Extension</h3><p id="extension-state" class="extension-state">Шукаю розширення в Chrome…</p><button id="extension-update" class="secondary" type="button" hidden>Оновити розширення</button></section>`);
     $('modal-backdrop').classList.add('settings-modal-open');
     watchStudioSettings();
     fillExtension();

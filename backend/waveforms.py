@@ -8,6 +8,7 @@ import subprocess
 import tempfile
 import wave
 from pathlib import Path
+import workspace_paths
 
 def minmax(block):
     """The lowest and highest 16-bit sample of a little-endian PCM block (audioop is gone since Python 3.13)."""
@@ -19,7 +20,8 @@ PER_SECOND=1000
 
 def _key(source, bins):
     stat=source.stat()
-    return hashlib.sha256((str(source)+str(stat.st_size)+str(stat.st_mtime_ns)+str(bins)).encode()).hexdigest()
+    # the path as the data folder names it: a move of the folder keeps every waveform (5 December 2026)
+    return hashlib.sha256((workspace_paths.stable(source)+str(stat.st_size)+str(stat.st_mtime_ns)+str(bins)).encode()).hexdigest()
 
 
 def peaks_file(source, cache_dir, bins=8000):

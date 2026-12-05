@@ -1,4 +1,4 @@
-// The selected YouTube directory is global. Choosing a path stages it until Save.
+// The selected YouTube directory is global. A chosen folder is saved at once (the settings save themselves).
 const studioFolderIcon='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V5a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7Zm0 2h18"/></svg>';
 
 function studioFolderMarkup(){
@@ -18,7 +18,7 @@ async function fillStudioFolder(){
       pick.disabled=true;
       try{
         const chosen=await api('/api/settings/youtube-root/pick','POST',{});if(!section.isConnected)return;
-        input.value=chosen.path;feedback.textContent='Натисніть «Зберегти», щоб підключити цю папку.';feedback.classList.remove('invalid');if(typeof refreshStudioSave==='function')refreshStudioSave();
+        input.value=chosen.path;feedback.textContent='Зміна папки не переміщує наявні файли.';feedback.classList.remove('invalid');if(typeof refreshStudioSave==='function')refreshStudioSave();
       }catch(error){if(section.isConnected&&error.message!=='Папку не вибрано'){feedback.textContent=error.message;feedback.classList.add('invalid');}}
       finally{pick.disabled=false;}
     };

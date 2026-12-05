@@ -91,15 +91,27 @@ class MusicLibraryTest(unittest.TestCase):
         with patch.object(music_library, 'library_sections', lambda tracks: library):
             segments = music_library.lay_out(self.project, plan, 90.0, music_library.catalog())
         self.assertEqual({self.at(segments, t)['track'] for t in (5, 25)}, {'calm'})
-        # a turn of the story waits for the playing part's cut point (36 s, 72 s), never cuts it in the middle
-        self.assertEqual({self.at(segments, t)['track'] for t in (40, 55)}, {'drive'})
-        self.assertEqual([s['start'] for s in segments if s['track'] == 'drive'][0], 36.0)
+        # the music changes on the frame's edge (no transitions yet), where the picture changes
+        self.assertEqual({self.at(segments, t)['track'] for t in (35, 55)}, {'drive'})
+        self.assertEqual([s['start'] for s in segments if s['track'] == 'drive'][0], 30.0)
         back = self.at(segments, 75)
         self.assertEqual(back['track'], 'calm')
         parts = [(s['track'], int(s['from'] // 12)) for s in segments]
         starts = [(s['track'], round(s['from'], 3)) for s in segments if not any(o['track'] == s['track'] and abs(o['from'] + o['end'] - o['start'] - s['from']) < .05 and o['end'] == s['start'] for o in segments)]
         self.assertEqual(len(starts), len(set(starts)))          # no stretch of a track starts at the same place twice
         self.assertTrue(parts)
+
+    def test_the_music_changes_only_on_a_transition_and_never_sooner_than_fifteen_seconds(self):
+        library = {name: {'bpm': 100.0, 'category': 'спокійна', 'seconds': 300.0,
+                          'sections': [{'start': 12.0 * i, 'end': 12.0 * i + 12, 'energy': .3} for i in range(25)]} for name in ('a', 'b', 'c')}
+        seams = [6.0, 12.0, 21.0, 30.0, 33.0, 52.0, 58.0, 80.0, 92.0]
+        project = {**self.project, 'join_transitions': [{'seam': s, 'type': 'crossfade'} for s in seams] + [{'seam': 45.0, 'type': 'cut'}]}
+        with patch.object(music_library, 'library_sections', lambda tracks: library):
+            segments = music_library.lay_out(project, None, 100.0, music_library.catalog())
+        changes = [s['start'] for s in segments[1:]]
+        self.assertEqual(changes, [21.0, 52.0, 80.0])              # 92 would leave 8 s before the end, 45 is a plain cut
+        self.assertTrue(all(b['track'] != a['track'] for a, b in zip(segments, segments[1:])))
+        self.assertTrue(all(s['end'] - s['start'] >= 15 for s in segments))
 
     def test_the_film_opens_on_the_beginning_of_a_track(self):
         # the loud middle of a track fits the opening mood best, yet the film must start where the track starts

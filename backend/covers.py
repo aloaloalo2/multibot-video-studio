@@ -12,6 +12,7 @@ from pathlib import Path
 from PIL import Image, ImageOps, ImageStat
 
 import store
+import workspace_paths
 import thumbnail_gen
 
 SIZE = (960, 540)
@@ -101,7 +102,7 @@ def get(project: dict) -> Path | None:
     picks = candidates(project)
     if not picks:
         return None
-    identity = [VERSION] + [[str(path), path.stat().st_size, path.stat().st_mtime_ns, round(second, 2)] for path, _, second in picks]
+    identity = [VERSION] + [[workspace_paths.stable(path, store.DATA_ROOT), path.stat().st_size, path.stat().st_mtime_ns, round(second, 2)] for path, _, second in picks]
     key = hashlib.sha256(json.dumps(identity).encode()).hexdigest()[:24]
     cache = store.project_dir(project["id"]) / "thumbnails"
     dest = cache / f"cover-{key}.webp"

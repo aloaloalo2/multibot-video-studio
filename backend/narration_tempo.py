@@ -7,6 +7,7 @@ import time
 
 import languages
 import store
+import workspace_paths
 
 LOCK = threading.Lock()
 
@@ -27,7 +28,7 @@ def preview(source, ratio):
     if abs(ratio - 1.) < 1e-7:
         return source
     stamp = source.stat()
-    identity = hashlib.sha256(f'{source.resolve()}:{stamp.st_size}:{stamp.st_mtime_ns}'.encode()).hexdigest()
+    identity = hashlib.sha256(f'{workspace_paths.stable(source, store.DATA_ROOT)}:{stamp.st_size}:{stamp.st_mtime_ns}'.encode()).hexdigest()
     folder = store.DATA_ROOT / 'audio-effects' / 'tempo-v1' / identity
     target = folder / f'{ratio:.6f}.flac'
     # One render per exact source and speed. Keep just three recent auditions.

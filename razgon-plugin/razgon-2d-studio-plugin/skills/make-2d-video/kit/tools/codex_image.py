@@ -149,7 +149,8 @@ def wait_for(outs) -> None:
 # lettering the picture must show: quoted words, or a chart, a diagram, a sign or a caption; «no text» does not count
 # (29 November 2026: big pictures without lettering go to a cheaper 4K model, those with lettering stay on the strong one)
 LETTERING = re.compile(r"[«\"“][^»\"”\n]{1,80}[»\"”]|\b(?:infographic|diagram|chart|graph|caption|headline|title card|lettering|label(?:ed|led|s)?\b(?! *:? *none)|"
-                       r"inscription|signboard|sign (?:that )?reads|reads:|written|text reading|numbers? on|digits?|scale bar|timeline)\b", re.I)
+                       r"inscription|signboard|sign (?:that )?reads|reads:|written|text reading|numbers?|digits?|figures|scale bar|timeline|"
+                       r"page|pages|book|ledger|catalog(?:ue)?|table of|spreadsheet|newspaper|document|letter|poster|map|screen showing)\b", re.I)
 TRANSPARENT = re.compile(r"transparent\s+(?:background|backdrop|png)|(?:background|backdrop)\s+(?:is\s+|fully\s+)*transparent"
                          r"|alpha[\s-]*channel|прозор\w*\s+фон|фон\w*\s+прозор|без\s+фону|без\s+фона", re.I)
 

@@ -43,7 +43,8 @@ CATEGORIES = [ADDED, 'дуже спокійна', 'спокійна', 'лоуф�
 RATE = 48000
 TARGET_LUFS = -20.0   # every track brought to one loudness, so a change of track is no jump
 RAMP = 1.5            # seconds a change of level takes
-FADE = 1.0            # seconds two tracks cross at a cut point: half before it, half after (2.0 smeared the hit it was cut on)
+FADE = 0.4            # seconds two tracks cross on a transition: half before the seam, half after; a change, not a fade-out
+MIN_PIECE = 15.0      # the shortest piece of one track between two changes (user, 5 December 2026)
 RECENT = 4            # the channel's last films whose tracks a new film does not take again
 SOURCE = 'YouTube Audio Library'
 ANALYSIS_VERSION = 2   # 2: sections end only where a track may be cut (3 December 2026)
@@ -436,12 +437,27 @@ def _section_at(info: dict, position: float) -> dict:
     return next((sec for sec in info['sections'] if sec['start'] - 1e-6 <= position < sec['end']), info['sections'][-1])
 
 
+def cut_times(project: dict, plan: dict | None, total: float) -> list[float]:
+    """Where the music changes: the seams with a transition (the plan's frame edges when the film has none yet), the
+    first one at least MIN_PIECE after the last change and at least MIN_PIECE before the film's end."""
+    seams = sorted(float(j['seam']) for j in project.get('join_transitions') or []
+                   if isinstance(j, dict) and j.get('seam') is not None and j.get('type') not in (None, 'cut'))
+    if not seams:
+        seams = sorted(float(f['start']) for f in (plan or {}).get('frames') or [] if float(f.get('start') or 0) > 0)
+    cuts, last = [], 0.0
+    for seam in seams:
+        if seam - last >= MIN_PIECE - 1e-6 and total - seam >= MIN_PIECE - 1e-6:
+            cuts.append(round(seam, 3))
+            last = seam
+    return cuts
+
+
 def lay_out(project: dict, plan: dict | None, total: float, tracks: list[dict]) -> list[dict]:
-    """The film's music as segments [{start, end, track, level, from}] (track None only without tracks). Each stretch of
-    the film has a mood from the director's marks (a category: its energy; no mark: a slow walk between calm and lively);
-    the music follows it part by part: the track already playing goes on while its next part fits, else the best-fitting
-    part of another track takes over (the tempo of the two close, never a part used before, a track may return from
-    another part). A new stretch of mood starts another track, so the music changes with the story; no stretch is quieter. Falls back to whole tracks when a track cannot be read."""
+    """The film's music as segments [{start, end, track, level, from}] (track None only without tracks). The music
+    changes only on a seam with a transition (cut_times), each piece at least MIN_PIECE seconds and one part of one
+    track from one of its cut points; the piece takes the mood of its stretch (the director's marks, else a slow walk
+    between calm and lively), the tempo near the piece before, never the same track twice in a row, never a part used
+    before. Falls back to whole tracks when a track cannot be read."""
     try:
         library = library_sections(tracks) if tracks else {}
     except Exception:   # a broken file or no ffmpeg: whole tracks by category still make music
@@ -485,58 +501,51 @@ def lay_out(project: dict, plan: dict | None, total: float, tracks: list[dict]) 
         split.append([t, end, target, category])
     stretches = split
 
+    # the music changes only where the picture changes: on a seam with a transition, each piece at least MIN_PIECE
+    # seconds (user, 5 December 2026: «музика має змінюватись… від переходу до переходу… в момент переходу… мінімум…
+    # 15 секунд»)
+    bounds = [0.0, *cut_times(project, plan, total), total]
+
+    def mood_at(moment: float) -> tuple[float, str | None]:
+        for start, end, target, category in stretches:
+            if start - 1e-6 <= moment < end:
+                return target, category
+        return stretches[-1][2], stretches[-1][3]
+
     used_sections: set[tuple[str, int]] = set()
     used_tracks: set[str] = set()
-    playing: dict | None = None   # {'track', 'position'}: where the music stands when the stretch ends
     pieces: list[dict] = []
-    t = 0.0
-    for start, end, target, category in stretches:
-        # the turn of the story waits for the playing part to reach its cut point (a few seconds at most), so no track
-        # is cut in the middle of what it plays
-        turn = True
-        while t < end - 1e-6:
-            remaining = end - t
-            options = []
-            # at the start of a new stretch the story has turned: another track takes over
-            if playing and not turn and playing['position'] < library[playing['track']]['seconds'] - 3:
-                info = library[playing['track']]
-                sec = _section_at(info, playing['position'])
-                span = max(1.0, sec['end'] - playing['position'])
-                # keeps playing: a fit within .3 of the mood costs little; the music is not cut for a small mismatch
-                options.append((3 * abs(sec['energy'] - target) - .35, playing['track'], playing['position'], span, None))
-            for tid, info in library.items():
-                for index, sec in enumerate(info['sections']):
-                    # the film opens on a track's own beginning, never in its middle (user, 3 December 2026: «коли
-                    # починається ролик, то там має бути початок трека»); later turns may start any part
-                    if not pieces and sec['start'] > .5:
-                        continue
-                    room = info['seconds'] - sec['start']
-                    if room < min(remaining, 10.0):
-                        continue
-                    cost = 3 * abs(sec['energy'] - target)
-                    cost += 0.0 if not category or info['category'] == category else .3
-                    if (tid, index) in used_sections:
-                        cost += 10
-                    if tid in used_tracks:
-                        cost += .3
-                    if tid in recent:
-                        cost += .25
-                    if playing and playing['track'] == tid and turn:
-                        cost += 10   # the same track again at a turn of the story is no change
-                    if playing:
-                        cost += .25 + .6 * _tempo_gap(info['bpm'], library[playing['track']]['bpm'])
-                    cost += rng.uniform(0, .05)
-                    options.append((cost, tid, sec['start'], min(sec['end'] - sec['start'], room), (tid, index)))
-            _, tid, position, span, key = min(options, key=lambda option: option[0])
-            if key:
-                used_sections.add(key)
-            else:   # the part it goes on with counts as used too
-                used_sections.add((tid, library[tid]['sections'].index(_section_at(library[tid], position))))
-            used_tracks.add(tid)
-            pieces.append({'start': t, 'end': t + span, 'track': tid, 'from': position})
-            playing = {'track': tid, 'position': position + span}
-            t += span
-            turn = False
+    for a, b in zip(bounds, bounds[1:]):
+        length = b - a
+        target, category = mood_at((a + b) / 2)
+        previous = pieces[-1]['track'] if pieces else None
+        options = []
+        for tid, info in library.items():
+            for index, sec in enumerate(info['sections']):
+                # the film opens on a track's own beginning, never in its middle (user, 3 December 2026)
+                if not pieces and sec['start'] > .5:
+                    continue
+                room = info['seconds'] - sec['start']
+                cost = 3 * abs(sec['energy'] - target)
+                cost += 0.0 if not category or info['category'] == category else .3
+                if room < length:
+                    cost += 2 + (length - room) / 10   # it would loop to its start inside the piece
+                if (tid, index) in used_sections:
+                    cost += 10
+                if tid in used_tracks:
+                    cost += .3
+                if tid in recent:
+                    cost += .25
+                if tid == previous:
+                    cost += 10   # a change at the transition is a change
+                if previous:
+                    cost += .6 * _tempo_gap(info['bpm'], library[previous]['bpm'])
+                cost += rng.uniform(0, .05)
+                options.append((cost, tid, sec['start'], (tid, index)))
+        _, tid, position, key = min(options, key=lambda option: option[0])
+        used_sections.add(key)
+        used_tracks.add(tid)
+        pieces.append({'start': a, 'end': b, 'track': tid, 'from': position})
     # one segment a piece at the one level of the whole film; the last part may run past the film's end and stops there
     segments = [{'start': piece['start'], 'end': min(piece['end'], total), 'track': piece['track'], 'level': 1.0,
                  'from': round(piece['from'], 3)} for piece in pieces if piece['start'] < total - 1e-6]

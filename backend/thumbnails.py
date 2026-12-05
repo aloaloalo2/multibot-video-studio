@@ -1,10 +1,11 @@
 """Small, source-preserving library previews cached by file identity."""
 import hashlib,io,os,subprocess,threading,uuid
 from pathlib import Path
+import workspace_paths
 from PIL import Image,ImageOps
 LOCK=threading.Semaphore(2)
 def get(path,kind,cache):
- path=Path(path);stat=path.stat();key=hashlib.sha256(f'{path.resolve()}:{stat.st_size}:{stat.st_mtime_ns}'.encode()).hexdigest()[:24]
+ path=Path(path);stat=path.stat();key=hashlib.sha256(f'{workspace_paths.stable(path)}:{stat.st_size}:{stat.st_mtime_ns}'.encode()).hexdigest()[:24]
  cache=Path(cache);cache.mkdir(parents=True,exist_ok=True);dest=cache/(key+'.webp')
  if dest.exists():return dest
  with LOCK:

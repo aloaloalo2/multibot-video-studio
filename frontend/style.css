@@ -4090,3 +4090,4 @@ body.export-locked .project-name{cursor:text;user-select:text}
 .avatar-unique-all{height:28px;padding:0 12px;border-radius:999px;border:1px solid #45464e;background:transparent;color:#d6d7dc;font:inherit;font-size:12.5px;cursor:pointer;transition:background-color .15s,color .15s}
 .avatar-unique-all:hover{background:#ffffff12;color:#fff}
 .avatar-unique-all[hidden]{display:none}
+.studio-save-note{margin:0;font-size:12px;color:var(--muted,#8d8f96)}.studio-save-note.warning{color:#f0c967}

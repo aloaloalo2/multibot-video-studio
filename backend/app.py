@@ -1037,6 +1037,7 @@ __import__("motion_code")._SLOTS.on_change = export_queue.prep_positions
 STARTUP_TASKS = (
     __import__("motion_code").stop_orphans,   # renders left by the server before a forced restart (3 December 2026)
     migrate_at_start,
+    __import__("cache_keys").adopt_moved,   # waveforms and thumbnails made before the data folder moved (5 December 2026)
     production.reset_interrupted,
     start_edits_queue,
     resume_folder_renames,           # a folder rename asked for while work ran in it (3 December 2026)
