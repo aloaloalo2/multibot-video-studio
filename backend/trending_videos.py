@@ -55,6 +55,31 @@ def order(video):
     """The default order: the highest X first, films without a channel baseline after them by views a day."""
     return (video['score'] is None, -(video['score'] or 0), -video['daily'])
 
+def same_key(video):
+    """Copies of one film: a channel uploads the same video again under a new id (5 December 2026: one fireplace film of
+    FOBOS PLANET stood 24 times in the trends; user: «ролики попадають дублями, а треба без дублів»). The title with
+    its letters and digits only, in lower case, names the film."""
+    title = str(video.get('title') or '')
+    key = ''.join(ch for ch in title.casefold() if ch.isalnum() or ch.isspace())
+    return ' '.join(key.split()) or 'id:' + str(video.get('id'))
+
+
+def unique(cards, hidden_keys=frozenset()):
+    """One card for each film, the first by the cards' order; a film the author used or dismissed hides its copies."""
+    seen, result = set(hidden_keys), []
+    for card in cards:
+        key = same_key(card)
+        if key in seen:
+            continue
+        seen.add(key)
+        result.append(card)
+    return result
+
+
+def hidden_keys(cache, hidden):
+    return {same_key(video) for entry in cache.values() for video in entry.get('videos', []) if video.get('id') in hidden}
+
+
 API_NOTE = []   # why the last refresh read the public pages although a key is saved (one line, without the key)
 
 
@@ -191,6 +216,7 @@ def view():
             cards.append({**video, 'competitor_id': identity, 'competitor_name': entry['name'], 'subscribers': entry['subscribers'],
                           'for_channels': source['for_channels'], 'updated_at': entry['updated_at']})
     cards.sort(key=order)
+    cards = unique(cards, hidden_keys(cache, used))
     with LOCK:
         running, errors = RUNNING, list(ERRORS)
     return {'videos': cards, 'competitor_icons': {identity: icon_link(identity, source['icon_url']) for identity, source in linked.items() if source.get('icon_url')},
@@ -244,6 +270,7 @@ def refresh(manual=True):
             try:
                 used = hidden_ids()
                 visible = [video for identity, entry in cache.items() if identity in linked for video in rank(entry['videos'], time.time()) if video['id'] not in used]
+                visible = unique(sorted(visible, key=order), hidden_keys(cache, used))
                 trending_titles.update(visible)
             except Exception:
                 with LOCK: ERRORS.append('Не вдалося перекласти заголовки. Натисніть ↻, щоб повторити')

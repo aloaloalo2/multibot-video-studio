@@ -26,6 +26,14 @@ class TrendTests(unittest.TestCase):
         self.assertEqual((result[0]['daily'],result[0]['hourly']),(3000,125))
         # every film of the 14 days stays in the list, also the ones below the channel's median
         self.assertEqual({v['id'] for v in result},{'hit','1','2','3','4','5','6','7'})
+    def test_a_film_uploaded_again_shows_once_and_hiding_it_hides_its_copies(self):
+        # 5 December 2026: one fireplace film of a channel stood 24 times in the trends under new ids
+        cards=[dict(id='a',title='🔥 Cozy Fireplace 4K. Crackling!',daily=900),dict(id='b',title='cozy fireplace 4k crackling',daily=500),
+               dict(id='c',title='Another film',daily=300)]
+        self.assertEqual([c['id'] for c in trends.unique(cards)],['a','c'])
+        cache={'ch':{'videos':[dict(id='a',title='🔥 Cozy Fireplace 4K. Crackling!')]}}
+        self.assertEqual([c['id'] for c in trends.unique(cards,trends.hidden_keys(cache,{'a'}))],['c'])
+        self.assertEqual(len(trends.unique([dict(id='x'),dict(id='y')])),2)   # no title: the id names the film
     def test_short_format_and_insufficient_samples(self):
         peers=[self.video(str(i),5,500) for i in range(6)]
         self.assertEqual(trends.rank(peers+[self.video('short',2,90000,60)],self.now),[])
@@ -60,20 +68,23 @@ class TrendTests(unittest.TestCase):
             self.assertEqual(len(result['videos'][0]['for_channels']),2)
             self.assertFalse(result['needs_refresh'])
 
-    def test_exact_used_ids_disappear_without_altering_ranking_or_similar_titles(self):
+    def test_a_used_film_disappears_with_its_copies_without_altering_ranking(self):
         linked={'channel':{'name':'C','for_channels':[{'id':'a','name':'A'},{'id':'b','name':'B'}]}}
         videos=[self.video(str(i),5,500) for i in range(5)]+[
             {**self.video('abcdefghijk',2,10000),'title':'The same title'},
-            {**self.video('abcdefghijZ',2,10000),'title':'The same title'}]
+            {**self.video('abcdefghijZ',2,10000),'title':'The same title'},
+            {**self.video('otherfilm01',2,9000),'title':'Another title'}]
         with tempfile.TemporaryDirectory() as tmp,patch.object(store,'DATA_ROOT',Path(tmp)),patch.object(trends,'sources',return_value=linked),patch.object(trends.time,'time',return_value=self.now):
             cache={'channel':{'name':'C','subscribers':None,'videos':videos,'updated_at':self.now}}
             store.atomic_json(trends.cache_path(),cache)
             before=trends.view()['videos']
-            self.assertEqual(len(before),2)
+            # the same film under two ids shows once (user, 5 December 2026: «без дублів»)
+            self.assertEqual([v['id'] for v in before if v['id']!='otherfilm01'],['abcdefghijk'])
             store.atomic_json(Path(tmp)/'trending-idea-requests/old-request.json',{'reference_id':'abcdefghijk','project_id':'deleted-project','title':'Previous title'})
             result=trends.view()['videos']
-            self.assertEqual([v['id'] for v in result],['abcdefghijZ'])
-            self.assertEqual(result[0]['score'],next(v['score'] for v in before if v['id']=='abcdefghijZ'))
+            # a used film hides its copy too; the ranking of the rest stays as it was
+            self.assertEqual([v['id'] for v in result],['otherfilm01'])
+            self.assertEqual(result[0]['score'],next(v['score'] for v in before if v['id']=='otherfilm01'))
             self.assertEqual(len(result[0]['for_channels']),2)
             self.assertEqual(store.read_json(trends.cache_path()),cache)
 

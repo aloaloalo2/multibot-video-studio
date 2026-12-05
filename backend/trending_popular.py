@@ -157,6 +157,8 @@ def view():
             cards.append({**video, 'rank': rank, 'competitor_id': identity, 'competitor_name': entry['name'],
                           'subscribers': (trends.get(identity) or {}).get('subscribers'), 'updated_at': entry['updated_at']})
     cards.sort(key=lambda v: -v['views'])
+    # a film uploaded again under a new id shows once (trending_videos.unique)
+    cards = trending_videos.unique(cards, trending_videos.hidden_keys(cache, hidden) | trending_videos.hidden_keys(trends, hidden))
     with LOCK:
         running, errors, progress = RUNNING, list(ERRORS), dict(PROGRESS)
     wait = max(0, int(COOLDOWN - (time.time() - LAST_START)))
