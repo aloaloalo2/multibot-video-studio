@@ -4121,3 +4121,10 @@ body.export-locked .project-name{cursor:text;user-select:text}
 .account-text{margin:0;font-size:13px;color:#97a8a0;line-height:1.5}.account-text a{color:#6bf2ae}
 .account-note{margin:0;min-height:18px;font-size:13px;color:#ff8a7a}
 .account-switch{justify-self:start;background:none;border:0;padding:0;color:#97a8a0;font-size:13px;cursor:pointer;text-decoration:underline}
+
+.stream-compare{display:grid;gap:14px}
+.stream-compare-panes{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+.stream-compare-pane{margin:0;display:grid;gap:6px;min-width:0}
+.stream-compare-pane figcaption{color:#aeb1ba;font-size:13px}
+.stream-compare-pane video{width:100%;aspect-ratio:16/9;background:#000;border-radius:8px;object-fit:contain}
+.stream-compare-controls{display:flex;justify-content:center}

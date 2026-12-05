@@ -70,7 +70,7 @@ function renderStreamWorkspace(panel){
   if(panel.dataset.streamProject===id && panel.querySelector('.stream-workspace')){panel.querySelector('.stream-workspace').refreshStreamVideo?.();return true;}
   panel.episodeDraftDispose?.();panel.replaceChildren();panel.dataset.streamProject=id;
   const box=document.createElement('section');box.className='stream-workspace';
-  box.innerHTML='<div class="stream-workspace-cards"><section class="stream-workspace-card stream-preview-card"><h2>Прев’ю</h2><div class="stream-cover" aria-live="polite"><p>Завантажуємо…</p></div></section><section class="stream-workspace-card"><h2>Відео</h2><div class="stream-video-card"></div><div class="stream-upscale-footer"><p class="stream-upscale-progress" role="status"></p><button type="button" class="secondary stream-upscale-button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span>Зробити в 4K</span></button></div></section></div>';
+  box.innerHTML='<div class="stream-workspace-cards"><section class="stream-workspace-card stream-preview-card"><h2>Прев’ю</h2><div class="stream-cover" aria-live="polite"><p>Завантажуємо…</p></div></section><section class="stream-workspace-card"><h2>Відео</h2><div class="stream-video-card"></div><div class="stream-upscale-footer"><p class="stream-upscale-progress" role="status"></p><button type="button" class="secondary stream-compare-button" hidden><span>Порівняти</span></button><button type="button" class="secondary stream-upscale-button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span>Зробити в 4K</span></button></div></section></div>';
   panel.append(box);const cover=box.querySelector('.stream-cover'),upscale=box.querySelector('.stream-upscale-button'),progress=box.querySelector('.stream-upscale-progress');let timer=null,jobTimer=null,wasRunning=false;
   // while the video grows to 4K it says so on the video itself: a dimmed picture, «Збільшуємо до 4K», the stage, the
   // percent and a bar that only goes forward (user, 3 December 2026: «окремо це збільшення кадрів… щоб загрузка була…
@@ -78,6 +78,26 @@ function renderStreamWorkspace(panel){
   const smoothKey='stream-upscale:'+id,overlay=document.createElement('div');overlay.className='stream-upscale-overlay';overlay.hidden=true;overlay.setAttribute('role','status');
   overlay.innerHTML=`<div class="stream-upscale-head">${typeof exportSpinner==='string'?exportSpinner:''}<b>Збільшуємо до 4K</b><em data-smooth-text="${smoothKey}">0%</em></div><span class="stream-upscale-stage"></span><span class="stream-upscale-bar" role="progressbar" aria-label="Збільшення до 4K" aria-valuemin="0" aria-valuemax="100"><span data-smooth="${smoothKey}"></span></span>`;
   const current=()=>box.isConnected&&state.project?.id===id;
+  const compare=box.querySelector('.stream-compare-button');
+  // the button shows on the 4K result only, and compares it with the file that was upscaled (user, 5 December 2026:
+  // «закидаю файл, роблю з нього 4К… щоб побачити різницю»)
+  const comparisonPair=()=>{
+    const job=box.streamJob,clip=layers().flatMap(layer=>layer.clips||[]).find(item=>item.kind==='video');
+    if(job?.status!=='done'||!job.result_asset||!job.asset_id||clip?.asset_id!==job.result_asset)return null;
+    const before=assetById(job.asset_id),after=assetById(job.result_asset);
+    if(!before||!after)return null;
+    return {before,after};
+  };
+  compare.onclick=()=>{
+    const pair=comparisonPair();if(!pair)return;
+    const url=asset=>asset.preview_video_url||asset.media_url||asset.url;
+    const pane=(label,asset)=>`<figure class="stream-compare-pane"><figcaption>${label}</figcaption><video src="${esc(url(asset))}" muted playsinline preload="auto"></video></figure>`;
+    modal('Порівняння до і після 4K',`<div class="stream-compare"><div class="stream-compare-panes">${pane('Було · '+(pair.before.name||'оригінал'),pair.before)}${pane('Стало · 4K',pair.after)}</div><div class="stream-compare-controls"><button type="button" class="secondary">Відтворити разом</button></div></div>`,[]);
+    const videos=[...document.querySelectorAll('#modal-body .stream-compare video')],play=document.querySelector('#modal-body .stream-compare-controls button');
+    const master=videos[0];
+    play.onclick=()=>{if(master.paused){videos.forEach(v=>{v.currentTime=master.currentTime;v.play().catch(()=>{});});play.textContent='Пауза';}else{videos.forEach(v=>v.pause());play.textContent='Відтворити разом';}};
+    master.onseeked=()=>videos.forEach(v=>{if(v!==master)v.currentTime=master.currentTime;});
+  };
   async function refresh(){
     if(!current())return;
     clearTimeout(timer);
@@ -102,7 +122,7 @@ function renderStreamWorkspace(panel){
     // once the video is there, the preview's heading and picture leave the montage's left side (user, 3 December 2026:
     // «якщо вже є відео, то прев'ю прибери… в монтажі»); the «Прев’ю» tab keeps it
     const previewCard=box.querySelector('.stream-preview-card');if(previewCard)previewCard.hidden=!!url;
-    const key=asset?.id||'';if(card.dataset.assetId===key)return;card.dataset.assetId=key;card.replaceChildren();upscale.hidden=true;
+    const key=asset?.id||'';if(card.dataset.assetId===key)return;card.dataset.assetId=key;card.replaceChildren();upscale.hidden=true;compare.hidden=!comparisonPair();
     if(!url){
       const button=document.createElement('button');button.type='button';button.className='stream-media-placeholder';button.textContent='＋ Додати відео';
       const picker=document.createElement('input');picker.type='file';picker.accept='video/*';picker.hidden=true;
@@ -134,6 +154,7 @@ function renderStreamWorkspace(panel){
     if(!current())return;
     try{
       const {job}=await api(`/api/projects/${encodeURIComponent(id)}/stream-media`);if(!current())return;
+      box.streamJob=job;compare.hidden=!comparisonPair();
       const running=['queued','running'].includes(job?.status);upscale.disabled=running||!target();
       upscale.classList.toggle('is-busy',running);overlay.hidden=!running;overlay.parentNode?.classList.toggle('is-upscaling',running);
       if(running){
