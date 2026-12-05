@@ -30,4 +30,11 @@ class StreamMediaTest(unittest.TestCase):
             self.assertTrue(stream_media.probe(result)[2])
 
 
+class UpscaleSelectionTest(unittest.TestCase):
+    def test_apple_scaler_only_takes_full_hd_or_smaller(self):
+        self.assertTrue(stream_media.vt_supported({'width': 1280, 'height': 720}))
+        self.assertTrue(stream_media.vt_supported({'width': 1920, 'height': 1080}))
+        self.assertFalse(stream_media.vt_supported({'width': 2560, 'height': 1440}))
+
+
 if __name__ == '__main__': unittest.main()

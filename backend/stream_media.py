@@ -21,7 +21,9 @@ ACTIVE = set()
 PAUSED = set()
 PROCESSES = {}
 CONDITION = threading.Condition(LOCK)
-ENGINE = store.APP_ROOT / 'tools/engines/realesrgan/realesrgan-ncnn-vulkan'
+VT_SOURCE = store.APP_ROOT / 'engine/vt_upscale.swift'
+VT_BINARY = store.DATA_ROOT / 'engines/vt_upscale'
+UPSCALE_SCALE = r'scale=w=min(3840\,2160*iw/ih):h=min(2160\,3840*ih/iw):force_divisible_by=2'
 
 
 def state(pid):
@@ -192,15 +194,8 @@ def start(pid, kind, asset_id, overlap, export_active, timeline_clip_id=None, la
     except (TypeError, ValueError): raise store.StudioError('Укажіть тривалість переходу.')
     if kind in {'loop','audio_loop'} and not 0.1 <= overlap <= min(5, duration / 3):
         raise store.StudioError('Перехід має бути від 0,1 с до третини довжини відео, не більше 5 с.')
-    if kind == 'upscale' and (not ENGINE.is_file() or not os.access(ENGINE, os.X_OK)):
-        raise store.StudioError('Не знайдено інструмент збільшення до 4K.')
-    if kind == 'upscale':
-        try: fps = float(Fraction(video.get('avg_frame_rate') or '25/1'))
-        except (ValueError, ZeroDivisionError): fps = 25
-        frames = max(1, int(duration * (fps or 25)))
-        needed = 2 * 1024**3 + frames * 12 * 1024**2
-        if shutil.disk_usage(store.project_dir(pid)).free < needed:
-            raise store.StudioError(f'Для тимчасових кадрів потрібно приблизно {needed / 1024**3:.1f} ГБ вільного місця.', 507)
+    if kind == 'upscale' and shutil.disk_usage(store.project_dir(pid)).free < 2 * 1024**3:
+        raise store.StudioError('Для 4K потрібно щонайменше 2 ГБ вільного місця.', 507)
     if not shutil.which('ffmpeg'): raise store.StudioError('Не знайдено FFmpeg.')
     with LOCK:
         if pid in ACTIVE or export_active(pid): raise store.StudioError('Дочекайтеся завершення обробки або експорту.', 409)
@@ -222,6 +217,50 @@ def start(pid, kind, asset_id, overlap, export_active, timeline_clip_id=None, la
         return dict(job)
 
 
+def vt_binary():
+    if not shutil.which('swiftc'): return None
+    if not VT_BINARY.is_file() or VT_BINARY.stat().st_mtime < VT_SOURCE.stat().st_mtime:
+        VT_BINARY.parent.mkdir(parents=True, exist_ok=True)
+        temp = VT_BINARY.with_suffix('.tmp')
+        built = subprocess.run([shutil.which('swiftc'), '-O', str(VT_SOURCE), '-o', str(temp)], capture_output=True, text=True, timeout=600)
+        if built.returncode:
+            temp.unlink(missing_ok=True)
+            return None
+        os.replace(temp, VT_BINARY)
+    return VT_BINARY
+
+
+def vt_ready(binary):
+    try:
+        check = subprocess.run([str(binary), '--check'], capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return check.returncode == 0 and check.stdout.strip() == 'ready'
+
+
+def vt_supported(video):
+    return int(video.get('width') or 0) <= 1920 and int(video.get('height') or 0) <= 1080
+
+
+def upscale_video(pid, job, source, video, duration, audio, work, log):
+    binary = vt_binary() if vt_supported(video) else None
+    if binary is None or not vt_ready(binary):
+        run_command([shutil.which('ffmpeg') or 'ffmpeg', '-hide_banner', '-loglevel', 'error', '-y', '-i', str(source),
+                     '-vf', UPSCALE_SCALE + ',cas=strength=0.4', '-map', '0:v', *(['-map', '0:a?', '-c:a', 'aac', '-b:a', '192k'] if audio else ['-an']),
+                     '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', str(work / 'output.mp4')], log, pid)
+        return work / 'output.mp4'
+    picture = work / 'picture.mp4'
+    frames = max(1, round(duration * float(Fraction(video.get('avg_frame_rate') or '25/1') or 25)))
+    save(pid, job, stage='Збільшення відео', total=frames, output=str(log), progress='log')
+    run_command([str(binary), str(source), str(picture), '--width', '3840', '--height', '2160'], log, pid)
+    output = work / 'output.mp4'
+    mux = [shutil.which('ffmpeg') or 'ffmpeg', '-hide_banner', '-loglevel', 'error', '-y', '-i', str(picture), '-i', str(source),
+           '-map', '0:v', *(['-map', '1:a?', '-c:a', 'aac', '-b:a', '192k'] if audio else []), '-c:v', 'copy', '-movflags', '+faststart', str(output)]
+    run_command(mux, log, pid)
+    picture.unlink(missing_ok=True)
+    return output
+
+
 def run(pid, job, source, video, duration, audio, overlap, guard):
     work = store.project_dir(pid) / 'work' / ('stream-media-' + job['id'])
     try:
@@ -240,22 +279,9 @@ def run(pid, job, source, video, duration, audio, overlap, guard):
         elif job['kind'] == 'audio_loop':
             run_command(audio_loop_command(source,output,float(job['timeline_clip'].get('trim_start') or 0),duration,overlap),log,pid)
         else:
-            inp, out = work / 'input', work / 'output'
-            inp.mkdir(); out.mkdir()
-            ffmpeg = shutil.which('ffmpeg')
-            run_command([ffmpeg, '-hide_banner', '-loglevel', 'error', '-i', str(source), '-fps_mode', 'passthrough', str(inp / '%08d.png')], log, pid)
-            frames = len(list(inp.glob('*.png')))
-            if not frames: raise RuntimeError('Відео не містить кадрів.')
-            save(pid, job, stage='Збільшення кадрів', total=frames, output=str(out))
-            run_command([str(ENGINE), '-i', str(inp), '-o', str(out), '-m', str(ENGINE.parent / 'models'), '-n', 'realesrgan-x4plus', '-s', '4', '-f', 'png'], log, pid)
-            save(pid, job, stage='Збирання відео')
-            fps = video.get('avg_frame_rate') or video.get('r_frame_rate') or '25/1'
-            if fps == '0/0': fps = '25/1'
-            scale = r'scale=w=min(3840\,2160*iw/ih):h=min(2160\,3840*ih/iw):force_divisible_by=2'
-            cmd = [ffmpeg, '-hide_banner', '-loglevel', 'error', '-y', '-framerate', fps, '-i', str(out / '%08d.png'), '-i', str(source),
-                   '-map', '0:v', *(['-map', '1:a?', '-c:a', 'aac', '-b:a', '192k'] if audio else ['-an']),
-                   '-vf', scale, '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-shortest', str(output)]
-            run_command(cmd, log, pid)
+            save(pid, job, stage='Збільшення відео')
+            result = upscale_video(pid, job, source, video, duration, audio, work, log)
+            shutil.move(str(result), str(output))
         result_duration = audio_duration(output) if job['kind']=='audio_loop' else probe(output)[1]
         asset = store.import_asset_file(store.load_project(pid), output, 'stream-processing')
         if job.get('original_width') and job.get('original_height'):
@@ -304,7 +330,12 @@ def run(pid, job, source, video, duration, audio, overlap, guard):
 def status(pid):
     job = state(pid)
     if job and job.get('status') == 'running' and job.get('output') and job.get('total'):
-        try: job['done'] = min(job['total'], sum(1 for p in Path(job['output']).iterdir() if p.suffix == '.png'))
+        try:
+            if job.get('progress') == 'log':
+                lines = Path(job['output']).read_text(errors='replace').splitlines()
+                job['done'] = min(job['total'], sum(1 for line in lines if line.startswith('frame ')))
+            else:
+                job['done'] = min(job['total'], sum(1 for p in Path(job['output']).iterdir() if p.suffix == '.png'))
         except OSError: job['done'] = 0
     if job:
         job.pop('output', None)
