@@ -60,7 +60,8 @@ function guard(contents) {
 // the title bar is the studio's own colour (user, 5 December 2026: «зроби шапку цю кольором як вона»): the window has no
 // system bar, its own page (titlebar.html) draws a bar of the same dark with the window buttons on it, and the studio
 // lies under the bar in a view of its own, so its layout is exactly what the browser shows
-const BAR = 38;
+// 28 px: the window buttons where they were (14, 12) and 2 px under them (user, 5 December 2026: «тут отступ сделай маленьким», «до 2пх»; the buttons themselves stay where they were)
+const BAR = 28;
 const BACKGROUND = '#0b0b0c';
 
 async function open() {
